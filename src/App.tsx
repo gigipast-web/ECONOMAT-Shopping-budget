@@ -663,6 +663,7 @@ function EconomatAppContent() {
               className="w-6 h-6 rounded-md object-cover shadow-2xs shrink-0"
             />
             <span className="font-bold text-stone-800">ÉCONOMAT</span>
+            <span className="font-semibold text-emerald-800">• Une appli de L&apos;ESCAPADE DE JOS</span>
             <span>— Manger mieux, acheter moins cher, cuisiner sans se prendre la tête.</span>
           </div>
 

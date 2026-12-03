@@ -19,3 +19,20 @@
   background-image: radial-gradient(rgba(180, 83, 9, 0.055) 1px, transparent 1px);
   background-size: 24px 24px;
 }
+
+@media print {
+  @page {
+    size: A4;
+    margin: 12mm;
+  }
+
+  body.economat-printing {
+    background: #ffffff !important;
+    background-image: none !important;
+    color: #111827 !important;
+  }
+
+  body.economat-printing #root {
+    display: none !important;
+  }
+}

@@ -75,7 +75,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
           </h1>
 
           <p className="text-sm sm:text-base text-emerald-50/95 leading-relaxed max-w-xl drop-shadow-2xs">
-            Économat est le <strong>Waze du panier de courses</strong>. Il relie vos repas souhaités, vos stocks dans le placard, le coût réel de l’énergie de cuisson et compare les prix Drive de votre ville (Lidl, Aldi, Leclerc, Carrefour, Intermarché).
+            <strong>Une application de L&apos;ESCAPADE DE JOS</strong> — Économat est le <strong>Waze du panier de courses</strong>. Il relie vos repas souhaités, vos stocks dans le placard, le coût réel de l’énergie de cuisson et compare les prix Drive de votre ville (Lidl, Aldi, Leclerc, Carrefour, Intermarché).
           </p>
 
           <div className="flex flex-wrap gap-3 pt-2">

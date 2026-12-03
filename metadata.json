@@ -1,6 +1,6 @@
 {
   "name": "Économat",
   "description": "Le Waze du panier de courses : recettes, ingrédients, coûts réels avec cuisson, stocks du placard et paniers optimisés multi-enseignes.",
-  "requestFramePermissions": ["geolocation"],
+  "requestFramePermissions": ["geolocation", "camera"],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

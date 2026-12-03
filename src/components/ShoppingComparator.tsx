@@ -18,6 +18,7 @@ import {
   X,
   TrendingDown,
   Info,
+  Printer,
 } from 'lucide-react';
 import {
   PantryItem,
@@ -32,6 +33,7 @@ import {
   computeBasketComparison,
 } from '../utils/calculator';
 import { NORMALIZED_PRODUCT_CATALOG } from '../data/initialData';
+import { PrintShoppingListModal, PrintableBuyItem } from './PrintShoppingListModal';
 
 interface ShoppingComparatorProps {
   selectedRecipes: Recipe[];
@@ -62,6 +64,7 @@ export const ShoppingComparator: React.FC<ShoppingComparatorProps> = ({
   const [selectedSingleStore, setSelectedSingleStore] = useState<StoreBrand>('E.Leclerc');
   const [customServingsMap, setCustomServingsMap] = useState<Record<string, number>>({});
   const [inspectingIngredientKey, setInspectingIngredientKey] = useState<string | null>(null);
+  const [isPrintModalOpen, setIsPrintModalOpen] = useState(false);
 
   // Servings multiplier helper
   const handleServingsChange = (recipeId: string, delta: number) => {
@@ -131,17 +134,30 @@ export const ShoppingComparator: React.FC<ShoppingComparatorProps> = ({
           )}
         </div>
 
-        {/* Selected meals badge */}
-        <div className="bg-stone-50 border border-stone-200 rounded-xl p-3.5 flex items-center gap-3 shrink-0">
-          <div className="w-10 h-10 rounded-lg bg-emerald-600 text-white flex items-center justify-center font-bold text-lg">
-            {selectedRecipes.length}
-          </div>
-          <div>
-            <div className="text-xs font-bold text-stone-900">
-              {selectedRecipes.length > 1 ? 'Recettes sélectionnées' : 'Recette sélectionnée'}
+        {/* Selected meals badge & Print action */}
+        <div className="flex flex-wrap items-center gap-3 shrink-0">
+          {selectedRecipes.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setIsPrintModalOpen(true)}
+              className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold flex items-center gap-2 shadow-sm transition cursor-pointer"
+            >
+              <Printer className="w-4 h-4" />
+              <span>Imprimer la liste de courses</span>
+            </button>
+          )}
+
+          <div className="bg-stone-50 border border-stone-200 rounded-xl p-3.5 flex items-center gap-3 shrink-0">
+            <div className="w-10 h-10 rounded-lg bg-emerald-600 text-white flex items-center justify-center font-bold text-lg">
+              {selectedRecipes.length}
             </div>
-            <div className="text-[11px] text-stone-500">
-              {totalPeopleServed} portions prévues au total
+            <div>
+              <div className="text-xs font-bold text-stone-900">
+                {selectedRecipes.length > 1 ? 'Recettes sélectionnées' : 'Recette sélectionnée'}
+              </div>
+              <div className="text-[11px] text-stone-500">
+                {totalPeopleServed} portions prévues au total
+              </div>
             </div>
           </div>
         </div>
@@ -380,12 +396,22 @@ export const ShoppingComparator: React.FC<ShoppingComparatorProps> = ({
                       Conditionnements réels en rayon, prix au kilo et date de relevé
                     </p>
                   </div>
-                  <div className="text-right">
-                    <span className="text-xs text-stone-400 uppercase font-semibold">
-                      Total caisse :
-                    </span>
-                    <div className="text-lg font-black text-emerald-700">
-                      {selectedStoreSummary.totalCashCheckout.toFixed(2)} €
+                  <div className="flex items-center gap-4">
+                    <button
+                      type="button"
+                      onClick={() => setIsPrintModalOpen(true)}
+                      className="px-3.5 py-2 rounded-xl border border-stone-300 bg-white hover:bg-stone-50 text-stone-800 text-xs font-bold flex items-center gap-1.5 transition cursor-pointer"
+                    >
+                      <Printer className="w-3.5 h-3.5 text-emerald-700" />
+                      <span>Imprimer</span>
+                    </button>
+                    <div className="text-right">
+                      <span className="text-xs text-stone-400 uppercase font-semibold">
+                        Total caisse :
+                      </span>
+                      <div className="text-lg font-black text-emerald-700">
+                        {selectedStoreSummary.totalCashCheckout.toFixed(2)} €
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -593,9 +619,19 @@ export const ShoppingComparator: React.FC<ShoppingComparatorProps> = ({
 
               {/* Grouped lists by store */}
               <div className="space-y-4">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-stone-600">
-                  Votre feuille de route de courses :
-                </h3>
+                <div className="flex items-center justify-between gap-3">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-stone-600">
+                    Votre feuille de route de courses :
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => setIsPrintModalOpen(true)}
+                    className="px-3.5 py-1.5 rounded-xl border border-stone-300 bg-white hover:bg-stone-50 text-stone-800 text-xs font-bold flex items-center gap-1.5 transition cursor-pointer"
+                  >
+                    <Printer className="w-3.5 h-3.5 text-emerald-700" />
+                    <span>Imprimer la feuille de route</span>
+                  </button>
+                </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                   {comparison.optimizedMultiStore.storeBreakdown.map((store) => (
@@ -895,6 +931,88 @@ export const ShoppingComparator: React.FC<ShoppingComparatorProps> = ({
           </div>
         </div>
       )}
+
+      {selectedRecipes.length > 0 && (() => {
+        const printableItemsToBuy: PrintableBuyItem[] = [];
+        const printableInPantry = aggregatedIngredients
+          .filter((item) => item.netToBuy <= 0)
+          .map((item) => ({
+            name: item.name,
+            quantityLabel: `${Math.round(item.totalNeeded * 10) / 10} ${item.unit}`,
+          }));
+
+        aggregatedIngredients
+          .filter((item) => item.netToBuy > 0)
+          .forEach((item) => {
+            const productRef = NORMALIZED_PRODUCT_CATALOG[item.normalizedKey];
+            const offer = productRef?.storeOffers.find(
+              (o) => o.storeBrand === selectedStoreSummary.storeBrand
+            );
+
+            if (!offer) {
+              printableItemsToBuy.push({
+                name: item.name,
+                quantityLabel: `${Math.round(item.netToBuy * 10) / 10} ${item.unit}`,
+                category: item.category,
+                estimatedPrice: 2.0,
+              });
+              return;
+            }
+
+            let neededInPackUnits = item.netToBuy;
+            if (item.unit === 'kg' && offer.packagingUnit === 'g') {
+              neededInPackUnits = item.netToBuy * 1000;
+            } else if (item.unit === 'g' && offer.packagingUnit === 'kg') {
+              neededInPackUnits = item.netToBuy / 1000;
+            }
+            const packsNeeded = Math.ceil(neededInPackUnits / offer.packagingQuantity) || 1;
+            const cashCost = packsNeeded * offer.price;
+
+            printableItemsToBuy.push({
+              name: item.name,
+              quantityLabel: `${Math.round(item.netToBuy * 10) / 10} ${item.unit}`,
+              category: item.category,
+              productLabel: `${offer.productName} (${packsNeeded} × ${offer.packagingQuantity} ${offer.packagingUnit})`,
+              estimatedPrice: cashCost,
+            });
+          });
+
+        const isMultiStore = basketMode === 'multi_store';
+
+        return (
+          <PrintShoppingListModal
+            isOpen={isPrintModalOpen}
+            onClose={() => setIsPrintModalOpen(false)}
+            title="Liste de courses — Menu de la semaine"
+            subtitle={
+              isMultiStore
+                ? `Optimisation Multi-Magasins • ${detectedCity ? `${detectedCity} (${postalCode})` : postalCode}`
+                : `Courses chez ${selectedStoreSummary.storeBrand} • ${detectedCity ? `${detectedCity} (${postalCode})` : postalCode}`
+            }
+            meals={selectedRecipes.map((r) => ({
+              title: r.title,
+              servings: customServingsMap[r.id] || r.servings,
+            }))}
+            itemsToBuy={printableItemsToBuy}
+            itemsInPantry={printableInPantry}
+            estimatedTotal={
+              isMultiStore
+                ? comparison.optimizedMultiStore.totalCashCheckout
+                : selectedStoreSummary.totalCashCheckout
+            }
+            multiStoreGroups={
+              isMultiStore
+                ? comparison.optimizedMultiStore.storeBreakdown.map((s) => ({
+                    storeBrand: s.storeBrand,
+                    storeName: s.storeName,
+                    subtotal: s.subtotal,
+                    items: s.items,
+                  }))
+                : undefined
+            }
+          />
+        );
+      })()}
     </div>
   );
 };

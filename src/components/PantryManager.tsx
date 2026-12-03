@@ -17,9 +17,11 @@ import {
   ArrowRight,
   Refrigerator,
   X,
+  ScanBarcode,
 } from 'lucide-react';
 import { PantryItem, Recipe, UserEnergySettings } from '../types';
 import { computeAntiWasteRecipeSuggestions } from '../utils/calculator';
+import { ProductScannerModal } from './ProductScannerModal';
 
 interface PantryManagerProps {
   pantryItems: PantryItem[];
@@ -46,6 +48,7 @@ export const PantryManager: React.FC<PantryManagerProps> = ({
   const [selectedStorage, setSelectedStorage] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [isAdding, setIsAdding] = useState<boolean>(false);
+  const [isScanning, setIsScanning] = useState<boolean>(false);
 
   // Form state
   const [name, setName] = useState('');
@@ -134,8 +137,17 @@ export const PantryManager: React.FC<PantryManagerProps> = ({
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
+            onClick={() => setIsScanning(true)}
+            className="px-4 py-2.5 bg-amber-400 hover:bg-amber-300 text-stone-950 rounded-xl font-extrabold text-xs flex items-center gap-1.5 transition shadow-sm cursor-pointer"
+          >
+            <ScanBarcode className="w-4 h-4" />
+            Scanner un produit
+          </button>
+
+          <button
+            type="button"
             onClick={() => setIsAdding(true)}
-            className="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold text-xs flex items-center gap-1.5 transition shadow-sm"
+            className="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold text-xs flex items-center gap-1.5 transition shadow-sm cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             Ajouter un aliment
@@ -234,12 +246,23 @@ export const PantryManager: React.FC<PantryManagerProps> = ({
               <p className="text-xs text-stone-500 mt-1">
                 Ajoutez les ingrédients de votre placard pour que le panier de courses les déduise automatiquement.
               </p>
-              <button
-                onClick={() => setIsAdding(true)}
-                className="mt-4 px-4 py-2 bg-emerald-600 text-white text-xs font-bold rounded-xl"
-              >
-                Ajouter un premier produit
-              </button>
+              <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsScanning(true)}
+                  className="px-4 py-2 bg-amber-400 hover:bg-amber-300 text-stone-950 text-xs font-extrabold rounded-xl inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <ScanBarcode className="w-4 h-4" />
+                  Scanner un produit
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsAdding(true)}
+                  className="px-4 py-2 bg-emerald-600 text-white text-xs font-bold rounded-xl cursor-pointer"
+                >
+                  Ajouter manuellement
+                </button>
+              </div>
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -256,8 +279,26 @@ export const PantryManager: React.FC<PantryManagerProps> = ({
                     <div>
                       <div className="flex items-start justify-between gap-2">
                         <div>
-                          <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-stone-100 text-stone-600 block w-fit mb-1">
-                            {item.storageType || item.category || 'Placard'}
+                          <span
+                            className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full block w-fit mb-1 ${
+                              item.storageType === 'frigo'
+                                ? 'bg-sky-100 text-sky-900'
+                                : item.storageType === 'congelateur'
+                                ? 'bg-indigo-100 text-indigo-900'
+                                : item.storageType === 'epices'
+                                ? 'bg-emerald-100 text-emerald-900'
+                                : 'bg-amber-100 text-amber-900'
+                            }`}
+                          >
+                            {item.storageType === 'frigo'
+                              ? 'Réfrigérateur'
+                              : item.storageType === 'congelateur'
+                              ? 'Congélateur'
+                              : item.storageType === 'epices'
+                              ? 'Épices & Condiments'
+                              : item.storageType === 'placard'
+                              ? 'Placard / Sec'
+                              : item.category || 'Placard'}
                           </span>
                           <h4 className="font-bold text-sm text-stone-900">{item.name}</h4>
                         </div>
@@ -604,6 +645,11 @@ export const PantryManager: React.FC<PantryManagerProps> = ({
           </div>
         </div>
       )}
+      <ProductScannerModal
+        isOpen={isScanning}
+        onClose={() => setIsScanning(false)}
+        onAddItem={onAddItem}
+      />
     </div>
   );
 };

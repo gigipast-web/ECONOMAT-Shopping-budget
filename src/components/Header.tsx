@@ -82,12 +82,15 @@ export const Header: React.FC<HeaderProps> = ({
                 />
               </button>
               <div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
                   <span className="font-extrabold text-xl tracking-tight text-stone-900">
                     ÉCONOMAT
                   </span>
                   <span className="text-xs px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-semibold">
                     Le Waze du panier
+                  </span>
+                  <span className="text-[11px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 font-bold border border-amber-200/80">
+                    Une appli de L&apos;ESCAPADE DE JOS
                   </span>
                 </div>
                 <p className="text-xs text-stone-500 hidden sm:block">

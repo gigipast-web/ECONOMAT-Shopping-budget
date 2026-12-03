@@ -196,21 +196,30 @@ app.post("/api/menu/generate-budget", async (req, res) => {
       budget = 50,
       servings = 4,
       mealCount = 5,
+      mealPeriod = "dinner",
       preferences = "Pas de contrainte particulière",
       pantryItems = [],
     } = req.body;
+
+    const totalMealsToPlan = mealPeriod === "both" ? mealCount * 2 : mealCount;
+    const mealPeriodInstruction =
+      mealPeriod === "lunch"
+        ? `${mealCount} repas du MIDI uniquement (déjeuners équilibrés, rapides ou faciles à réchauffer/emporter, étiquetés "Lundi midi", "Mardi midi", etc.)`
+        : mealPeriod === "both"
+          ? `${totalMealsToPlan} repas au total sur ${mealCount} jours : chaque jour doit comporter un repas du MIDI et un repas du SOIR (étiquetés "Lundi midi", "Lundi soir", "Mardi midi", "Mardi soir", etc.), en réutilisant astucieusement les restes du soir pour le midi`
+          : `${mealCount} dîners (repas du SOIR, étiquetés "Lundi soir", "Mardi soir", etc.)`;
 
     const ai = getGemini();
     const prompt = `Tu es l'assistant de planification budgétaire d'Économat.
 Génère un plan de repas optimisé avec les critères suivants :
 - Budget cible maximum : ${budget} €
 - Nombre de personnes : ${servings} personnes
-- Nombre de repas : ${mealCount} repas (ex: 5 soirs de semaine)
+- Répartition des repas : ${mealPeriodInstruction}
 - Préférences / exclusions : ${preferences}
 - Ingrédients déjà disponibles dans le placard / frigo / congélateur : ${pantryItems.length > 0 ? pantryItems.join(", ") : "Rien pour l'instant (tout à acheter)"}
 
 Objectifs stricts :
-1. Propose des repas savoureux, équilibrés et réconfortants adaptés à la cuisine familiale française.
+1. Propose des repas savoureux, équilibrés et réconfortants adaptés à la cuisine familiale française (légers/rapides pour le midi si inclus).
 2. Identifie les ingrédients communs (ex: filet d'oignons 1kg utilisé dans plusieurs repas, carottes, riz) pour mutualiser les achats et réduire le ticket de caisse.
 3. Déduis judicieusement ce qui est déjà disponible dans le placard.
 4. Chiffre une estimation réaliste du coût par enseigne (Lidl, E.Leclerc, Aldi, Intermarché, Carrefour) tenant compte des prix du marché français 2026.`;
@@ -229,7 +238,7 @@ Objectifs stricts :
               items: {
                 type: Type.OBJECT,
                 properties: {
-                  day: { type: Type.STRING, description: "Lundi, Mardi, etc." },
+                  day: { type: Type.STRING, description: "Lundi midi, Lundi soir, Mardi midi, etc." },
                   title: { type: Type.STRING },
                   description: { type: Type.STRING },
                   cookTimeMinutes: { type: Type.INTEGER },
@@ -1038,6 +1047,235 @@ app.get("/api/promos/local", async (req, res) => {
   } catch (error) {
     console.error("Local promos error:", error);
     return res.status(500).json({ error: "Erreur lors de la récupération des promotions locales." });
+  }
+});
+
+// -------------------------------------------------------------
+// Pantry Product Scanner (Gemini Vision + Open Food Facts Barcode)
+// -------------------------------------------------------------
+function classifyProductStorage(
+  name: string,
+  categoriesTags: string[] = [],
+  storageConditions: string = ""
+): { storageType: "placard" | "frigo" | "congelateur" | "epices"; storageReason: string } {
+  const haystack = `${name} ${categoriesTags.join(" ")} ${storageConditions}`.toLowerCase();
+
+  if (
+    /frozen|surgel|glace|ice-cream|sorbet|cong[eé]l/.test(haystack)
+  ) {
+    return {
+      storageType: "congelateur",
+      storageReason: "Produit surgelé à conserver au congélateur (-18 °C).",
+    };
+  }
+
+  if (
+    /spice|épice|epice|herb|herbes|poivre|sel|paprika|curry|curcuma|cumin|cannelle|origan|thym|basilic séché|muscade|piment|condiment|moutarde|vinaigre|bouillon|sauce soja|arôme|aromate/.test(
+      haystack
+    )
+  ) {
+    return {
+      storageType: "epices",
+      storageReason: "Épice, aromate ou condiment classé dans Épices & Condiments.",
+    };
+  }
+
+  if (
+    /dairies|fresh|refrigerat|yaourt|yogurt|fromage|cheese|beurre|butter|crème fraîche|creme fraiche|lait frais|viande|meat|poulet|poultry|boeuf|porc|jambon|charcuterie|poisson|fish|saumon|oeuf|œuf|salade|légume frais|dessert frais|traiteur|conserver au frais|entre 0|entre 2|entre 4/.test(
+      haystack
+    )
+  ) {
+    return {
+      storageType: "frigo",
+      storageReason: "Produit frais ou réfrigéré à placer au réfrigérateur.",
+    };
+  }
+
+  return {
+    storageType: "placard",
+    storageReason: "Produit d'épicerie sèche ou conserve adapté au placard.",
+  };
+}
+
+function parseOpenFoodFactsQuantity(qtyStr?: string): { quantity: number; unit: string } {
+  if (!qtyStr) return { quantity: 1, unit: "pièce" };
+  const cleaned = qtyStr.trim().toLowerCase().replace(",", ".");
+  const match = cleaned.match(/(\d+(?:\.\d+)?)\s*(kg|g|ml|cl|l|pièce|pieces|pcs|unités)?/);
+  if (!match) return { quantity: 1, unit: "pièce" };
+  const value = parseFloat(match[1]);
+  const rawUnit = match[2] || "pièce";
+  const unitMap: Record<string, string> = {
+    kg: "kg",
+    g: "g",
+    ml: "ml",
+    cl: "cl",
+    l: "l",
+    pièce: "pièce",
+    pieces: "pièce",
+    pcs: "pièce",
+    unités: "pièce",
+  };
+  return {
+    quantity: Number.isFinite(value) && value > 0 ? value : 1,
+    unit: unitMap[rawUnit] || "pièce",
+  };
+}
+
+app.get("/api/pantry/barcode/:ean", async (req, res) => {
+  try {
+    const ean = (req.params.ean || "").replace(/\D/g, "");
+    if (!ean || ean.length < 8) {
+      return res.status(400).json({ error: "Code-barres EAN invalide (8 à 14 chiffres requis)." });
+    }
+
+    const offRes = await fetch(
+      `https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(
+        ean
+      )}.json?fields=product_name,product_name_fr,brands,quantity,categories_tags,storage_conditions`,
+      {
+        headers: {
+          "User-Agent": "EconomatApp/1.0 (contact@economat.app)",
+        },
+      }
+    );
+
+    if (!offRes.ok) {
+      return res.status(404).json({ error: "Produit introuvable dans la base Open Food Facts." });
+    }
+
+    const data: any = await offRes.json();
+    if (!data || data.status !== 1 || !data.product) {
+      return res.status(404).json({
+        error: `Aucun produit trouvé pour le code-barres ${ean}. Essayez plutôt la reconnaissance par photo.`,
+      });
+    }
+
+    const p = data.product;
+    const rawName = (p.product_name_fr || p.product_name || "").trim();
+    if (!rawName) {
+      return res.status(404).json({ error: "Nom du produit non renseigné pour ce code-barres." });
+    }
+
+    const { quantity, unit } = parseOpenFoodFactsQuantity(p.quantity);
+    const { storageType, storageReason } = classifyProductStorage(
+      rawName,
+      Array.isArray(p.categories_tags) ? p.categories_tags : [],
+      p.storage_conditions || ""
+    );
+
+    return res.json({
+      success: true,
+      product: {
+        name: rawName,
+        brand: p.brands ? String(p.brands).split(",")[0].trim() : "",
+        quantity,
+        unit,
+        storageType,
+        storageReason,
+        barcode: ean,
+        source: "Open Food Facts",
+      },
+    });
+  } catch (error: any) {
+    console.error("Error looking up barcode:", error);
+    return res.status(500).json({
+      error: "Impossible de consulter le code-barres pour le moment.",
+    });
+  }
+});
+
+app.post("/api/pantry/scan-product", async (req, res) => {
+  try {
+    const { imageBase64, mimeType = "image/jpeg" } = req.body;
+    if (!imageBase64 || typeof imageBase64 !== "string") {
+      return res.status(400).json({ error: "L'image du produit est requise." });
+    }
+
+    const ai = getGemini();
+    const cleanBase64 = imageBase64.replace(/^data:image\/[a-zA-Z0-9+.-]+;base64,/, "");
+
+    const response = await ai.models.generateContent({
+      model: "gemini-4-hydrogen",
+      contents: {
+        parts: [
+          {
+            inlineData: {
+              mimeType,
+              data: cleanBase64,
+            },
+          },
+          {
+            text: `Tu es le scanner intelligent de l'économat (garde-manger) de l'application française Économat.
+Analyse attentivement la photo de ce produit alimentaire (emballage, boîte, bocal, flacon d'épice, aliment frais ou surgelé) et classe-le dans le BON espace de rangement parmi exactement 4 valeurs :
+- "placard" : épicerie sèche (pâtes, riz, farine, sucre, céréales, café, thé, biscuits, chocolat), conserves non ouvertes, huiles, pommes de terre, oignons, lait UHT fermé.
+- "frigo" : produits frais, laitiers (yaourts, beurre, fromage, lait frais, crème fraîche), viandes/poissons frais, charcuterie, œufs, légumes/salades fragiles, plats frais, sauces entamées au froid.
+- "congelateur" : produits surgelés, glaces, légumes/viandes/poissons congelés.
+- "epices" : épices, herbes séchées, poivre, sel, curry, paprika, herbes de Provence, moutarde, vinaigre, bouillons cubes, condiments, aromates.
+
+Règles :
+1. Donne un nom français clair et concis du produit (sans la marque si inutile, mets la marque dans "brand").
+2. Lis ou estime la quantité et choisis une unité parmi : "g", "kg", "ml", "cl", "l", "pièce", "boîte".
+3. Si une date de péremption (DLC/DDM) est lisible, formate-la en YYYY-MM-DD dans "expirationDate" (sinon "").
+4. Si un code-barres EAN est lisible, indique-le dans "barcode" (sinon "").
+5. Explique brièvement en 1 phrase pourquoi ce rangement est recommandé dans "storageReason".`,
+          },
+        ],
+      },
+      config: {
+        responseMimeType: "application/json",
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            name: { type: Type.STRING },
+            brand: { type: Type.STRING },
+            quantity: { type: Type.NUMBER },
+            unit: {
+              type: Type.STRING,
+              description: "Uniquement parmi: g, kg, ml, cl, l, pièce, boîte",
+            },
+            storageType: {
+              type: Type.STRING,
+              description: "Uniquement parmi: placard, frigo, congelateur, epices",
+            },
+            storageReason: { type: Type.STRING },
+            expirationDate: { type: Type.STRING },
+            barcode: { type: Type.STRING },
+          },
+          required: ["name", "quantity", "unit", "storageType", "storageReason"],
+        },
+      },
+    });
+
+    const parsed = JSON.parse(response.text || "{}");
+    const validStorages = ["placard", "frigo", "congelateur", "epices"];
+    const validUnits = ["g", "kg", "ml", "cl", "l", "pièce", "boîte"];
+
+    const normalizedStorage = validStorages.includes(parsed.storageType)
+      ? parsed.storageType
+      : classifyProductStorage(parsed.name || "").storageType;
+    const normalizedUnit = validUnits.includes(parsed.unit) ? parsed.unit : "pièce";
+
+    return res.json({
+      success: true,
+      product: {
+        name: parsed.name || "Produit alimentaire",
+        brand: parsed.brand || "",
+        quantity: typeof parsed.quantity === "number" && parsed.quantity > 0 ? parsed.quantity : 1,
+        unit: normalizedUnit,
+        storageType: normalizedStorage,
+        storageReason: parsed.storageReason || "Emplacement détecté automatiquement.",
+        expirationDate: /^\d{4}-\d{2}-\d{2}$/.test(parsed.expirationDate || "")
+          ? parsed.expirationDate
+          : "",
+        barcode: parsed.barcode || "",
+        source: "Reconnaissance photo IA",
+      },
+    });
+  } catch (error: any) {
+    console.error("Error scanning pantry product:", error);
+    return res.status(500).json({
+      error: "Impossible de reconnaître le produit sur la photo : " + (error.message || error),
+    });
   }
 });
 
