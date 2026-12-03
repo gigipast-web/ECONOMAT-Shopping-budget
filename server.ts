@@ -1042,13 +1042,47 @@ app.get("/api/promos/local", async (req, res) => {
 });
 
 // -------------------------------------------------------------
-// PWA Manifest & Static Assets with CORS (for PWABuilder test suite)
+// PWA Manifest, Digital Asset Links & Privacy Policy (PWABuilder & Play Console)
 // -------------------------------------------------------------
 app.get(["/manifest.json", "/manifest.webmanifest"], (_req, res) => {
   res.setHeader("Content-Type", "application/manifest+json; charset=utf-8");
   res.setHeader("Access-Control-Allow-Origin", "*");
   const manifestPath = path.join(process.cwd(), "public", "manifest.json");
   res.sendFile(manifestPath);
+});
+
+app.get("/.well-known/assetlinks.json", (_req, res) => {
+  res.setHeader("Content-Type", "application/json; charset=utf-8");
+  res.setHeader("Access-Control-Allow-Origin", "*");
+  res.setHeader("Cache-Control", "public, max-age=300");
+
+  const envPackage = process.env.TWA_PACKAGE_NAME?.trim();
+  const envFingerprints = process.env.TWA_SHA256_FINGERPRINTS
+    ?.split(",")
+    .map((fp) => fp.trim())
+    .filter((fp) => /^[A-Fa-f0-9:]{95}$/.test(fp));
+
+  if (envPackage && envFingerprints && envFingerprints.length > 0) {
+    return res.json([
+      {
+        relation: ["delegate_permission/common.handle_all_urls"],
+        target: {
+          namespace: "android_app",
+          package_name: envPackage,
+          sha256_cert_fingerprints: envFingerprints,
+        },
+      },
+    ]);
+  }
+
+  const assetLinksPath = path.join(process.cwd(), "public", ".well-known", "assetlinks.json");
+  return res.sendFile(assetLinksPath);
+});
+
+app.get(["/privacy-policy", "/privacy-policy.html"], (_req, res) => {
+  res.setHeader("Content-Type", "text/html; charset=utf-8");
+  const privacyPath = path.join(process.cwd(), "public", "privacy-policy.html");
+  res.sendFile(privacyPath);
 });
 
 // -------------------------------------------------------------

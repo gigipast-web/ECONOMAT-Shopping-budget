@@ -15,6 +15,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { PantryItem, Recipe, UserEnergySettings } from '../types';
+import heroBotanicalVeggies from '../assets/images/hero_botanical_veggies_1796327249719.jpg';
 
 interface BudgetMenuGeneratorProps {
   pantryItems: PantryItem[];
@@ -147,8 +148,19 @@ export const BudgetMenuGenerator: React.FC<BudgetMenuGeneratorProps> = ({
   return (
     <div className="space-y-6">
       {/* Intro banner */}
-      <div className="bg-gradient-to-r from-emerald-800 via-emerald-700 to-teal-800 text-white rounded-2xl p-6 sm:p-8 shadow-sm">
-        <div className="max-w-3xl">
+      <div className="relative overflow-hidden bg-emerald-950 text-white rounded-2xl p-6 sm:p-8 shadow-md border border-emerald-700/40">
+        <img
+          src={heroBotanicalVeggies}
+          alt=""
+          aria-hidden="true"
+          referrerPolicy="no-referrer"
+          className="absolute inset-0 w-full h-full object-cover object-right pointer-events-none select-none"
+        />
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 bg-gradient-to-b from-emerald-950/90 via-emerald-950/80 to-emerald-950/65 sm:bg-gradient-to-r sm:from-emerald-950/95 sm:via-emerald-900/80 sm:to-emerald-950/20 pointer-events-none"
+        />
+        <div className="relative z-10 max-w-2xl">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-600/60 text-emerald-100 text-xs font-semibold uppercase tracking-wider mb-3">
             <Sparkles className="w-3.5 h-3.5" />
             Fonctionnalité signature Économat

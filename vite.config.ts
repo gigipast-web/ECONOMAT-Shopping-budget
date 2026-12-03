@@ -34,6 +34,9 @@ export default defineConfig(() => {
           lang: 'fr-FR',
           dir: 'ltr',
           categories: ['shopping', 'food', 'finance', 'lifestyle'],
+          launch_handler: {
+            client_mode: 'navigate-existing',
+          },
           prefer_related_applications: false,
           icons: [
             {

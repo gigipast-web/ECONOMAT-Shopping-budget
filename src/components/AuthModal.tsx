@@ -6,7 +6,6 @@ import {
   Mail,
   MapPin,
   Users,
-  Sparkles,
   ShieldCheck,
   CheckCircle2,
   AlertCircle,
@@ -169,9 +168,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         {/* Header decoration */}
         <div className="bg-gradient-to-r from-emerald-700 via-emerald-800 to-teal-800 px-6 py-5 text-white flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-white/10 flex items-center justify-center border border-white/20">
-              <Sparkles className="w-5 h-5 text-yellow-300" />
-            </div>
+            <img
+              src="/pwa-192x192.png"
+              alt="Logo Économat"
+              referrerPolicy="no-referrer"
+              className="w-10 h-10 rounded-xl object-cover shadow-md border border-white/25 shrink-0"
+            />
             <div>
               <h2 className="text-lg font-black tracking-tight flex items-center gap-2">
                 {mode === 'register' ? 'Créer un compte Économat' : 'Se connecter à Économat'}

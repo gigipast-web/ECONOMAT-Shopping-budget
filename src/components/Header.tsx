@@ -28,6 +28,7 @@ interface HeaderProps {
   currentUser: UserProfile | null;
   onOpenAuthModal: (mode?: 'register' | 'login') => void;
   onOpenProfileModal: () => void;
+  onOpenLogoModal?: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -43,6 +44,7 @@ export const Header: React.FC<HeaderProps> = ({
   currentUser,
   onOpenAuthModal,
   onOpenProfileModal,
+  onOpenLogoModal,
 }) => {
   const [isEditingBudget, setIsEditingBudget] = useState(false);
   const [budgetInput, setBudgetInput] = useState(weeklyBudget.toString());
@@ -66,9 +68,19 @@ export const Header: React.FC<HeaderProps> = ({
         <div className="flex flex-col md:flex-row md:items-center md:justify-between py-3 gap-3 border-b border-amber-200/50">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center font-bold text-xl shadow-sm tracking-tight">
-                É
-              </div>
+              <button
+                type="button"
+                onClick={onOpenLogoModal}
+                title="Voir et télécharger le logo Économat"
+                className="rounded-xl hover:scale-105 transition focus:outline-none focus:ring-2 focus:ring-emerald-500 cursor-pointer shrink-0"
+              >
+                <img
+                  src="/pwa-192x192.png"
+                  alt="Logo Économat"
+                  referrerPolicy="no-referrer"
+                  className="w-10 h-10 rounded-xl object-cover shadow-sm border border-emerald-700/20"
+                />
+              </button>
               <div>
                 <div className="flex items-center gap-2">
                   <span className="font-extrabold text-xl tracking-tight text-stone-900">

@@ -26,6 +26,7 @@ import {
   CLUB_TESTIMONIALS,
   CLUB_FAQS,
 } from '../data/subscriptionData';
+import heroBotanicalVeggies from '../assets/images/hero_botanical_veggies_1796327249719.jpg';
 
 interface SubscriptionClubViewProps {
   currentUser: UserProfile | null;
@@ -98,8 +99,19 @@ export const SubscriptionClubView: React.FC<SubscriptionClubViewProps> = ({
       )}
 
       {/* Hero Banner */}
-      <div className="relative rounded-3xl overflow-hidden bg-gradient-to-br from-emerald-800 via-teal-900 to-stone-900 text-white p-6 sm:p-10 shadow-xl border border-emerald-700/40">
-        <div className="relative z-10 max-w-3xl space-y-4">
+      <div className="relative rounded-3xl overflow-hidden bg-emerald-950 text-white p-6 sm:p-10 shadow-xl border border-emerald-700/40">
+        <img
+          src={heroBotanicalVeggies}
+          alt=""
+          aria-hidden="true"
+          referrerPolicy="no-referrer"
+          className="absolute inset-0 w-full h-full object-cover object-right pointer-events-none select-none"
+        />
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 bg-gradient-to-b from-emerald-950/90 via-emerald-950/80 to-emerald-950/65 sm:bg-gradient-to-r sm:from-emerald-950/95 sm:via-emerald-900/75 sm:to-emerald-950/20 pointer-events-none"
+        />
+        <div className="relative z-10 max-w-2xl space-y-4">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-200 border border-emerald-400/30 text-xs font-bold tracking-wide uppercase">
             <Sparkles className="w-3.5 h-3.5 text-yellow-300" />
             <span>Le Club Économat • Adhésion & Avantages</span>

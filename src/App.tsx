@@ -31,6 +31,7 @@ import { AuthModal } from './components/AuthModal';
 import { UserProfileModal } from './components/UserProfileModal';
 import { SubscriptionClubView } from './components/SubscriptionClubView';
 import { OfflineIndicator } from './components/OfflineIndicator';
+import { LogoDownloadModal } from './components/LogoDownloadModal';
 import { MapsProvider } from './components/MapsProvider';
 import { NearbyStoresMapView } from './components/NearbyStoresMapView';
 import { LatLngPoint, useNearbyStores } from './hooks/useNearbyStores';
@@ -46,6 +47,7 @@ function EconomatAppContent() {
   const [stores, setStores] = useState<StoreInfo[]>(INITIAL_STORES);
   const [allDetectedStores, setAllDetectedStores] = useState<StoreInfo[]>([]);
   const [quotaExceeded, setQuotaExceeded] = useState<boolean>(false);
+  const [isLogoModalOpen, setIsLogoModalOpen] = useState<boolean>(false);
   const [energySettings, setEnergySettings] = useState<UserEnergySettings>(DEFAULT_ENERGY_SETTINGS);
 
   const {
@@ -394,6 +396,7 @@ function EconomatAppContent() {
         currentUser={currentUser}
         onOpenAuthModal={(mode) => handleOpenAuthModal(mode)}
         onOpenProfileModal={() => setIsProfileModalOpen(true)}
+        onOpenLogoModal={() => setIsLogoModalOpen(true)}
       />
 
       {/* Floating notification toast */}
@@ -653,22 +656,40 @@ function EconomatAppContent() {
       <footer className="relative z-10 bg-amber-50/75 backdrop-blur-md border-t border-amber-200/70 mt-12 py-6 text-xs text-stone-600">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="flex items-center gap-2">
-            <span className="w-5 h-5 rounded-md bg-emerald-600 text-white font-bold text-[10px] flex items-center justify-center">
-              É
-            </span>
+            <img
+              src="/pwa-192x192.png"
+              alt="Logo Économat"
+              referrerPolicy="no-referrer"
+              className="w-6 h-6 rounded-md object-cover shadow-2xs shrink-0"
+            />
             <span className="font-bold text-stone-800">ÉCONOMAT</span>
             <span>— Manger mieux, acheter moins cher, cuisiner sans se prendre la tête.</span>
           </div>
 
-          <div className="flex items-center gap-4 text-[11px] text-stone-400">
-            <span>Données : Open Food Facts & Open Prices</span>
-            <span>•</span>
-            <span>Enseignes : E.Leclerc Drive, Lidl, Aldi, Carrefour, Intermarché</span>
+          <div className="flex flex-wrap items-center justify-center gap-3 text-[11px] text-stone-500">
+            <span>Données : Open Food Facts &amp; Open Prices</span>
             <span>•</span>
             <span>Zone active : {detectedCity} ({postalCode})</span>
+            <span>•</span>
+            <button
+              type="button"
+              onClick={() => setIsLogoModalOpen(true)}
+              className="hover:text-emerald-700 underline cursor-pointer"
+            >
+              Télécharger le logo
+            </button>
+            <span>•</span>
+            <a href="/privacy-policy" className="hover:text-emerald-700 underline">
+              Confidentialité
+            </a>
           </div>
         </div>
       </footer>
+
+      <LogoDownloadModal
+        isOpen={isLogoModalOpen}
+        onClose={() => setIsLogoModalOpen(false)}
+      />
 
       {/* Connectivity & Offline Notification */}
       <OfflineIndicator />

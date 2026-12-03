@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { ActiveTab, PantryItem, Recipe, UserEnergySettings, UserProfile } from '../types';
 import { PWAInstallButton } from './PWAInstallButton';
+import heroBotanicalVeggies from '../assets/images/hero_botanical_veggies_1796327249719.jpg';
 
 interface HomeDashboardProps {
   onNavigate: (tab: ActiveTab) => void;
@@ -48,19 +49,32 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
   return (
     <div className="space-y-8">
       {/* Hero Banner */}
-      <div className="relative overflow-hidden bg-gradient-to-br from-emerald-800 via-teal-700 to-amber-700 text-white rounded-3xl p-6 sm:p-10 shadow-xl border border-amber-300/20">
-        <div className="relative z-10 max-w-3xl space-y-4">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-400/20 border border-amber-300/40 text-amber-100 text-xs font-semibold">
+      <div className="relative overflow-hidden bg-emerald-950 text-white rounded-3xl p-6 sm:p-10 shadow-xl border border-emerald-700/40">
+        {/* Botanical flowers & fresh market vegetables artwork */}
+        <img
+          src={heroBotanicalVeggies}
+          alt=""
+          aria-hidden="true"
+          referrerPolicy="no-referrer"
+          className="absolute inset-0 w-full h-full object-cover object-right pointer-events-none select-none"
+        />
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 bg-gradient-to-b from-emerald-950/90 via-emerald-950/75 to-emerald-950/55 sm:bg-gradient-to-r sm:from-emerald-950/95 sm:via-emerald-900/75 sm:to-emerald-950/15 pointer-events-none"
+        />
+
+        <div className="relative z-10 max-w-2xl space-y-4">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-400/20 border border-amber-300/40 text-amber-100 text-xs font-semibold backdrop-blur-xs">
             <Sparkles className="w-3.5 h-3.5 text-amber-300" />
             L’application qui calcule ce que vous allez vraiment dépenser pour manger
           </div>
 
-          <h1 className="text-3xl sm:text-5xl font-black tracking-tight leading-tight">
+          <h1 className="text-3xl sm:text-5xl font-black tracking-tight leading-tight drop-shadow-xs">
             Manger mieux, acheter moins cher,{' '}
             <span className="text-amber-300">sans prise de tête.</span>
           </h1>
 
-          <p className="text-sm sm:text-base text-emerald-50/95 leading-relaxed max-w-2xl">
+          <p className="text-sm sm:text-base text-emerald-50/95 leading-relaxed max-w-xl drop-shadow-2xs">
             Économat est le <strong>Waze du panier de courses</strong>. Il relie vos repas souhaités, vos stocks dans le placard, le coût réel de l’énergie de cuisson et compare les prix Drive de votre ville (Lidl, Aldi, Leclerc, Carrefour, Intermarché).
           </p>
 
@@ -83,17 +97,13 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
 
             <button
               onClick={() => onNavigate('stores_map')}
-              className="px-5 py-3 rounded-xl bg-emerald-950/40 hover:bg-emerald-950/60 text-amber-200 font-bold text-xs sm:text-sm border border-amber-300/35 flex items-center gap-2 transition backdrop-blur-xs"
+              className="px-5 py-3 rounded-xl bg-emerald-950/60 hover:bg-emerald-950/80 text-amber-200 font-bold text-xs sm:text-sm border border-amber-300/35 flex items-center gap-2 transition backdrop-blur-xs"
             >
               <MapPin className="w-4 h-4 text-amber-300" />
               Magasins & Promos proches ({postalCode})
             </button>
           </div>
         </div>
-
-        {/* Decorative warm background glows */}
-        <div className="absolute -right-16 -bottom-16 w-80 h-80 bg-amber-400/30 rounded-full blur-3xl pointer-events-none" />
-        <div className="absolute -left-12 -top-12 w-64 h-64 bg-rose-400/20 rounded-full blur-3xl pointer-events-none" />
       </div>
 
       {/* 3 Core Value Pillars */}
