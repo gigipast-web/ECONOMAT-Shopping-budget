@@ -1,0 +1,309 @@
+import React, { useState } from 'react';
+import {
+  X,
+  Clock,
+  Flame,
+  Users,
+  ShoppingBag,
+  Check,
+  CheckCircle2,
+  Package,
+  Utensils,
+} from 'lucide-react';
+import { PantryItem, Recipe, UserEnergySettings } from '../types';
+import { calculateCookingCost } from '../utils/calculator';
+import { NORMALIZED_PRODUCT_CATALOG } from '../data/initialData';
+
+interface RecipeDetailModalProps {
+  recipe: Recipe | null;
+  onClose: () => void;
+  pantryItems: PantryItem[];
+  energySettings: UserEnergySettings;
+  isInBasket: boolean;
+  onToggleBasket: (recipeId: string) => void;
+  onCookRecipe?: (recipe: Recipe, servings: number) => void;
+}
+
+export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
+  recipe,
+  onClose,
+  pantryItems,
+  energySettings,
+  isInBasket,
+  onToggleBasket,
+  onCookRecipe,
+}) => {
+  if (!recipe) return null;
+
+  const [currentServings, setCurrentServings] = useState<number>(recipe.servings);
+  const scale = currentServings / recipe.servings;
+
+  const cookingCost = calculateCookingCost(
+    recipe.cookingMethod,
+    recipe.cookTimeMinutes,
+    energySettings
+  );
+
+  // Calculate ingredients portion cost and total cash pack cost
+  let totalPortionCost = 0;
+  let totalCashCost = 0;
+
+  const scaledIngredients = recipe.ingredients.map((ing) => {
+    const scaledQty = ing.quantity * scale;
+    const pantryMatch = pantryItems.find(
+      (p) =>
+        p.normalizedKey === ing.normalizedKey ||
+        p.name.toLowerCase().includes(ing.name.toLowerCase())
+    );
+    const inStock = !!pantryMatch && pantryMatch.quantity > 0;
+
+    // Price from catalog (Leclerc / best available)
+    const productRef = NORMALIZED_PRODUCT_CATALOG[ing.normalizedKey];
+    const bestOffer = productRef?.storeOffers[0];
+
+    let portionCost = 0;
+    let cashCost = 0;
+
+    if (bestOffer) {
+      let neededInPackUnits = scaledQty;
+      if (ing.unit === 'kg' && bestOffer.packagingUnit === 'g') {
+        neededInPackUnits = scaledQty * 1000;
+      } else if (ing.unit === 'g' && bestOffer.packagingUnit === 'kg') {
+        neededInPackUnits = scaledQty / 1000;
+      }
+      const packs = Math.ceil(neededInPackUnits / bestOffer.packagingQuantity) || 1;
+      cashCost = inStock ? 0 : packs * bestOffer.price;
+      portionCost = inStock ? 0 : (neededInPackUnits / bestOffer.packagingQuantity) * bestOffer.price;
+    } else {
+      cashCost = inStock ? 0 : 1.5;
+      portionCost = inStock ? 0 : 1.5;
+    }
+
+    totalPortionCost += portionCost;
+    totalCashCost += cashCost;
+
+    return {
+      ...ing,
+      scaledQty,
+      inStock,
+      portionCost,
+      cashCost,
+      productOffer: bestOffer,
+    };
+  });
+
+  const totalMealPortionWithCooking = totalPortionCost + cookingCost.estimatedCost;
+  const costPerPerson = totalMealPortionWithCooking / currentServings;
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-900/60 backdrop-blur-xs">
+      <div className="bg-white rounded-3xl max-w-3xl w-full max-h-[90vh] overflow-y-auto border border-stone-200 shadow-2xl animate-in zoom-in-95 duration-200">
+        {/* Header with image */}
+        <div className="relative h-64 sm:h-80 overflow-hidden rounded-t-3xl bg-stone-100">
+          <img
+            src={recipe.imageUrl}
+            alt={recipe.title}
+            className="w-full h-full object-cover"
+            referrerPolicy="no-referrer"
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent" />
+          
+          <button
+            onClick={onClose}
+            className="absolute top-4 right-4 w-9 h-9 rounded-full bg-black/50 text-white flex items-center justify-center hover:bg-black/70 transition"
+          >
+            <X className="w-5 h-5" />
+          </button>
+
+          <div className="absolute bottom-4 left-4 right-4 text-white">
+            <span className="text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-emerald-600/90 inline-block mb-1.5">
+              {recipe.category || 'Plat familial'}
+            </span>
+            <h2 className="text-xl sm:text-2xl font-black">{recipe.title}</h2>
+          </div>
+        </div>
+
+        <div className="p-6 space-y-6">
+          {/* Quick Metrics Bar */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div className="p-3 rounded-2xl bg-stone-50 border border-stone-200 text-center">
+              <span className="text-[10px] font-semibold text-stone-500 uppercase block">
+                Préparation & Cuisson
+              </span>
+              <div className="text-sm font-bold text-stone-900 flex items-center justify-center gap-1 mt-1">
+                <Clock className="w-4 h-4 text-stone-500" />
+                {recipe.prepTimeMinutes + recipe.cookTimeMinutes} min
+              </div>
+            </div>
+
+            <div className="p-3 rounded-2xl bg-amber-50 border border-amber-200 text-center">
+              <span className="text-[10px] font-semibold text-amber-800 uppercase block">
+                Énergie cuisson estimée
+              </span>
+              <div className="text-sm font-bold text-amber-900 flex items-center justify-center gap-1 mt-1">
+                <Flame className="w-4 h-4 text-amber-600" />
+                {cookingCost.estimatedCost.toFixed(2)} €
+              </div>
+            </div>
+
+            <div className="p-3 rounded-2xl bg-emerald-50 border border-emerald-200 text-center">
+              <span className="text-[10px] font-semibold text-emerald-800 uppercase block">
+                Coût réel / assiette
+              </span>
+              <div className="text-base font-black text-emerald-900 mt-1">
+                {costPerPerson.toFixed(2)} € <span className="text-xs font-normal">/ pers</span>
+              </div>
+            </div>
+
+            <div className="p-3 rounded-2xl bg-stone-50 border border-stone-200 text-center">
+              <span className="text-[10px] font-semibold text-stone-500 uppercase block">
+                Débours en caisse
+              </span>
+              <div className="text-sm font-bold text-stone-900 mt-1">
+                ~{totalCashCost.toFixed(2)} €
+              </div>
+            </div>
+          </div>
+
+          {/* Servings Adjuster */}
+          <div className="flex items-center justify-between p-4 bg-stone-50 rounded-2xl border border-stone-200">
+            <div>
+              <span className="font-bold text-xs text-stone-800 uppercase tracking-wider block">
+                Ajuster les portions
+              </span>
+              <span className="text-xs text-stone-500">
+                Les quantités et les coûts se recalculent immédiatement
+              </span>
+            </div>
+
+            <div className="flex items-center gap-2">
+              {[2, 4, 6, 8].map((num) => (
+                <button
+                  key={num}
+                  type="button"
+                  onClick={() => setCurrentServings(num)}
+                  className={`w-9 h-9 rounded-xl font-bold text-xs transition ${
+                    currentServings === num
+                      ? 'bg-emerald-600 text-white shadow-xs'
+                      : 'bg-white border border-stone-200 text-stone-700 hover:bg-stone-100'
+                  }`}
+                >
+                  {num}p
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Ingredients list with pantry check */}
+          <div className="space-y-3">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-stone-600 flex items-center justify-between">
+              <span>Ingrédients ({currentServings} personnes)</span>
+              <span className="text-[11px] text-emerald-700 font-medium">
+                Proratisé vs Débours caisse
+              </span>
+            </h3>
+
+            <div className="divide-y divide-stone-100 border border-stone-200 rounded-2xl overflow-hidden bg-white">
+              {scaledIngredients.map((ing, idx) => (
+                <div
+                  key={idx}
+                  className="p-3 flex items-center justify-between text-xs hover:bg-stone-50/70 transition"
+                >
+                  <div className="flex items-center gap-2.5">
+                    {ing.inStock ? (
+                      <span className="w-5 h-5 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+                        <Check className="w-3.5 h-3.5" />
+                      </span>
+                    ) : (
+                      <span className="w-5 h-5 rounded-full bg-stone-100 text-stone-400 flex items-center justify-center shrink-0">
+                        •
+                      </span>
+                    )}
+
+                    <div>
+                      <span className="font-bold text-stone-900">{ing.name}</span>
+                      <span className="text-stone-500 ml-2">
+                        {Math.round(ing.scaledQty * 10) / 10} {ing.unit}
+                      </span>
+                      {ing.inStock && (
+                        <span className="ml-2 text-[10px] bg-emerald-100 text-emerald-800 font-semibold px-1.5 py-0.2 rounded">
+                          Déjà en stock (0 €)
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="text-right">
+                    <span className="font-bold text-stone-800">
+                      {ing.inStock ? '0,00 €' : `${ing.portionCost.toFixed(2)} €`}
+                    </span>
+                    {!ing.inStock && ing.cashCost > ing.portionCost && (
+                      <span className="text-[10px] text-stone-400 block">
+                        (Paquet caisse : {ing.cashCost.toFixed(2)} €)
+                      </span>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Cooking instructions */}
+          <div className="space-y-3">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-stone-600">
+              Étapes de préparation
+            </h3>
+            <ol className="space-y-2 text-xs text-stone-700 list-decimal pl-4">
+              {recipe.instructions.map((step, idx) => (
+                <li key={idx} className="leading-relaxed">
+                  {step}
+                </li>
+              ))}
+            </ol>
+          </div>
+
+          {/* Action buttons */}
+          <div className="pt-4 border-t border-stone-200 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+            <button
+              onClick={onClose}
+              className="px-4 py-2.5 text-xs font-bold text-stone-600 hover:bg-stone-100 rounded-xl"
+            >
+              Fermer
+            </button>
+
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+              {onCookRecipe && (
+                <button
+                  onClick={() => {
+                    onCookRecipe(recipe, currentServings);
+                    onClose();
+                  }}
+                  className="px-4 py-2.5 rounded-xl font-bold text-xs bg-stone-900 hover:bg-stone-800 text-white flex items-center justify-center gap-2 transition shadow-xs"
+                  title="Déduit automatiquement les ingrédients utilisés de votre inventaire d'économat"
+                >
+                  <Utensils className="w-4 h-4 text-emerald-400" />
+                  Cuisiner ({currentServings}p) & Déduire du stock
+                </button>
+              )}
+
+              <button
+                onClick={() => {
+                  onToggleBasket(recipe.id);
+                  onClose();
+                }}
+                className={`px-5 py-2.5 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition shadow-sm ${
+                  isInBasket
+                    ? 'bg-amber-100 text-amber-900 hover:bg-amber-200'
+                    : 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                }`}
+              >
+                <ShoppingBag className="w-4 h-4" />
+                {isInBasket ? 'Retirer du panier' : 'Ajouter au comparateur de courses'}
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};

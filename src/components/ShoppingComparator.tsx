@@ -1,0 +1,900 @@
+import React, { useState } from 'react';
+import {
+  ShoppingBag,
+  Store as StoreIcon,
+  Sparkles,
+  MapPin,
+  Car,
+  CheckCircle2,
+  Calendar,
+  Layers,
+  ArrowRight,
+  Package,
+  Star,
+  ExternalLink,
+  Scale,
+  Award,
+  ChevronRight,
+  X,
+  TrendingDown,
+  Info,
+} from 'lucide-react';
+import {
+  PantryItem,
+  Recipe,
+  UserEnergySettings,
+  StoreBrand,
+  StoreInfo,
+} from '../types';
+import {
+  aggregateIngredients,
+  calculateCookingCost,
+  computeBasketComparison,
+} from '../utils/calculator';
+import { NORMALIZED_PRODUCT_CATALOG } from '../data/initialData';
+
+interface ShoppingComparatorProps {
+  selectedRecipes: Recipe[];
+  allRecipes: Recipe[];
+  pantryItems: PantryItem[];
+  energySettings: UserEnergySettings;
+  postalCode: string;
+  detectedCity?: string;
+  stores?: StoreInfo[];
+  onOpenMap?: () => void;
+  onRemoveRecipe: (recipeId: string) => void;
+  onAddRecipe: (recipeId: string) => void;
+}
+
+export const ShoppingComparator: React.FC<ShoppingComparatorProps> = ({
+  selectedRecipes,
+  allRecipes,
+  pantryItems,
+  energySettings,
+  postalCode,
+  detectedCity,
+  stores,
+  onOpenMap,
+  onRemoveRecipe,
+  onAddRecipe,
+}) => {
+  const [basketMode, setBasketMode] = useState<'single_store' | 'multi_store' | 'unit_pricing'>('single_store');
+  const [selectedSingleStore, setSelectedSingleStore] = useState<StoreBrand>('E.Leclerc');
+  const [customServingsMap, setCustomServingsMap] = useState<Record<string, number>>({});
+  const [inspectingIngredientKey, setInspectingIngredientKey] = useState<string | null>(null);
+
+  // Servings multiplier helper
+  const handleServingsChange = (recipeId: string, delta: number) => {
+    const current = customServingsMap[recipeId] || selectedRecipes.find((r) => r.id === recipeId)?.servings || 4;
+    const next = Math.max(1, current + delta);
+    setCustomServingsMap({ ...customServingsMap, [recipeId]: next });
+  };
+
+  // 1. Calculate cooking energy for all active recipes
+  const totalCookingCost = selectedRecipes.reduce((sum, rec) => {
+    const cost = calculateCookingCost(rec.cookingMethod, rec.cookTimeMinutes, energySettings);
+    return sum + cost.estimatedCost;
+  }, 0);
+
+  // 2. Aggregate ingredients across all chosen recipes
+  const aggregatedIngredients = aggregateIngredients(
+    selectedRecipes,
+    customServingsMap,
+    pantryItems
+  );
+
+  // 3. Compute comparison between single-store baskets and multi-store optimization
+  const comparison = computeBasketComparison(
+    aggregatedIngredients,
+    totalCookingCost,
+    allRecipes,
+    stores
+  );
+
+  const selectedStoreSummary = comparison.singleStores.find(
+    (s) => s.storeBrand === selectedSingleStore
+  ) || comparison.singleStores[0];
+
+  const totalPeopleServed = selectedRecipes.reduce((sum, r) => {
+    return sum + (customServingsMap[r.id] || r.servings);
+  }, 0);
+
+  // Helper for inspecting package offers
+  const activeInspectionProduct = inspectingIngredientKey
+    ? NORMALIZED_PRODUCT_CATALOG[inspectingIngredientKey]
+    : null;
+
+  return (
+    <div className="space-y-6">
+      {/* Top Banner */}
+      <div className="bg-white rounded-2xl p-6 border border-stone-200 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="space-y-1">
+          <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-900 text-xs font-bold uppercase tracking-wider">
+            <ShoppingBag className="w-3.5 h-3.5 text-emerald-600" />
+            Comparateur de courses & Prix au kilo
+          </div>
+          <h1 className="text-xl sm:text-2xl font-black text-stone-900">
+            Comparateur intelligent de courses ({detectedCity ? `${detectedCity} • ${postalCode}` : postalCode})
+          </h1>
+          <p className="text-xs sm:text-sm text-stone-600 max-w-2xl">
+            Comparez le débours en caisse, le coût réel par portion consommée et les <strong>prix au kilo/litre selon les formats de conditionnement</strong> pour trouver l'option la plus rentable dans vos enseignes locales.
+          </p>
+          {onOpenMap && (
+            <button
+              type="button"
+              onClick={onOpenMap}
+              className="mt-1 inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700 hover:text-emerald-800 underline underline-offset-2"
+            >
+              <MapPin className="w-3.5 h-3.5" />
+              <span>Voir la carte des magasins détectés & promotions locales →</span>
+            </button>
+          )}
+        </div>
+
+        {/* Selected meals badge */}
+        <div className="bg-stone-50 border border-stone-200 rounded-xl p-3.5 flex items-center gap-3 shrink-0">
+          <div className="w-10 h-10 rounded-lg bg-emerald-600 text-white flex items-center justify-center font-bold text-lg">
+            {selectedRecipes.length}
+          </div>
+          <div>
+            <div className="text-xs font-bold text-stone-900">
+              {selectedRecipes.length > 1 ? 'Recettes sélectionnées' : 'Recette sélectionnée'}
+            </div>
+            <div className="text-[11px] text-stone-500">
+              {totalPeopleServed} portions prévues au total
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Selected meals strip */}
+      {selectedRecipes.length > 0 && (
+        <div className="bg-white rounded-2xl p-4 border border-stone-200 shadow-sm space-y-3">
+          <div className="flex items-center justify-between text-xs">
+            <span className="font-bold text-stone-700 uppercase tracking-wider">
+              Recettes incluses dans le panier :
+            </span>
+            <span className="text-stone-500">
+              Ajustez le nombre de portions si besoin
+            </span>
+          </div>
+          <div className="flex flex-wrap gap-2.5">
+            {selectedRecipes.map((recipe) => {
+              const currentServings = customServingsMap[recipe.id] || recipe.servings;
+              return (
+                <div
+                  key={recipe.id}
+                  className="flex items-center gap-2 bg-stone-50 hover:bg-stone-100 border border-stone-200 px-3 py-1.5 rounded-xl text-xs transition"
+                >
+                  <span className="font-bold text-stone-800">{recipe.title}</span>
+                  <div className="flex items-center gap-1 bg-white border border-stone-200 rounded-md px-1 py-0.5">
+                    <button
+                      type="button"
+                      onClick={() => handleServingsChange(recipe.id, -1)}
+                      className="px-1 text-stone-500 hover:text-stone-900 font-bold"
+                    >
+                      -
+                    </button>
+                    <span className="font-semibold text-emerald-700 text-[11px]">
+                      {currentServings}p
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleServingsChange(recipe.id, 1)}
+                      className="px-1 text-stone-500 hover:text-stone-900 font-bold"
+                    >
+                      +
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onRemoveRecipe(recipe.id)}
+                    className="text-stone-400 hover:text-red-500 text-xs ml-1"
+                    title="Retirer du panier"
+                  >
+                    ×
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* If no recipes selected */}
+      {selectedRecipes.length === 0 && (
+        <div className="bg-white rounded-2xl p-8 border border-stone-200 text-center space-y-4">
+          <div className="w-12 h-12 bg-amber-50 text-amber-600 rounded-xl flex items-center justify-center mx-auto">
+            <ShoppingBag className="w-6 h-6" />
+          </div>
+          <div className="max-w-md mx-auto">
+            <h3 className="text-sm font-bold text-stone-900">
+              Aucune recette sélectionnée pour le panier
+            </h3>
+            <p className="text-xs text-stone-500 mt-1">
+              Sélectionnez des recettes depuis l'onglet « Mes Recettes » ou le générateur pour comparer les magasins et les conditionnements.
+            </p>
+          </div>
+          <div className="pt-2 flex justify-center gap-2">
+            {allRecipes.slice(0, 3).map((r) => (
+              <button
+                key={r.id}
+                onClick={() => onAddRecipe(r.id)}
+                className="px-3 py-1.5 text-xs bg-stone-100 hover:bg-emerald-50 hover:text-emerald-800 border border-stone-200 rounded-xl font-medium transition"
+              >
+                + {r.title}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {selectedRecipes.length > 0 && (
+        <>
+          {/* OPTIMIZATION MODE SWITCH: Single store vs Multi store vs Unit pricing */}
+          <div className="bg-stone-100 p-1.5 rounded-2xl flex flex-col md:flex-row gap-1">
+            <button
+              type="button"
+              id="mode-single-store"
+              onClick={() => setBasketMode('single_store')}
+              className={`flex-1 py-3 px-4 rounded-xl text-xs sm:text-sm font-bold transition flex items-center justify-center gap-2 ${
+                basketMode === 'single_store'
+                  ? 'bg-white text-stone-900 shadow-xs'
+                  : 'text-stone-600 hover:text-stone-900'
+              }`}
+            >
+              <StoreIcon className="w-4 h-4 text-emerald-600" />
+              <span>Un seul magasin (Drive complet)</span>
+            </button>
+
+            <button
+              type="button"
+              id="mode-multi-store"
+              onClick={() => setBasketMode('multi_store')}
+              className={`flex-1 py-3 px-4 rounded-xl text-xs sm:text-sm font-bold transition flex items-center justify-center gap-2 ${
+                basketMode === 'multi_store'
+                  ? 'bg-white text-stone-900 shadow-xs'
+                  : 'text-stone-600 hover:text-stone-900'
+              }`}
+            >
+              <Sparkles className="w-4 h-4 text-amber-500" />
+              <span>Multi-Magasins (Waze du panier)</span>
+            </button>
+
+            <button
+              type="button"
+              id="mode-unit-pricing"
+              onClick={() => setBasketMode('unit_pricing')}
+              className={`flex-1 py-3 px-4 rounded-xl text-xs sm:text-sm font-bold transition flex items-center justify-center gap-2 ${
+                basketMode === 'unit_pricing'
+                  ? 'bg-white text-stone-900 shadow-xs'
+                  : 'text-stone-600 hover:text-stone-900'
+              }`}
+            >
+              <Scale className="w-4 h-4 text-blue-600" />
+              <span>Comparateur au kilo & Conditionnements</span>
+            </button>
+          </div>
+
+          {/* VIEW 1: SINGLE STORE COMPARISON */}
+          {basketMode === 'single_store' && (
+            <div className="space-y-6">
+              {/* 5 Enseignes Cards */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
+                {comparison.singleStores.map((store) => {
+                  const isSelected = selectedSingleStore === store.storeBrand;
+                  const isCheapest = store.storeBrand === comparison.singleStores[0].storeBrand;
+
+                  const brandBadgeStyle =
+                    store.storeBrand === 'Lidl'
+                      ? 'bg-yellow-400 text-blue-900 border-yellow-500'
+                      : store.storeBrand === 'Aldi'
+                      ? 'bg-sky-800 text-white border-sky-900'
+                      : store.storeBrand === 'E.Leclerc'
+                      ? 'bg-blue-600 text-white border-blue-700'
+                      : store.storeBrand === 'Carrefour'
+                      ? 'bg-cyan-700 text-white border-cyan-800'
+                      : 'bg-red-600 text-white border-red-700';
+
+                  return (
+                    <div
+                      key={store.storeBrand}
+                      onClick={() => setSelectedSingleStore(store.storeBrand)}
+                      className={`cursor-pointer rounded-2xl p-4 sm:p-5 border transition flex flex-col justify-between ${
+                        isSelected
+                          ? 'border-emerald-600 bg-white ring-2 ring-emerald-500/20 shadow-sm'
+                          : 'border-stone-200 bg-white hover:border-stone-300'
+                      }`}
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-1.5 mb-2">
+                          <span className={`text-[11px] font-black px-2 py-0.5 rounded-md border ${brandBadgeStyle}`}>
+                            {store.storeBrand}
+                          </span>
+                          {isCheapest && (
+                            <span className="text-[9px] uppercase tracking-wider font-extrabold px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
+                              Moins cher
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="flex items-center gap-1 text-xs text-stone-500 mb-3">
+                          <MapPin className="w-3.5 h-3.5 text-stone-400 shrink-0" />
+                          <span className="line-clamp-1">{store.storeName} ({store.distanceKm} km)</span>
+                        </div>
+
+                        {/* Cost comparison: Cash checkout vs real recipe portion */}
+                        <div className="space-y-2 pt-3 border-t border-stone-100">
+                          <div className="flex justify-between items-baseline">
+                            <span className="text-xs text-stone-600">Débours en caisse :</span>
+                            <span className="text-lg font-black text-stone-900">
+                              {store.totalCashCheckout.toFixed(2)} €
+                            </span>
+                          </div>
+
+                          <div className="flex justify-between items-baseline">
+                            <span className="text-xs text-stone-500">Coût réel portions :</span>
+                            <span className="text-sm font-bold text-emerald-700">
+                              {store.totalRecipeCost.toFixed(2)} €
+                            </span>
+                          </div>
+
+                          <div className="flex justify-between items-baseline text-stone-500 text-[11px]">
+                            <span>Énergie cuisson estimée :</span>
+                            <span>{store.cookingEnergyCost.toFixed(2)} €</span>
+                          </div>
+
+                          <div className="pt-2 border-t border-stone-100 flex justify-between items-baseline font-bold text-xs text-stone-900">
+                            <span>Coût total repas cuisiné :</span>
+                            <span className="text-emerald-900">
+                              {store.totalMealCostWithCooking.toFixed(2)} €
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="mt-4 pt-3 border-t border-stone-100 flex items-center justify-between">
+                        <span className="text-[11px] text-stone-400">
+                          {store.itemsTotalCount === store.itemsAvailableCount
+                            ? 'Assortiment 100% complet'
+                            : `${store.itemsTotalCount - store.itemsAvailableCount} manquant`}
+                        </span>
+                        <span className={`text-xs font-bold ${isSelected ? 'text-emerald-600' : 'text-stone-400'}`}>
+                          {isSelected ? 'Sélectionné' : 'Voir le détail →'}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Breakdown for Selected Single Store */}
+              <div className="bg-white rounded-2xl p-6 border border-stone-200 shadow-sm space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-stone-100">
+                  <div>
+                    <h3 className="font-extrabold text-base text-stone-900 flex items-center gap-2">
+                      <StoreIcon className="w-4 h-4 text-emerald-600" />
+                      Panier détaillé chez {selectedStoreSummary.storeBrand}
+                    </h3>
+                    <p className="text-xs text-stone-500">
+                      Conditionnements réels en rayon, prix au kilo et date de relevé
+                    </p>
+                  </div>
+                  <div className="text-right">
+                    <span className="text-xs text-stone-400 uppercase font-semibold">
+                      Total caisse :
+                    </span>
+                    <div className="text-lg font-black text-emerald-700">
+                      {selectedStoreSummary.totalCashCheckout.toFixed(2)} €
+                    </div>
+                  </div>
+                </div>
+
+                {/* Items Table */}
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-stone-200 text-stone-500 font-semibold uppercase tracking-wider text-[10px]">
+                        <th className="py-2.5 px-2">Ingrédient requis</th>
+                        <th className="py-2.5 px-2">Produit proposé ({selectedStoreSummary.storeBrand})</th>
+                        <th className="py-2.5 px-2">Prix au kilo / unité</th>
+                        <th className="py-2.5 px-2">Relevé & Source</th>
+                        <th className="py-2.5 px-2 text-right">Conditionnement</th>
+                        <th className="py-2.5 px-2 text-right">Coût portion</th>
+                        <th className="py-2.5 px-2 text-right">Prix caisse</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-stone-100">
+                      {aggregatedIngredients.map((item) => {
+                        const inPantryFull = item.netToBuy <= 0;
+                        const productRef = NORMALIZED_PRODUCT_CATALOG[item.normalizedKey];
+                        const offer = productRef?.storeOffers.find(
+                          (o) => o.storeBrand === selectedStoreSummary.storeBrand
+                        );
+
+                        if (inPantryFull) {
+                          return (
+                            <tr key={item.normalizedKey} className="bg-emerald-50/40">
+                              <td className="py-3 px-2 font-bold text-stone-900">
+                                {item.name} ({item.totalNeeded} {item.unit})
+                              </td>
+                              <td colSpan={5} className="py-3 px-2 text-emerald-800 font-medium">
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-100 text-emerald-900 text-[11px] font-bold">
+                                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700" />
+                                  Déjà en stock dans Mon Économat (Placard)
+                                </span>
+                              </td>
+                              <td className="py-3 px-2 text-right font-bold text-emerald-700">
+                                0,00 €
+                              </td>
+                            </tr>
+                          );
+                        }
+
+                        if (!offer) {
+                          return (
+                            <tr key={item.normalizedKey}>
+                              <td className="py-3 px-2 font-medium text-stone-800">
+                                {item.name} ({Math.round(item.netToBuy)} {item.unit})
+                              </td>
+                              <td colSpan={5} className="py-3 px-2 text-stone-400 italic">
+                                Produit équivalent de base
+                              </td>
+                              <td className="py-3 px-2 text-right font-semibold text-stone-700">
+                                ~2,00 €
+                              </td>
+                            </tr>
+                          );
+                        }
+
+                        // Calculate pack details
+                        const packSize = offer.packagingQuantity;
+                        let neededInPackUnits = item.netToBuy;
+                        if (item.unit === 'kg' && offer.packagingUnit === 'g') {
+                          neededInPackUnits = item.netToBuy * 1000;
+                        } else if (item.unit === 'g' && offer.packagingUnit === 'kg') {
+                          neededInPackUnits = item.netToBuy / 1000;
+                        }
+
+                        const packsNeeded = Math.ceil(neededInPackUnits / packSize) || 1;
+                        const cashCost = packsNeeded * offer.price;
+                        const portionCost = Math.min(cashCost, (neededInPackUnits / packSize) * offer.price);
+
+                        return (
+                          <tr key={item.normalizedKey} className="hover:bg-stone-50/60 transition">
+                            <td className="py-3 px-2">
+                              <div className="font-bold text-stone-900">{item.name}</div>
+                              <div className="text-[11px] text-stone-500">
+                                Requis : {Math.round(item.totalNeeded)} {item.unit}
+                                {item.inPantry > 0 && ` (-${item.inPantry} en stock)`}
+                              </div>
+                            </td>
+
+                            <td className="py-3 px-2">
+                              <div className="font-semibold text-stone-900">
+                                {offer.productName}
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => setInspectingIngredientKey(item.normalizedKey)}
+                                className="text-[11px] text-blue-600 hover:text-blue-800 font-semibold flex items-center gap-1 mt-0.5"
+                              >
+                                Comparer les formats
+                                <ChevronRight className="w-3 h-3" />
+                              </button>
+                            </td>
+
+                            {/* Unit Price */}
+                            <td className="py-3 px-2">
+                              <span className="font-black text-stone-900 text-xs">
+                                {offer.pricePerComparableUnit.toFixed(2)} {offer.comparableUnit}
+                              </span>
+                            </td>
+
+                            {/* Source & Date */}
+                            <td className="py-3 px-2">
+                              <div className="flex items-center gap-1 text-[11px] text-stone-700">
+                                <Calendar className="w-3 h-3 text-stone-400" />
+                                <span>{offer.dateRecorded}</span>
+                              </div>
+                              <div className="flex items-center gap-1 mt-0.5">
+                                <span className="text-[10px] text-stone-500">{offer.source}</span>
+                                <span className="text-amber-500 text-[10px] flex">
+                                  {Array.from({ length: offer.reliabilityRating }).map((_, i) => (
+                                    <Star key={i} className="w-2.5 h-2.5 fill-amber-400 text-amber-400" />
+                                  ))}
+                                </span>
+                              </div>
+                            </td>
+
+                            <td className="py-3 px-2 text-right">
+                              <span className="font-medium text-stone-700">
+                                {packsNeeded} × {offer.packagingQuantity} {offer.packagingUnit}
+                              </span>
+                            </td>
+
+                            <td className="py-3 px-2 text-right font-medium text-stone-600">
+                              {portionCost.toFixed(2)} €
+                            </td>
+
+                            <td className="py-3 px-2 text-right">
+                              <div className="font-black text-stone-900">
+                                {cashCost.toFixed(2)} €
+                              </div>
+                              {packsNeeded > 1 && (
+                                <div className="text-[10px] text-stone-400">
+                                  ({packsNeeded} paquets)
+                                </div>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* VIEW 2: MULTI-STORE OPTIMIZED (WAZE DU PANIER) */}
+          {basketMode === 'multi_store' && (
+            <div className="space-y-6">
+              {/* Arbitrage Banner */}
+              <div className="bg-emerald-900 text-white rounded-2xl p-6 shadow-sm">
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                  <div className="space-y-1">
+                    <span className="text-xs font-bold uppercase tracking-wider text-emerald-300 flex items-center gap-1.5">
+                      <Car className="w-4 h-4" />
+                      Arbitrage économique & déplacement
+                    </span>
+                    <h3 className="text-xl font-black">
+                      Panier Multi-Magasins : {comparison.optimizedMultiStore.totalCashCheckout.toFixed(2)} €
+                    </h3>
+                    <p className="text-xs text-emerald-100 max-w-xl">
+                      En achetant chaque ingrédient au magasin le moins cher de votre zone ({postalCode}), vous réalisez une économie directe. L’application vous indique si le déplacement en vaut la chandelle.
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-3 bg-emerald-800/80 p-3.5 rounded-xl border border-emerald-700 shrink-0">
+                    <div className="text-right">
+                      <div className="text-[11px] text-emerald-200 uppercase font-semibold">
+                        Économie potentielle :
+                      </div>
+                      <div className="text-2xl font-black text-emerald-300">
+                        {comparison.optimizedMultiStore.savingsVsCheapestSingle > 0
+                          ? `+${comparison.optimizedMultiStore.savingsVsCheapestSingle.toFixed(2)} €`
+                          : 'Déjà optimal'}
+                      </div>
+                    </div>
+                    <div className="h-8 w-px bg-emerald-700" />
+                    <div>
+                      <div className="text-[11px] text-emerald-200 uppercase font-semibold">
+                        Trajet additionnel :
+                      </div>
+                      <div className="text-lg font-bold text-white">
+                        ~{comparison.optimizedMultiStore.extraDistanceKm} km
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Advice banner */}
+                <div className="mt-4 pt-3 border-t border-emerald-800/80 text-xs text-emerald-200 flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-300 shrink-0" />
+                  <span>
+                    <strong>Arbitrage Économat :</strong>{' '}
+                    {comparison.optimizedMultiStore.savingsVsCheapestSingle > 3.0
+                      ? `L’économie de ${comparison.optimizedMultiStore.savingsVsCheapestSingle.toFixed(2)} € compense largement le déplacement supplémentaire de ${comparison.optimizedMultiStore.extraDistanceKm} km.`
+                      : `L’économie est modeste (~${comparison.optimizedMultiStore.savingsVsCheapestSingle.toFixed(2)} €). L’option « Un seul magasin » chez ${comparison.singleStores[0]?.storeBrand || 'Leclerc'} reste plus confortable.`}
+                  </span>
+                </div>
+              </div>
+
+              {/* Grouped lists by store */}
+              <div className="space-y-4">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-stone-600">
+                  Votre feuille de route de courses :
+                </h3>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {comparison.optimizedMultiStore.storeBreakdown.map((store) => (
+                    <div
+                      key={store.storeBrand}
+                      className="bg-white rounded-2xl p-5 border border-stone-200 shadow-sm flex flex-col justify-between"
+                    >
+                      <div>
+                        <div className="flex items-center justify-between pb-2 mb-3 border-b border-stone-100">
+                          <div>
+                            <span className="font-extrabold text-sm text-stone-900 block">
+                              {store.storeBrand}
+                            </span>
+                            <span className="text-[11px] text-stone-500">
+                              {store.storeName}
+                            </span>
+                          </div>
+                          <span className="text-base font-black text-emerald-700">
+                            {store.subtotal.toFixed(2)} €
+                          </span>
+                        </div>
+
+                        <ul className="space-y-2.5">
+                          {store.items.map((item, idx) => (
+                            <li key={idx} className="text-xs space-y-0.5">
+                              <div className="flex justify-between font-semibold text-stone-800">
+                                <span>{item.ingredientName}</span>
+                                <span>{item.price.toFixed(2)} €</span>
+                              </div>
+                              <div className="text-[11px] text-stone-500 line-clamp-1">
+                                {item.productName}
+                              </div>
+                              {item.leftoverInfo && (
+                                <div className="text-[10px] text-amber-700 font-medium bg-amber-50 px-1.5 py-0.5 rounded inline-block">
+                                  {item.leftoverInfo}
+                                </div>
+                              )}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+
+                      <div className="mt-4 pt-3 border-t border-stone-100 text-[11px] text-stone-400 flex items-center justify-between">
+                        <span>{store.items.length} articles</span>
+                        <span className="text-emerald-700 font-semibold">À récupérer ici</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* VIEW 3: UNIT PRICING & PACKAGING COMPARISON */}
+          {basketMode === 'unit_pricing' && (
+            <div className="space-y-6">
+              <div className="bg-blue-900 text-white rounded-2xl p-6 shadow-sm">
+                <div className="space-y-1">
+                  <span className="text-xs font-bold uppercase tracking-wider text-blue-300 flex items-center gap-1.5">
+                    <Scale className="w-4 h-4" />
+                    Comparateur unitaire & conditionnements
+                  </span>
+                  <h3 className="text-xl font-black">
+                    Prix au kilo (€/kg) et formats de paquets
+                  </h3>
+                  <p className="text-xs text-blue-100 max-w-2xl">
+                    Acheter un paquet plus grand est-il toujours rentable ? Économat compare le coût unitaire au kilo ou au litre entre les formats 500g, 1kg, 2.5kg ou lots familiaux à travers toutes les enseignes.
+                  </p>
+                </div>
+              </div>
+
+              {/* Grid of ingredients with multi-store package comparison */}
+              <div className="space-y-4">
+                {aggregatedIngredients.map((item) => {
+                  const productRef = NORMALIZED_PRODUCT_CATALOG[item.normalizedKey];
+                  const offers = productRef?.storeOffers || [];
+                  const sortedByUnitPrice = [...offers].sort(
+                    (a, b) => a.pricePerComparableUnit - b.pricePerComparableUnit
+                  );
+                  const bestOffer = sortedByUnitPrice[0];
+                  const worstOffer = sortedByUnitPrice[sortedByUnitPrice.length - 1];
+                  const priceDiffPercent =
+                    bestOffer && worstOffer && worstOffer.pricePerComparableUnit > 0
+                      ? Math.round(
+                          ((worstOffer.pricePerComparableUnit - bestOffer.pricePerComparableUnit) /
+                            worstOffer.pricePerComparableUnit) *
+                            100
+                        )
+                      : 0;
+
+                  return (
+                    <div
+                      key={item.normalizedKey}
+                      className="bg-white rounded-2xl p-5 border border-stone-200 shadow-sm space-y-4"
+                    >
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-stone-100">
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <h4 className="font-extrabold text-base text-stone-900">
+                              {item.name}
+                            </h4>
+                            <span className="text-xs text-stone-500">
+                              (Besoin total : {item.totalNeeded} {item.unit})
+                            </span>
+                          </div>
+                          <span className="text-[11px] text-stone-500">
+                            Catégorie : {productRef?.category || 'Épicerie'} • Unité de référence : {productRef?.comparableUnit || '€/kg'}
+                          </span>
+                        </div>
+
+                        {priceDiffPercent > 10 && (
+                          <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 px-3 py-1 rounded-xl text-xs font-bold flex items-center gap-1.5 shrink-0">
+                            <Award className="w-4 h-4 text-emerald-600" />
+                            Jusqu'à -{priceDiffPercent}% au kilo selon le conditionnement
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Package offers grid */}
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                        {offers.map((offer, idx) => {
+                          const isBest = bestOffer && offer.pricePerComparableUnit === bestOffer.pricePerComparableUnit;
+
+                          return (
+                            <div
+                              key={idx}
+                              className={`p-4 rounded-xl border flex flex-col justify-between transition ${
+                                isBest
+                                  ? 'bg-emerald-50/60 border-emerald-300 ring-2 ring-emerald-500/20'
+                                  : 'bg-stone-50/70 border-stone-200'
+                              }`}
+                            >
+                              <div className="space-y-2">
+                                <div className="flex items-start justify-between gap-1">
+                                  <span className="font-bold text-xs text-stone-900">
+                                    {offer.storeBrand}
+                                  </span>
+                                  {isBest && (
+                                    <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-emerald-200 text-emerald-900 flex items-center gap-1">
+                                      🥇 Meilleur prix
+                                    </span>
+                                  )}
+                                </div>
+
+                                <div className="font-semibold text-xs text-stone-800 leading-snug">
+                                  {offer.productName}
+                                </div>
+
+                                <div className="text-[11px] text-stone-500">
+                                  Format : <strong>{offer.packagingQuantity} {offer.packagingUnit}</strong>
+                                </div>
+                              </div>
+
+                              <div className="mt-3 pt-3 border-t border-stone-200/60 flex items-baseline justify-between">
+                                <div>
+                                  <span className="text-[10px] text-stone-500 block">Prix au kilo/l</span>
+                                  <span className={`text-base font-black ${isBest ? 'text-emerald-800' : 'text-stone-900'}`}>
+                                    {offer.pricePerComparableUnit.toFixed(2)} {offer.comparableUnit}
+                                  </span>
+                                </div>
+
+                                <div className="text-right">
+                                  <span className="text-[10px] text-stone-400 block">Prix du paquet</span>
+                                  <span className="text-xs font-bold text-stone-700">
+                                    {offer.price.toFixed(2)} €
+                                  </span>
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Anti-waste leftover suggestions */}
+          {comparison.antiWasteSuggestions.length > 0 && (
+            <div className="bg-white rounded-2xl p-6 border border-stone-200 shadow-sm space-y-3">
+              <div className="flex items-center gap-2 text-sm font-bold text-stone-900">
+                <Layers className="w-4 h-4 text-emerald-600" />
+                <span>Valorisation des restes & Achats malins (Anti-gaspillage)</span>
+              </div>
+              <p className="text-xs text-stone-600">
+                Ces ingrédients achetés en paquet laisseront des surplus. Voici comment les cuisiner immédiatement sans rien gâcher :
+              </p>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
+                {comparison.antiWasteSuggestions.map((sug, idx) => {
+                  const matchingRecipe = allRecipes.find((r) =>
+                    sug.suggestedRecipeTitles.includes(r.title)
+                  );
+
+                  return (
+                    <div
+                      key={idx}
+                      className="p-3.5 rounded-xl border border-stone-200 bg-stone-50 flex items-center justify-between gap-3 text-xs"
+                    >
+                      <div>
+                        <div className="font-bold text-stone-900 flex items-center gap-1.5">
+                          <span>{sug.ingredientName}</span>
+                          <span className="text-[10px] text-amber-800 bg-amber-100 px-1.5 py-0.2 rounded font-semibold">
+                            Reste {sug.leftoverAmount}
+                          </span>
+                        </div>
+                        <div className="text-stone-500 text-[11px] mt-0.5">
+                          Recettes suggérées : {sug.suggestedRecipeTitles.join(', ')}
+                        </div>
+                      </div>
+
+                      {matchingRecipe && (
+                        <button
+                          type="button"
+                          onClick={() => onAddRecipe(matchingRecipe.id)}
+                          className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold shrink-0 shadow-xs"
+                        >
+                          + Ajouter au menu
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </>
+      )}
+
+      {/* Detail Inspector Modal for an Ingredient */}
+      {activeInspectionProduct && (
+        <div className="fixed inset-0 z-50 bg-stone-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl p-6 w-full max-w-xl shadow-xl border border-stone-200 animate-in fade-in zoom-in-95 duration-150 space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-stone-100">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-xl bg-blue-100 text-blue-800 flex items-center justify-center font-bold">
+                  <Scale className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="font-bold text-base text-stone-900">
+                    {activeInspectionProduct.displayName}
+                  </h3>
+                  <span className="text-xs text-stone-500">
+                    Comparatif des formats et prix au kilo ({activeInspectionProduct.comparableUnit})
+                  </span>
+                </div>
+              </div>
+
+              <button
+                onClick={() => setInspectingIngredientKey(null)}
+                className="text-stone-400 hover:text-stone-700 p-1"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              {activeInspectionProduct.storeOffers.map((offer, idx) => (
+                <div
+                  key={idx}
+                  className="p-3.5 rounded-2xl border border-stone-200 bg-stone-50 hover:bg-stone-100/70 transition flex items-center justify-between text-xs"
+                >
+                  <div>
+                    <div className="font-bold text-stone-900 flex items-center gap-2">
+                      <span>{offer.productName}</span>
+                      <span className="text-[10px] bg-stone-200 text-stone-800 px-1.5 py-0.2 rounded font-semibold">
+                        {offer.storeBrand}
+                      </span>
+                    </div>
+                    <div className="text-stone-500 text-[11px] mt-0.5">
+                      Format : {offer.packagingQuantity} {offer.packagingUnit} • Source : {offer.source} ({offer.dateRecorded})
+                    </div>
+                  </div>
+
+                  <div className="text-right shrink-0">
+                    <div className="font-black text-emerald-800 text-sm">
+                      {offer.pricePerComparableUnit.toFixed(2)} {offer.comparableUnit}
+                    </div>
+                    <div className="text-[11px] text-stone-500">
+                      Paquet : {offer.price.toFixed(2)} €
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="flex justify-end pt-3 border-t border-stone-100">
+              <button
+                onClick={() => setInspectingIngredientKey(null)}
+                className="px-4 py-2 bg-stone-900 text-white rounded-xl text-xs font-bold"
+              >
+                Fermer
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

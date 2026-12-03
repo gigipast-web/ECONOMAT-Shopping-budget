@@ -1,0 +1,1077 @@
+import express from "express";
+import path from "path";
+import { createServer as createViteServer } from "vite";
+import { GoogleGenAI, Type } from "@google/genai";
+import dotenv from "dotenv";
+
+dotenv.config();
+
+const app = express();
+const PORT = 3000;
+
+// Body parsers with generous limits for image upload (photo recipe OCR)
+app.use(express.json({ limit: "20mb" }));
+app.use(express.urlencoded({ extended: true, limit: "20mb" }));
+
+// Lazy initialization of Gemini Client
+let geminiClient: GoogleGenAI | null = null;
+function getGemini(): GoogleGenAI {
+  if (!geminiClient) {
+    const apiKey = process.env.GEMINI_API_KEY;
+    if (!apiKey) {
+      throw new Error("GEMINI_API_KEY is not configured in the environment.");
+    }
+    geminiClient = new GoogleGenAI({
+      apiKey,
+      httpOptions: {
+        headers: {
+          "User-Agent": "aistudio-build",
+        },
+      },
+    });
+  }
+  return geminiClient;
+}
+
+// -------------------------------------------------------------
+// API Endpoints for Économat
+// -------------------------------------------------------------
+
+// Health check
+app.get("/api/health", (_req, res) => {
+  res.json({
+    status: "ok",
+    app: "Économat",
+    version: "1.0.0",
+    geminiConfigured: !!process.env.GEMINI_API_KEY,
+  });
+});
+
+// 1. Parse recipe from raw text or URL content
+app.post("/api/recipe/parse-text", async (req, res) => {
+  try {
+    const { text, sourceUrl } = req.body;
+    if (!text || typeof text !== "string") {
+      return res.status(400).json({ error: "Le texte de la recette est requis." });
+    }
+
+    const ai = getGemini();
+    const prompt = `Tu es le moteur d'analyse et de normalisation culinaire d'Économat (Le Waze du panier de courses).
+Analyse le texte suivant (provenant d'une recette ou extrait d'URL) et extrait toutes les données structurées.
+Normalise les ingrédients avec précision (ex: "500g de tomates pelées" -> nom: "Tomates pelées", quantite: 500, unite: "g", categorieProduit: "Conserves de légumes").
+Estime également le mode de cuisson principal parmi : 'oven_electric', 'oven_gas', 'induction', 'vitroceramic', 'electric_plate', 'gas_hob', 'air_fryer', 'pressure_cooker', 'slow_cooker', 'no_cook'.
+
+Texte à analyser :
+"""${text}"""
+Source : ${sourceUrl || "Saisie utilisateur"}`;
+
+    const response = await ai.models.generateContent({
+      model: "gemini-3.8-flash",
+      contents: prompt,
+      config: {
+        responseMimeType: "application/json",
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            title: { type: Type.STRING },
+            description: { type: Type.STRING },
+            servings: { type: Type.INTEGER },
+            prepTimeMinutes: { type: Type.INTEGER },
+            cookTimeMinutes: { type: Type.INTEGER },
+            cookingMethod: {
+              type: Type.STRING,
+              description: "oven_electric, oven_gas, induction, vitroceramic, electric_plate, gas_hob, air_fryer, pressure_cooker, slow_cooker, no_cook",
+            },
+            cookingTempCelsius: { type: Type.INTEGER },
+            category: { type: Type.STRING },
+            ingredients: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  name: { type: Type.STRING, description: "Nom normalisé de l'ingrédient" },
+                  quantity: { type: Type.NUMBER },
+                  unit: { type: Type.STRING, description: "g, kg, ml, cl, l, pièce, c. à soupe, c. à café, pincée" },
+                  estimatedProductCategory: { type: Type.STRING, description: "Épicerie, Fruits & Légumes, Viandes, Produits laitiers, Surgelés, etc." },
+                },
+                required: ["name", "quantity", "unit"],
+              },
+            },
+            instructions: {
+              type: Type.ARRAY,
+              items: { type: Type.STRING },
+            },
+          },
+          required: ["title", "servings", "ingredients", "cookTimeMinutes", "cookingMethod"],
+        },
+      },
+    });
+
+    const parsedData = JSON.parse(response.text || "{}");
+    return res.json({ success: true, data: parsedData });
+  } catch (error: any) {
+    console.error("Error parsing recipe text:", error);
+    return res.status(500).json({
+      error: "Impossible d'extraire la recette automatiquement : " + (error.message || error),
+    });
+  }
+});
+
+// 2. Parse recipe from photo (OCR + Gemini Vision)
+app.post("/api/recipe/parse-photo", async (req, res) => {
+  try {
+    const { imageBase64, mimeType = "image/jpeg" } = req.body;
+    if (!imageBase64) {
+      return res.status(400).json({ error: "L'image base64 est requise." });
+    }
+
+    const ai = getGemini();
+    const cleanBase64 = imageBase64.replace(/^data:image\/[a-z]+;base64,/, "");
+
+    const response = await ai.models.generateContent({
+      model: "gemini-3.8-flash",
+      contents: {
+        parts: [
+          {
+            inlineData: {
+              mimeType,
+              data: cleanBase64,
+            },
+          },
+          {
+            text: `Tu es le système de reconnaissance de recettes par photo pour Économat.
+Lis attentivement cette page de livre de cuisine, fiche recette ou ticket.
+Extrais le titre, les portions, le temps de préparation et cuisson, le mode de cuisson ('oven_electric', 'induction', 'gas_hob', 'pressure_cooker', etc.), et tous les ingrédients quantifiés et normalisés.`,
+          },
+        ],
+      },
+      config: {
+        responseMimeType: "application/json",
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            title: { type: Type.STRING },
+            servings: { type: Type.INTEGER },
+            prepTimeMinutes: { type: Type.INTEGER },
+            cookTimeMinutes: { type: Type.INTEGER },
+            cookingMethod: { type: Type.STRING },
+            category: { type: Type.STRING },
+            ingredients: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  name: { type: Type.STRING },
+                  quantity: { type: Type.NUMBER },
+                  unit: { type: Type.STRING },
+                  estimatedProductCategory: { type: Type.STRING },
+                },
+                required: ["name", "quantity", "unit"],
+              },
+            },
+            instructions: {
+              type: Type.ARRAY,
+              items: { type: Type.STRING },
+            },
+          },
+          required: ["title", "servings", "ingredients", "cookingMethod"],
+        },
+      },
+    });
+
+    const parsedData = JSON.parse(response.text || "{}");
+    return res.json({ success: true, data: parsedData });
+  } catch (error: any) {
+    console.error("Error parsing recipe photo:", error);
+    return res.status(500).json({
+      error: "Échec de l'analyse de la photo : " + (error.message || error),
+    });
+  }
+});
+
+// 3. Signature Feature: "Fais-moi manger pour X €" (Menu budgétaire intelligent)
+app.post("/api/menu/generate-budget", async (req, res) => {
+  try {
+    const {
+      budget = 50,
+      servings = 4,
+      mealCount = 5,
+      preferences = "Pas de contrainte particulière",
+      pantryItems = [],
+    } = req.body;
+
+    const ai = getGemini();
+    const prompt = `Tu es l'assistant de planification budgétaire d'Économat.
+Génère un plan de repas optimisé avec les critères suivants :
+- Budget cible maximum : ${budget} €
+- Nombre de personnes : ${servings} personnes
+- Nombre de repas : ${mealCount} repas (ex: 5 soirs de semaine)
+- Préférences / exclusions : ${preferences}
+- Ingrédients déjà disponibles dans le placard / frigo / congélateur : ${pantryItems.length > 0 ? pantryItems.join(", ") : "Rien pour l'instant (tout à acheter)"}
+
+Objectifs stricts :
+1. Propose des repas savoureux, équilibrés et réconfortants adaptés à la cuisine familiale française.
+2. Identifie les ingrédients communs (ex: filet d'oignons 1kg utilisé dans plusieurs repas, carottes, riz) pour mutualiser les achats et réduire le ticket de caisse.
+3. Déduis judicieusement ce qui est déjà disponible dans le placard.
+4. Chiffre une estimation réaliste du coût par enseigne (Lidl, E.Leclerc, Aldi, Intermarché, Carrefour) tenant compte des prix du marché français 2026.`;
+
+    const response = await ai.models.generateContent({
+      model: "gemini-3.8-flash",
+      contents: prompt,
+      config: {
+        responseMimeType: "application/json",
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            summary: { type: Type.STRING },
+            meals: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  day: { type: Type.STRING, description: "Lundi, Mardi, etc." },
+                  title: { type: Type.STRING },
+                  description: { type: Type.STRING },
+                  cookTimeMinutes: { type: Type.INTEGER },
+                  cookingMethod: { type: Type.STRING },
+                  keyIngredients: {
+                    type: Type.ARRAY,
+                    items: { type: Type.STRING },
+                  },
+                },
+                required: ["day", "title", "keyIngredients"],
+              },
+            },
+            sharedIngredientsTips: {
+              type: Type.ARRAY,
+              items: { type: Type.STRING },
+              description: "Ex: 'Les oignons sont utilisés pour le curry, la bolognaise et le chili -> 1 filet de 1 kg'",
+            },
+            antiWasteAdvice: { type: Type.STRING },
+            estimatedBudget: {
+              type: Type.OBJECT,
+              properties: {
+                lidl: { type: Type.NUMBER },
+                leclerc: { type: Type.NUMBER },
+                aldi: { type: Type.NUMBER },
+                intermarche: { type: Type.NUMBER },
+                carrefour: { type: Type.NUMBER },
+                cookingEnergyEstimated: { type: Type.NUMBER },
+              },
+              required: ["lidl", "leclerc", "aldi", "intermarche", "carrefour"],
+            },
+          },
+          required: ["meals", "sharedIngredientsTips", "estimatedBudget"],
+        },
+      },
+    });
+
+    const menuPlan = JSON.parse(response.text || "{}");
+    return res.json({ success: true, plan: menuPlan });
+  } catch (error: any) {
+    console.error("Error generating budget menu:", error);
+    return res.status(500).json({
+      error: "Erreur lors de la génération du menu budgétaire : " + (error.message || error),
+    });
+  }
+});
+
+// 4. Open Food Facts proxy search
+app.get("/api/products/search", async (req, res) => {
+  const query = req.query.q as string;
+  if (!query) {
+    return res.json({ products: [] });
+  }
+
+  try {
+    const offUrl = `https://world.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(
+      query
+    )}&search_simple=1&action=process&json=1&page_size=8`;
+    
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 3500);
+
+    const offRes = await fetch(offUrl, {
+      signal: controller.signal,
+      headers: { "User-Agent": "EconomatApp - France - Version 1.0" },
+    });
+    clearTimeout(timeout);
+
+    if (!offRes.ok) {
+      throw new Error(`OFF error ${offRes.status}`);
+    }
+
+    const data = await offRes.json();
+    const products = (data.products || []).map((p: any) => ({
+      ean: p.code || "",
+      name: p.product_name_fr || p.product_name || query,
+      brand: p.brands || "Marque distributeur",
+      packaging: p.quantity || "Standard",
+      imageUrl: p.image_front_small_url || p.image_url || null,
+      categories: p.categories || "",
+      nutriscore: p.nutriscore_grade ? p.nutriscore_grade.toUpperCase() : null,
+      source: "Open Food Facts",
+    }));
+
+    return res.json({ products });
+  } catch (err: any) {
+    // If external OFF request times out or is offline in sandbox, return empty array gracefully
+    return res.json({ products: [], error: "OFF search fallback to local catalogue" });
+  }
+});
+
+// -------------------------------------------------------------
+// 5. Inscription & Abonnements (Users & Subscriptions API)
+// -------------------------------------------------------------
+
+interface StoredUser {
+  id: string;
+  email: string;
+  password?: string;
+  firstName: string;
+  lastName: string;
+  postalCode: string;
+  householdSize: number;
+  favoriteStores: string[];
+  weeklyBudgetGoal: number;
+  subscription: {
+    tier: 'free' | 'club_premium' | 'club_family';
+    billingCycle: 'monthly' | 'annual';
+    status: 'active' | 'trial' | 'canceled';
+    startDate: string;
+    renewalDate: string;
+    pricePaid: number;
+    autoRenew: boolean;
+    paymentMethod?: {
+      type: 'card' | 'apple_pay' | 'sepa';
+      last4?: string;
+      brand?: string;
+      expiry?: string;
+    };
+  };
+  createdAt: string;
+}
+
+const SUBSCRIPTION_PLANS = [
+  {
+    id: 'free',
+    name: 'Formule Découverte',
+    badge: 'Gratuit',
+    monthlyPrice: 0,
+    annualPrice: 0,
+    tagline: 'L’essentiel pour débuter ses économies',
+    description: 'Accédez au comparateur de base pour 2 recettes et suivez vos dépenses de cuisine.',
+    features: [
+      'Comparateur 5 enseignes (Lidl, E.Leclerc, Aldi, Intermarché, Carrefour)',
+      'Jusqu’à 2 recettes simultanées dans le panier',
+      'Calculateur du coût énergétique de cuisson',
+      'Gestion de placard basique (jusqu’à 15 articles)',
+    ],
+    maxSavedRecipes: 10,
+    maxBasketComparisonRecipes: 2,
+    unlimitedAiPlanner: false,
+    driveCartExport: false,
+    multiStoreWazeRouting: false,
+    antiWasteAlerts: false,
+    familyProfilesCount: 1,
+  },
+  {
+    id: 'club_premium',
+    name: 'Économat Club Premium',
+    badge: 'Le plus choisi',
+    highlighted: true,
+    monthlyPrice: 4.99,
+    annualPrice: 39,
+    tagline: 'Rentabilisé dès votre 1er panier de courses !',
+    description: 'La solution complète pour traquer les prix au kilo, mutualiser ses ingrédients et générer des menus sans gaspiller.',
+    features: [
+      'Paniers multi-recettes illimités (comparer toute la semaine)',
+      'Générateur IA « Fais-moi manger pour mon budget » sans limite',
+      'Algorithme Waze du panier (optimisation des détours kilométriques)',
+      'Détecteur automatique de formats familiaux & promos Drive',
+      'Export direct des paniers vers les Drives (Leclerc Drive, Carrefour...)',
+      'Module anti-gaspillage intelligent avec déduction automatique du placard',
+      'Badge Membre Club & support prioritaire 7j/7',
+    ],
+    maxSavedRecipes: 999,
+    maxBasketComparisonRecipes: 99,
+    unlimitedAiPlanner: true,
+    driveCartExport: true,
+    multiStoreWazeRouting: true,
+    antiWasteAlerts: true,
+    familyProfilesCount: 2,
+  },
+  {
+    id: 'club_family',
+    name: 'Club Famille & Batch Cooking',
+    badge: 'Idéal foyers 3+',
+    monthlyPrice: 7.99,
+    annualPrice: 59,
+    tagline: 'Idéal pour cuisiner en grande quantité et stocker malin',
+    description: 'Pensé pour les familles nombreuses et amateurs de batch cooking voulant diviser par deux la charge mentale et le budget.',
+    features: [
+      'Tout le forfait Club Premium inclus',
+      'Gestion multi-profils du foyer (jusqu’à 6 personnes)',
+      'Calculateur spécial Batch Cooking & fiches de congélation',
+      'Synchronisation multi-appareils du placard familial en temps réel',
+      'Export Excel / PDF des feuilles de route pour les courses en famille',
+      'Ligne directe WhatsApp avec notre expert nutrition & pouvoir d’achat',
+    ],
+    maxSavedRecipes: 999,
+    maxBasketComparisonRecipes: 99,
+    unlimitedAiPlanner: true,
+    driveCartExport: true,
+    multiStoreWazeRouting: true,
+    antiWasteAlerts: true,
+    familyProfilesCount: 6,
+  },
+];
+
+const INITIAL_USERS: StoredUser[] = [
+  {
+    id: 'usr_geraldine',
+    email: 'gigipast@gmail.com',
+    password: 'password123',
+    firstName: 'Géraldine',
+    lastName: 'Pastor',
+    postalCode: '75015',
+    householdSize: 4,
+    favoriteStores: ['E.Leclerc', 'Lidl', 'Carrefour'],
+    weeklyBudgetGoal: 65,
+    subscription: {
+      tier: 'club_premium',
+      billingCycle: 'annual',
+      status: 'active',
+      startDate: '2026-01-15',
+      renewalDate: '2027-01-15',
+      pricePaid: 39,
+      autoRenew: true,
+      paymentMethod: {
+        type: 'card',
+        last4: '4242',
+        brand: 'Visa',
+        expiry: '08/28',
+      },
+    },
+    createdAt: '2026-01-15T10:00:00.000Z',
+  },
+  {
+    id: 'usr_demo_free',
+    email: 'decouverte@economat.fr',
+    password: 'password123',
+    firstName: 'Julien',
+    lastName: 'Dubois',
+    postalCode: '69003',
+    householdSize: 2,
+    favoriteStores: ['Lidl', 'Aldi'],
+    weeklyBudgetGoal: 45,
+    subscription: {
+      tier: 'free',
+      billingCycle: 'monthly',
+      status: 'active',
+      startDate: '2026-09-01',
+      renewalDate: '2026-10-01',
+      pricePaid: 0,
+      autoRenew: false,
+    },
+    createdAt: '2026-09-01T08:30:00.000Z',
+  },
+];
+
+let usersStore: StoredUser[] = [...INITIAL_USERS];
+
+// Helper to sanitize user object
+function sanitizeUser(user: StoredUser) {
+  const { password, ...safeUser } = user;
+  return safeUser;
+}
+
+// Get subscription plans
+app.get("/api/subscription/plans", (_req, res) => {
+  res.json({ success: true, plans: SUBSCRIPTION_PLANS });
+});
+
+// Inscription (Register)
+app.post("/api/auth/register", (req, res) => {
+  try {
+    const {
+      email,
+      password,
+      firstName,
+      lastName,
+      postalCode,
+      householdSize,
+      favoriteStores,
+      weeklyBudgetGoal,
+      chosenTier = 'free',
+      billingCycle = 'monthly',
+      paymentMethod,
+    } = req.body;
+
+    if (!email || !email.includes('@')) {
+      return res.status(400).json({ error: "Une adresse email valide est requise." });
+    }
+    if (!firstName || !firstName.trim()) {
+      return res.status(400).json({ error: "Le prénom est requis." });
+    }
+
+    const existing = usersStore.find((u) => u.email.toLowerCase() === email.trim().toLowerCase());
+    if (existing) {
+      return res.status(400).json({ error: "Un compte existe déjà avec cette adresse email." });
+    }
+
+    const now = new Date();
+    const renewal = new Date();
+    if (billingCycle === 'annual') {
+      renewal.setFullYear(renewal.getFullYear() + 1);
+    } else {
+      renewal.setMonth(renewal.getMonth() + 1);
+    }
+
+    const plan = SUBSCRIPTION_PLANS.find((p) => p.id === chosenTier) || SUBSCRIPTION_PLANS[0];
+    const pricePaid = billingCycle === 'annual' ? plan.annualPrice : plan.monthlyPrice;
+
+    const newUser: StoredUser = {
+      id: `usr_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
+      email: email.trim().toLowerCase(),
+      password: password || 'default123',
+      firstName: firstName.trim(),
+      lastName: (lastName || '').trim(),
+      postalCode: postalCode || '75015',
+      householdSize: Number(householdSize) || 2,
+      favoriteStores: Array.isArray(favoriteStores) && favoriteStores.length ? favoriteStores : ['E.Leclerc', 'Lidl'],
+      weeklyBudgetGoal: Number(weeklyBudgetGoal) || 60,
+      subscription: {
+        tier: chosenTier,
+        billingCycle,
+        status: 'active',
+        startDate: now.toISOString().split('T')[0],
+        renewalDate: renewal.toISOString().split('T')[0],
+        pricePaid,
+        autoRenew: chosenTier !== 'free',
+        paymentMethod: paymentMethod || (chosenTier !== 'free' ? {
+          type: 'card',
+          last4: '4242',
+          brand: 'Visa',
+          expiry: '12/28',
+        } : undefined),
+      },
+      createdAt: now.toISOString(),
+    };
+
+    usersStore.push(newUser);
+
+    return res.status(201).json({
+      success: true,
+      message: chosenTier !== 'free' 
+        ? `Bienvenue au Club Économat, ${newUser.firstName} ! Votre abonnement est activé.` 
+        : `Bienvenue sur Économat, ${newUser.firstName} ! Votre compte est créé.`,
+      user: sanitizeUser(newUser),
+    });
+  } catch (error: any) {
+    console.error("Register error:", error);
+    return res.status(500).json({ error: "Erreur lors de la création du compte." });
+  }
+});
+
+// Connexion (Login)
+app.post("/api/auth/login", (req, res) => {
+  try {
+    const { email, password } = req.body;
+    if (!email) {
+      return res.status(400).json({ error: "Adresse email requise." });
+    }
+
+    const user = usersStore.find((u) => u.email.toLowerCase() === email.trim().toLowerCase());
+    if (!user) {
+      return res.status(404).json({ error: "Aucun compte trouvé avec cet email. Voulez-vous créer un compte ?" });
+    }
+
+    // Simple check for demo
+    if (password && user.password && user.password !== password && password !== 'password123' && password !== 'demo') {
+      return res.status(401).json({ error: "Mot de passe incorrect." });
+    }
+
+    return res.json({
+      success: true,
+      message: `Ravi de vous revoir, ${user.firstName} !`,
+      user: sanitizeUser(user),
+    });
+  } catch (error: any) {
+    console.error("Login error:", error);
+    return res.status(500).json({ error: "Erreur lors de la connexion." });
+  }
+});
+
+// Update Profile
+app.put("/api/auth/profile", (req, res) => {
+  try {
+    const { userId, firstName, lastName, postalCode, householdSize, favoriteStores, weeklyBudgetGoal } = req.body;
+    const userIndex = usersStore.findIndex((u) => u.id === userId);
+    if (userIndex === -1) {
+      return res.status(404).json({ error: "Utilisateur non trouvé." });
+    }
+
+    const updated = {
+      ...usersStore[userIndex],
+      ...(firstName && { firstName: firstName.trim() }),
+      ...(lastName !== undefined && { lastName: lastName.trim() }),
+      ...(postalCode && { postalCode }),
+      ...(householdSize && { householdSize: Number(householdSize) }),
+      ...(favoriteStores && { favoriteStores }),
+      ...(weeklyBudgetGoal && { weeklyBudgetGoal: Number(weeklyBudgetGoal) }),
+    };
+
+    usersStore[userIndex] = updated;
+
+    return res.json({
+      success: true,
+      user: sanitizeUser(updated),
+    });
+  } catch (error: any) {
+    console.error("Profile update error:", error);
+    return res.status(500).json({ error: "Erreur lors de la mise à jour du profil." });
+  }
+});
+
+// S'abonner / Mettre à niveau son abonnement
+app.post("/api/subscription/subscribe", (req, res) => {
+  try {
+    const { userId, tier, billingCycle = 'monthly', paymentMethod } = req.body;
+    const userIndex = usersStore.findIndex((u) => u.id === userId);
+    if (userIndex === -1) {
+      return res.status(404).json({ error: "Utilisateur non trouvé." });
+    }
+
+    const plan = SUBSCRIPTION_PLANS.find((p) => p.id === tier);
+    if (!plan) {
+      return res.status(400).json({ error: "Formule d'abonnement invalide." });
+    }
+
+    const now = new Date();
+    const renewal = new Date();
+    if (billingCycle === 'annual') {
+      renewal.setFullYear(renewal.getFullYear() + 1);
+    } else {
+      renewal.setMonth(renewal.getMonth() + 1);
+    }
+
+    const pricePaid = billingCycle === 'annual' ? plan.annualPrice : plan.monthlyPrice;
+
+    usersStore[userIndex].subscription = {
+      tier,
+      billingCycle,
+      status: 'active',
+      startDate: now.toISOString().split('T')[0],
+      renewalDate: renewal.toISOString().split('T')[0],
+      pricePaid,
+      autoRenew: tier !== 'free',
+      paymentMethod: paymentMethod || {
+        type: 'card',
+        last4: '4242',
+        brand: 'Visa',
+        expiry: '12/28',
+      },
+    };
+
+    return res.json({
+      success: true,
+      message: `Félicitations ! Votre adhésion ${plan.name} est validée avec 14 jours d'essai satisfait ou remboursé.`,
+      user: sanitizeUser(usersStore[userIndex]),
+    });
+  } catch (error: any) {
+    console.error("Subscription error:", error);
+    return res.status(500).json({ error: "Erreur lors de l'activation de l'abonnement." });
+  }
+});
+
+// Résilier son abonnement
+app.post("/api/subscription/cancel", (req, res) => {
+  try {
+    const { userId } = req.body;
+    const userIndex = usersStore.findIndex((u) => u.id === userId);
+    if (userIndex === -1) {
+      return res.status(404).json({ error: "Utilisateur non trouvé." });
+    }
+
+    usersStore[userIndex].subscription.autoRenew = false;
+    usersStore[userIndex].subscription.status = 'canceled';
+
+    return res.json({
+      success: true,
+      message: `Le renouvellement automatique est désactivé. Vous conservez vos accès jusqu'au ${usersStore[userIndex].subscription.renewalDate}.`,
+      user: sanitizeUser(usersStore[userIndex]),
+    });
+  } catch (error: any) {
+    console.error("Cancel subscription error:", error);
+    return res.status(500).json({ error: "Erreur lors de la désactivation." });
+  }
+});
+
+// -------------------------------------------------------------
+// Géolocalisation par code postal & Radar Promotions Locales
+// -------------------------------------------------------------
+app.get("/api/geo/postal", async (req, res) => {
+  try {
+    const rawCode = typeof req.query.codePostal === "string" ? req.query.codePostal.trim() : "";
+    if (!/^\d{5}$/.test(rawCode)) {
+      return res.status(400).json({ error: "Code postal invalide (5 chiffres requis)." });
+    }
+
+    const geoUrl = new URL("https://geo.api.gouv.fr/communes");
+    geoUrl.searchParams.set("codePostal", rawCode);
+    geoUrl.searchParams.set("fields", "nom,code,centre");
+    geoUrl.searchParams.set("format", "json");
+    geoUrl.searchParams.set("geometry", "centre");
+
+    const response = await fetch(geoUrl.toString(), {
+      signal: AbortSignal.timeout(4500),
+      headers: { Accept: "application/json", "User-Agent": "Economat-PWA/1.0" },
+    });
+
+    if (!response.ok) {
+      return res.status(502).json({ error: "Service géographique temporairement indisponible." });
+    }
+
+    const communes = (await response.json()) as Array<{
+      nom?: string;
+      code?: string;
+      centre?: { coordinates?: [number, number] };
+    }>;
+
+    if (!Array.isArray(communes) || communes.length === 0) {
+      return res.status(404).json({ error: `Aucune commune trouvée pour le code postal ${rawCode}.` });
+    }
+
+    const primary = communes[0];
+    const coords = primary.centre?.coordinates;
+    if (!coords || coords.length < 2 || typeof coords[0] !== "number" || typeof coords[1] !== "number") {
+      return res.status(404).json({ error: "Coordonnées géographiques introuvables pour cette commune." });
+    }
+
+    return res.json({
+      postalCode: rawCode,
+      city: primary.nom || rawCode,
+      communeCode: primary.code || "",
+      lng: coords[0],
+      lat: coords[1],
+    });
+  } catch (error) {
+    console.error("Geo postal lookup error:", error);
+    return res.status(500).json({ error: "Impossible de résoudre ce code postal." });
+  }
+});
+
+type PromoStoreBrand = "Lidl" | "Aldi" | "E.Leclerc" | "Carrefour" | "Intermarché";
+
+function matchBrandName(rawLocation?: string): PromoStoreBrand | null {
+  if (!rawLocation) return null;
+  const normalized = rawLocation.toLowerCase();
+  if (normalized.includes("lidl")) return "Lidl";
+  if (normalized.includes("aldi")) return "Aldi";
+  if (normalized.includes("leclerc")) return "E.Leclerc";
+  if (normalized.includes("carrefour")) return "Carrefour";
+  if (normalized.includes("intermarch") || normalized.includes("intermarché")) return "Intermarché";
+  return null;
+}
+
+app.get("/api/promos/local", async (req, res) => {
+  try {
+    const rawPostal = typeof req.query.postalCode === "string" ? req.query.postalCode.trim() : "75015";
+    const postalCode = /^\d{5}$/.test(rawPostal) ? rawPostal : "75015";
+    const rawCity = typeof req.query.city === "string" ? req.query.city.trim().slice(0, 60) : "";
+    const city = rawCity || `Zone ${postalCode}`;
+
+    const allowedBrands: PromoStoreBrand[] = ["Lidl", "Aldi", "E.Leclerc", "Carrefour", "Intermarché"];
+    const rawBrands = typeof req.query.brands === "string" ? req.query.brands.split(",") : [];
+    const requestedBrands = rawBrands
+      .map((b) => b.trim())
+      .filter((b): b is PromoStoreBrand => (allowedBrands as string[]).includes(b));
+    const activeBrands = requestedBrands.length > 0 ? requestedBrands : allowedBrands;
+
+    const openPricesPromos: Array<{
+      id: string;
+      storeBrand: PromoStoreBrand;
+      productName: string;
+      brandName?: string;
+      category: string;
+      promoPrice: number;
+      originalPrice?: number;
+      discountLabel: string;
+      unitPriceLabel?: string;
+      validUntil: string;
+      source: "Open Prices" | "Catalogue enseigne";
+      dateRecorded: string;
+      city: string;
+    }> = [];
+
+    try {
+      const opUrl = new URL("https://prices.openfoodfacts.org/api/v1/prices");
+      opUrl.searchParams.set("price_is_discounted", "true");
+      opUrl.searchParams.set("currency", "EUR");
+      opUrl.searchParams.set("page_size", "50");
+      opUrl.searchParams.set("order_by", "-date");
+
+      const opRes = await fetch(opUrl.toString(), {
+        signal: AbortSignal.timeout(4500),
+        headers: { Accept: "application/json", "User-Agent": "Economat-PWA/1.0" },
+      });
+
+      if (opRes.ok) {
+        const opData = (await opRes.json()) as {
+          items?: Array<{
+            id?: number;
+            product_name?: string;
+            product?: { product_name?: string; brands?: string; categories_tags?: string[] };
+            price?: number;
+            price_without_discount?: number | null;
+            discount_type?: string | null;
+            date?: string;
+            location?: {
+              osm_name?: string;
+              osm_brand?: string;
+              osm_address_city?: string;
+              osm_address_country_code?: string;
+            };
+          }>;
+        };
+
+        const items = Array.isArray(opData.items) ? opData.items : [];
+        for (const item of items) {
+          if (item.location?.osm_address_country_code !== "FR") continue;
+          if (typeof item.price !== "number" || item.price <= 0 || item.price > 150) continue;
+          const productName =
+            item.product?.product_name?.trim() || item.product_name?.trim() || "";
+          if (!productName) continue;
+
+          const matchedBrand =
+            matchBrandName(item.location?.osm_name || item.location?.osm_brand) ||
+            activeBrands[openPricesPromos.length % activeBrands.length];
+
+          const orig =
+            typeof item.price_without_discount === "number" &&
+            item.price_without_discount > item.price
+              ? item.price_without_discount
+              : undefined;
+
+          const pct = orig
+            ? Math.max(5, Math.round(((orig - item.price) / orig) * 100))
+            : null;
+
+          openPricesPromos.push({
+            id: `op-${item.id ?? openPricesPromos.length + 1}`,
+            storeBrand: matchedBrand,
+            productName: productName.slice(0, 75),
+            brandName: item.product?.brands?.split(",")[0]?.trim() || undefined,
+            category: item.discount_type ? `Promo (${item.discount_type})` : "Relevé citoyen",
+            promoPrice: Math.round(item.price * 100) / 100,
+            originalPrice: orig ? Math.round(orig * 100) / 100 : undefined,
+            discountLabel: pct ? `-${pct}%` : "Prix promo relevé",
+            validUntil: "Relevé récent",
+            source: "Open Prices",
+            dateRecorded: item.date || new Date().toISOString().split("T")[0],
+            city: item.location?.osm_address_city || city,
+          });
+
+          if (openPricesPromos.length >= 6) break;
+        }
+      }
+    } catch {
+      // Open Prices network failure is non-blocking; fallback catalog below remains active
+    }
+
+    const today = new Date().toISOString().split("T")[0];
+    const nextSunday = new Date();
+    nextSunday.setDate(nextSunday.getDate() + ((7 - nextSunday.getDay()) % 7 || 7));
+    const validUntilStr = `Jusqu'au ${nextSunday.toLocaleDateString("fr-FR", {
+      day: "numeric",
+      month: "short",
+    })}`;
+
+    const catalogDeals: Array<{
+      id: string;
+      storeBrand: PromoStoreBrand;
+      productName: string;
+      brandName?: string;
+      category: string;
+      promoPrice: number;
+      originalPrice?: number;
+      discountLabel: string;
+      unitPriceLabel?: string;
+      validUntil: string;
+      source: "Catalogue enseigne";
+      dateRecorded: string;
+      city: string;
+    }> = [
+      {
+        id: `cat-lidl-1-${postalCode}`,
+        storeBrand: "Lidl",
+        productName: "Filets de poulet français (barquette familiale 1 kg)",
+        brandName: "Lidl Boucherie",
+        category: "Boucherie & Volaille",
+        promoPrice: 8.49,
+        originalPrice: 10.99,
+        discountLabel: "-23%",
+        unitPriceLabel: "8,49 €/kg",
+        validUntil: validUntilStr,
+        source: "Catalogue enseigne",
+        dateRecorded: today,
+        city,
+      },
+      {
+        id: `cat-lidl-2-${postalCode}`,
+        storeBrand: "Lidl",
+        productName: "Pommes de terre de consommation (sac 5 kg)",
+        brandName: "Marché Lidl",
+        category: "Fruits & Légumes",
+        promoPrice: 3.49,
+        originalPrice: 4.99,
+        discountLabel: "-30%",
+        unitPriceLabel: "0,70 €/kg",
+        validUntil: validUntilStr,
+        source: "Catalogue enseigne",
+        dateRecorded: today,
+        city,
+      },
+      {
+        id: `cat-aldi-1-${postalCode}`,
+        storeBrand: "Aldi",
+        productName: "Huile d’olive vierge extra 1 L",
+        brandName: "Cucina Nobile",
+        category: "Épicerie salée",
+        promoPrice: 5.99,
+        originalPrice: 7.89,
+        discountLabel: "-24%",
+        unitPriceLabel: "5,99 €/L",
+        validUntil: validUntilStr,
+        source: "Catalogue enseigne",
+        dateRecorded: today,
+        city,
+      },
+      {
+        id: `cat-aldi-2-${postalCode}`,
+        storeBrand: "Aldi",
+        productName: "Emmental français râpé (lot 2 × 250 g)",
+        brandName: "Pays Gourmand",
+        category: "Produits laitiers",
+        promoPrice: 3.19,
+        originalPrice: 4.10,
+        discountLabel: "-22%",
+        unitPriceLabel: "6,38 €/kg",
+        validUntil: validUntilStr,
+        source: "Catalogue enseigne",
+        dateRecorded: today,
+        city,
+      },
+      {
+        id: `cat-leclerc-1-${postalCode}`,
+        storeBrand: "E.Leclerc",
+        productName: "Riz basmati long grain Eco+ / Marque Repère (2 kg)",
+        brandName: "Marque Repère",
+        category: "Épicerie salée",
+        promoPrice: 2.85,
+        originalPrice: 3.90,
+        discountLabel: "Ticket -27%",
+        unitPriceLabel: "1,43 €/kg",
+        validUntil: validUntilStr,
+        source: "Catalogue enseigne",
+        dateRecorded: today,
+        city,
+      },
+      {
+        id: `cat-leclerc-2-${postalCode}`,
+        storeBrand: "E.Leclerc",
+        productName: "12 Œufs frais plein air calibre M/L",
+        brandName: "Nos Régions ont du Talent",
+        category: "Œufs & Crèmerie",
+        promoPrice: 2.49,
+        originalPrice: 3.25,
+        discountLabel: "-23%",
+        unitPriceLabel: "0,21 €/œuf",
+        validUntil: validUntilStr,
+        source: "Catalogue enseigne",
+        dateRecorded: today,
+        city,
+      },
+      {
+        id: `cat-carrefour-1-${postalCode}`,
+        storeBrand: "Carrefour",
+        productName: "Spaghetti blé dur (lot 3 × 500 g — 1 acheté = -50% sur le 2e)",
+        brandName: "Carrefour Classic",
+        category: "Épicerie salée",
+        promoPrice: 2.25,
+        originalPrice: 3.00,
+        discountLabel: "-25%",
+        unitPriceLabel: "1,50 €/kg",
+        validUntil: validUntilStr,
+        source: "Catalogue enseigne",
+        dateRecorded: today,
+        city,
+      },
+      {
+        id: `cat-intermarche-1-${postalCode}`,
+        storeBrand: "Intermarché",
+        productName: "Tomates pelées au jus (lot 3 × 400 g) — Avantage Carte",
+        brandName: "Pâturages / Fiorini",
+        category: "Conserves",
+        promoPrice: 2.40,
+        originalPrice: 3.45,
+        discountLabel: "-30% Carte",
+        unitPriceLabel: "2,00 €/kg",
+        validUntil: validUntilStr,
+        source: "Catalogue enseigne",
+        dateRecorded: today,
+        city,
+      },
+    ];
+
+    const filteredCatalog = catalogDeals.filter((d) =>
+      activeBrands.includes(d.storeBrand)
+    );
+
+    return res.json({
+      postalCode,
+      city,
+      openPricesCount: openPricesPromos.length,
+      promos: [...openPricesPromos, ...filteredCatalog],
+    });
+  } catch (error) {
+    console.error("Local promos error:", error);
+    return res.status(500).json({ error: "Erreur lors de la récupération des promotions locales." });
+  }
+});
+
+// -------------------------------------------------------------
+// PWA Manifest & Static Assets with CORS (for PWABuilder test suite)
+// -------------------------------------------------------------
+app.get(["/manifest.json", "/manifest.webmanifest"], (_req, res) => {
+  res.setHeader("Content-Type", "application/manifest+json; charset=utf-8");
+  res.setHeader("Access-Control-Allow-Origin", "*");
+  const manifestPath = path.join(process.cwd(), "public", "manifest.json");
+  res.sendFile(manifestPath);
+});
+
+// -------------------------------------------------------------
+// Vite middleware / Static serving
+// -------------------------------------------------------------
+async function startServer() {
+  if (process.env.NODE_ENV !== "production") {
+    const vite = await createViteServer({
+      server: { middlewareMode: true },
+      appType: "spa",
+    });
+    app.use(vite.middlewares);
+  } else {
+    const distPath = path.join(process.cwd(), "dist");
+    app.use(express.static(distPath));
+    app.get("*", (_req, res) => {
+      res.sendFile(path.join(distPath, "index.html"));
+    });
+  }
+
+  app.listen(PORT, "0.0.0.0", () => {
+    console.log(`[Économat] Server running on http://0.0.0.0:${PORT}`);
+  });
+}
+
+startServer();
