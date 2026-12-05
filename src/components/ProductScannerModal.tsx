@@ -15,6 +15,7 @@ import {
   Plus,
 } from 'lucide-react';
 import { PantryItem } from '../types';
+import { useI18n } from '../i18n/I18nContext';
 
 interface ProductScannerModalProps {
   isOpen: boolean;
@@ -71,6 +72,7 @@ export const ProductScannerModal: React.FC<ProductScannerModalProps> = ({
   onClose,
   onAddItem,
 }) => {
+  const { language, t } = useI18n();
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -148,7 +150,7 @@ export const ProductScannerModal: React.FC<ProductScannerModalProps> = ({
       const res = await fetch('/api/pantry/scan-product', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ imageBase64: dataUrl, mimeType }),
+        body: JSON.stringify({ imageBase64: dataUrl, mimeType, language }),
       });
       const json = await res.json();
       if (!res.ok || !json.product) {
@@ -304,9 +306,9 @@ export const ProductScannerModal: React.FC<ProductScannerModalProps> = ({
               <ScanBarcode className="w-5 h-5 text-amber-300" />
             </div>
             <div>
-              <h2 className="text-base font-extrabold">Scanner un produit</h2>
+              <h2 className="text-base font-extrabold">{t('scan.title')}</h2>
               <p className="text-[11px] text-emerald-100">
-                Reconnaissance photo ou code-barres &amp; rangement automatique
+                {t('scan.subtitle')}
               </p>
             </div>
           </div>
@@ -314,7 +316,7 @@ export const ProductScannerModal: React.FC<ProductScannerModalProps> = ({
             type="button"
             onClick={onClose}
             className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white transition cursor-pointer"
-            aria-label="Fermer"
+            aria-label={t('common.close')}
           >
             <X className="w-4 h-4" />
           </button>
@@ -371,7 +373,7 @@ export const ProductScannerModal: React.FC<ProductScannerModalProps> = ({
                       className="px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-stone-950 text-xs font-extrabold flex items-center gap-1.5 shadow-md cursor-pointer"
                     >
                       <Camera className="w-4 h-4" />
-                      Capturer &amp; Reconnaître
+                      {t('scan.captureBtn')}
                     </button>
                   </div>
                 </div>
@@ -386,10 +388,7 @@ export const ProductScannerModal: React.FC<ProductScannerModalProps> = ({
                       <Camera className="w-5 h-5" />
                     </div>
                     <div className="text-xs font-extrabold text-stone-900">
-                      Ouvrir la caméra
-                    </div>
-                    <div className="text-[11px] text-stone-600">
-                      Code-barres ou photo directe du produit
+                      {t('scan.cameraBtn')}
                     </div>
                   </button>
 
@@ -402,10 +401,7 @@ export const ProductScannerModal: React.FC<ProductScannerModalProps> = ({
                       <Upload className="w-5 h-5" />
                     </div>
                     <div className="text-xs font-extrabold text-stone-900">
-                      Prendre / Importer une photo
-                    </div>
-                    <div className="text-[11px] text-stone-600">
-                      Reconnaît emballages, fruits, épices, surgelés
+                      {t('scan.uploadBtn')}
                     </div>
                   </button>
                 </div>
@@ -423,9 +419,6 @@ export const ProductScannerModal: React.FC<ProductScannerModalProps> = ({
 
               {/* Manual Barcode Lookup */}
               <div className="pt-3 border-t border-stone-200">
-                <label className="text-[11px] font-bold uppercase tracking-wider text-stone-600 block mb-1.5">
-                  Ou saisir un code-barres (EAN)
-                </label>
                 <div className="flex gap-2">
                   <input
                     type="text"
@@ -438,7 +431,7 @@ export const ProductScannerModal: React.FC<ProductScannerModalProps> = ({
                         lookupBarcode(manualEan);
                       }
                     }}
-                    placeholder="Ex: 3017620422003, 3228857000166..."
+                    placeholder={t('scan.manualPlaceholder')}
                     className="flex-1 px-3 py-2 text-xs rounded-xl border border-stone-200 bg-stone-50 focus:bg-white focus:border-emerald-500 focus:outline-none"
                   />
                   <button
@@ -446,7 +439,7 @@ export const ProductScannerModal: React.FC<ProductScannerModalProps> = ({
                     onClick={() => lookupBarcode(manualEan)}
                     className="px-4 py-2 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-xs font-bold cursor-pointer"
                   >
-                    Identifier
+                    {t('scan.lookupBtn')}
                   </button>
                 </div>
               </div>
@@ -459,18 +452,15 @@ export const ProductScannerModal: React.FC<ProductScannerModalProps> = ({
               {previewImage && (
                 <img
                   src={previewImage}
-                  alt="Produit scanné"
+                  alt=""
                   referrerPolicy="no-referrer"
                   className="w-24 h-24 rounded-2xl object-cover mx-auto border border-stone-200 shadow-xs"
                 />
               )}
               <div className="w-10 h-10 border-4 border-emerald-600 border-t-transparent rounded-full animate-spin mx-auto" />
               <div className="text-sm font-bold text-stone-900">
-                Analyse du produit et choix de l&apos;économat...
+                {t('scan.analyzing')}
               </div>
-              <p className="text-xs text-stone-500">
-                Identification automatique : Placard, Réfrigérateur, Congélateur ou Épices
-              </p>
             </div>
           )}
 
@@ -487,7 +477,16 @@ export const ProductScannerModal: React.FC<ProductScannerModalProps> = ({
                   </div>
                   <div className="text-xs">
                     <div className="font-extrabold flex items-center gap-1.5 flex-wrap">
-                      <span>Classé automatiquement : {activeStorageMeta.label}</span>
+                      <span>
+                        {t('scan.recommendedZone')}{' '}
+                        {draft.storageType === 'frigo'
+                          ? t('pantry.zoneFrigo')
+                          : draft.storageType === 'congelateur'
+                          ? t('pantry.zoneCongelateur')
+                          : draft.storageType === 'epices'
+                          ? t('pantry.zoneEpices')
+                          : t('pantry.zonePlacard')}
+                      </span>
                       {draft.source && (
                         <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-white/70">
                           {draft.source}
@@ -502,13 +501,21 @@ export const ProductScannerModal: React.FC<ProductScannerModalProps> = ({
               {/* Storage Picker Pills (User can adjust if needed) */}
               <div>
                 <label className="text-[11px] font-bold uppercase tracking-wider text-stone-600 block mb-1.5">
-                  Emplacement dans l&apos;économat
+                  {t('pantry.zoneLabel')}
                 </label>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                   {(Object.keys(STORAGE_META) as StorageType[]).map((stKey) => {
                     const meta = STORAGE_META[stKey];
                     const StIcon = meta.Icon;
                     const active = draft.storageType === stKey;
+                    const zoneLabel =
+                      stKey === 'frigo'
+                        ? t('pantry.zoneFrigo')
+                        : stKey === 'congelateur'
+                        ? t('pantry.zoneCongelateur')
+                        : stKey === 'epices'
+                        ? t('pantry.zoneEpices')
+                        : t('pantry.zonePlacard');
                     return (
                       <button
                         key={stKey}
@@ -521,7 +528,7 @@ export const ProductScannerModal: React.FC<ProductScannerModalProps> = ({
                         }`}
                       >
                         <StIcon className="w-3.5 h-3.5 shrink-0" />
-                        <span className="truncate">{meta.shortLabel}</span>
+                        <span className="truncate">{zoneLabel}</span>
                       </button>
                     );
                   })}
@@ -531,7 +538,7 @@ export const ProductScannerModal: React.FC<ProductScannerModalProps> = ({
               {/* Editable Product Fields */}
               <div className="space-y-3 text-xs">
                 <div>
-                  <label className="font-bold text-stone-700 block mb-1">Nom du produit</label>
+                  <label className="font-bold text-stone-700 block mb-1">{t('pantry.nameLabel')}</label>
                   <input
                     type="text"
                     value={draft.name}
@@ -542,7 +549,7 @@ export const ProductScannerModal: React.FC<ProductScannerModalProps> = ({
 
                 <div className="grid grid-cols-3 gap-2.5">
                   <div>
-                    <label className="font-bold text-stone-700 block mb-1">Quantité</label>
+                    <label className="font-bold text-stone-700 block mb-1">{t('pantry.qtyLabel')}</label>
                     <input
                       type="number"
                       min={0.1}
@@ -556,7 +563,7 @@ export const ProductScannerModal: React.FC<ProductScannerModalProps> = ({
                   </div>
 
                   <div>
-                    <label className="font-bold text-stone-700 block mb-1">Unité</label>
+                    <label className="font-bold text-stone-700 block mb-1">{t('pantry.unitLabel')}</label>
                     <select
                       value={draft.unit}
                       onChange={(e) => setDraft({ ...draft, unit: e.target.value })}
@@ -567,13 +574,13 @@ export const ProductScannerModal: React.FC<ProductScannerModalProps> = ({
                       <option value="ml">ml</option>
                       <option value="cl">cl</option>
                       <option value="l">l</option>
-                      <option value="pièce">pièce</option>
-                      <option value="boîte">boîte</option>
+                      <option value="pcs">pcs</option>
+                      <option value="box">box</option>
                     </select>
                   </div>
 
                   <div>
-                    <label className="font-bold text-stone-700 block mb-1">DLC (optionnel)</label>
+                    <label className="font-bold text-stone-700 block mb-1">{t('pantry.expiryLabel')}</label>
                     <input
                       type="date"
                       value={draft.expirationDate || ''}
@@ -586,12 +593,11 @@ export const ProductScannerModal: React.FC<ProductScannerModalProps> = ({
                 </div>
 
                 <div>
-                  <label className="font-bold text-stone-700 block mb-1">Notes</label>
+                  <label className="font-bold text-stone-700 block mb-1">{t('pantry.notesLabel')}</label>
                   <input
                     type="text"
                     value={notes}
                     onChange={(e) => setNotes(e.target.value)}
-                    placeholder="Marque, entamé, bio..."
                     className="w-full p-2.5 rounded-xl border border-stone-200 bg-stone-50"
                   />
                 </div>
@@ -608,7 +614,7 @@ export const ProductScannerModal: React.FC<ProductScannerModalProps> = ({
                   className="px-3 py-2 rounded-xl text-xs font-bold text-stone-600 hover:bg-stone-100 flex items-center gap-1 cursor-pointer"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
-                  Rescanner
+                  {t('scan.scanAnother')}
                 </button>
 
                 <div className="flex items-center gap-2">
@@ -618,7 +624,7 @@ export const ProductScannerModal: React.FC<ProductScannerModalProps> = ({
                     className="px-3.5 py-2 rounded-xl border border-emerald-600 text-emerald-800 hover:bg-emerald-50 text-xs font-bold flex items-center gap-1 cursor-pointer"
                   >
                     <Plus className="w-3.5 h-3.5" />
-                    Ajouter &amp; Suivant
+                    +
                   </button>
                   <button
                     type="button"
@@ -626,7 +632,7 @@ export const ProductScannerModal: React.FC<ProductScannerModalProps> = ({
                     className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-xs cursor-pointer"
                   >
                     <Sparkles className="w-3.5 h-3.5" />
-                    Ranger dans l&apos;économat
+                    {t('common.save')}
                   </button>
                 </div>
               </div>

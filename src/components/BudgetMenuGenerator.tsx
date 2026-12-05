@@ -25,6 +25,7 @@ import {
   PrintableBuyItem,
   PrintablePantryItem,
 } from './PrintShoppingListModal';
+import { useI18n } from '../i18n/I18nContext';
 import heroBotanicalVeggies from '../assets/images/hero_botanical_veggies_1796327249719.jpg';
 
 interface BudgetMenuGeneratorProps {
@@ -39,6 +40,7 @@ export const BudgetMenuGenerator: React.FC<BudgetMenuGeneratorProps> = ({
   allRecipes,
   onApplyMenuToPlanner,
 }) => {
+  const { language, currencySymbol, t, formatRawAmount } = useI18n();
   const [budget, setBudget] = useState<number>(50);
   const [servings, setServings] = useState<number>(4);
   const [mealCount, setMealCount] = useState<number>(5);
@@ -84,6 +86,8 @@ export const BudgetMenuGenerator: React.FC<BudgetMenuGeneratorProps> = ({
           mealPeriod,
           preferences,
           pantryItems: pantryNames,
+          language,
+          currencySymbol,
         }),
       });
 
@@ -99,18 +103,26 @@ export const BudgetMenuGenerator: React.FC<BudgetMenuGeneratorProps> = ({
     } catch (_err) {
       // Local intelligent calculation fallback
       setTimeout(() => {
-        const days = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'];
+        const days = [
+          t('day.mon'),
+          t('day.tue'),
+          t('day.wed'),
+          t('day.thu'),
+          t('day.fri'),
+          t('day.sat'),
+          t('day.sun'),
+        ];
         const quickLunchPool = [...allRecipes].sort((a, b) => a.cookTimeMinutes - b.cookTimeMinutes);
         const dinnerPool = [...allRecipes];
 
         const plannedMeals: any[] = [];
         for (let i = 0; i < mealCount; i++) {
-          const dayLabel = days[i] || `Jour ${i + 1}`;
+          const dayLabel = days[i] || `#${i + 1}`;
           if (mealPeriod === 'lunch' || mealPeriod === 'both') {
             const lunchRecipe = quickLunchPool[i % quickLunchPool.length];
             if (lunchRecipe) {
               plannedMeals.push({
-                day: `${dayLabel} — Midi`,
+                day: `${dayLabel} — ${t('day.lunch')}`,
                 title: lunchRecipe.title,
                 description: lunchRecipe.description,
                 cookTimeMinutes: lunchRecipe.cookTimeMinutes,
@@ -125,7 +137,7 @@ export const BudgetMenuGenerator: React.FC<BudgetMenuGeneratorProps> = ({
             const dinnerRecipe = dinnerPool[dinnerIndex];
             if (dinnerRecipe) {
               plannedMeals.push({
-                day: `${dayLabel} — Soir`,
+                day: `${dayLabel} — ${t('day.dinner')}`,
                 title: dinnerRecipe.title,
                 description: dinnerRecipe.description,
                 cookTimeMinutes: dinnerRecipe.cookTimeMinutes,
@@ -212,35 +224,35 @@ export const BudgetMenuGenerator: React.FC<BudgetMenuGeneratorProps> = ({
         <div className="relative z-10 max-w-2xl">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-600/60 text-emerald-100 text-xs font-semibold uppercase tracking-wider mb-3">
             <Sparkles className="w-3.5 h-3.5" />
-            Fonctionnalité signature Économat
+            {t('planner.badge')}
           </div>
           <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
-            « Fais-moi manger pour {budget} € »
+            {t('planner.title', { budget: formatRawAmount(budget) })}
           </h1>
           <p className="mt-2 text-sm sm:text-base text-emerald-100/90 leading-relaxed">
-            Ne cherchez plus des recettes au hasard. Définissez votre budget, votre foyer et vos contraintes. Économat mutualise les ingrédients (ex: 1 filet d'oignons pour 4 plats), déduit ce qui est déjà dans votre placard et vous garantit le panier le moins cher.
+            {t('planner.subtitle')}
           </p>
 
           {/* Quick presets */}
           <div className="flex flex-wrap gap-2 mt-4 pt-4 border-t border-emerald-600/50">
-            <span className="text-xs text-emerald-200 font-medium py-1">Suggestions rapides :</span>
+            <span className="text-xs text-emerald-200 font-medium py-1">{t('planner.quickPresets')}</span>
             <button
               onClick={() => applyPreset(50, 4, 5, '2 adultes, 2 enfants, 5 dîners simples')}
               className="text-xs bg-white/10 hover:bg-white/20 transition px-3 py-1 rounded-full text-white font-medium"
             >
-              50 € • 4 pers • 5 repas
+              {formatRawAmount(50)} • 4 pers • 5
             </button>
             <button
               onClick={() => applyPreset(30, 2, 4, '2 personnes, rapide, végétarien')}
               className="text-xs bg-white/10 hover:bg-white/20 transition px-3 py-1 rounded-full text-white font-medium"
             >
-              30 € • Duo • 4 repas
+              {formatRawAmount(30)} • 2 pers • 4
             </button>
             <button
               onClick={() => applyPreset(70, 5, 5, 'Famille nombreuse, plats mijotés')}
               className="text-xs bg-white/10 hover:bg-white/20 transition px-3 py-1 rounded-full text-white font-medium"
             >
-              70 € • 5 pers • 5 repas
+              {formatRawAmount(70)} • 5 pers • 5
             </button>
           </div>
         </div>
@@ -252,7 +264,7 @@ export const BudgetMenuGenerator: React.FC<BudgetMenuGeneratorProps> = ({
         <div className="bg-white rounded-2xl p-6 border border-stone-200 shadow-sm space-y-5">
           <h2 className="text-base font-bold text-stone-900 flex items-center gap-2">
             <ChefHat className="w-5 h-5 text-emerald-600" />
-            Vos paramètres de la semaine
+            {t('planner.paramsTitle')}
           </h2>
 
           {/* Budget */}
@@ -260,10 +272,10 @@ export const BudgetMenuGenerator: React.FC<BudgetMenuGeneratorProps> = ({
             <div className="flex justify-between items-center mb-1.5">
               <label className="text-xs font-semibold text-stone-700 uppercase tracking-wider flex items-center gap-1.5">
                 <Coins className="w-4 h-4 text-emerald-600" />
-                Budget maximum
+                {t('planner.budgetLabel')}
               </label>
               <span className="text-base font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded">
-                {budget} €
+                {formatRawAmount(budget)}
               </span>
             </div>
             <input
@@ -276,9 +288,9 @@ export const BudgetMenuGenerator: React.FC<BudgetMenuGeneratorProps> = ({
               className="w-full accent-emerald-600 cursor-pointer"
             />
             <div className="flex justify-between text-[11px] text-stone-400 mt-1">
-              <span>20 € (très éco)</span>
-              <span>80 €</span>
-              <span>150 €</span>
+              <span>{formatRawAmount(20)}</span>
+              <span>{formatRawAmount(80)}</span>
+              <span>{formatRawAmount(150)}</span>
             </div>
           </div>
 
@@ -287,10 +299,10 @@ export const BudgetMenuGenerator: React.FC<BudgetMenuGeneratorProps> = ({
             <div className="flex justify-between items-center mb-1.5">
               <label className="text-xs font-semibold text-stone-700 uppercase tracking-wider flex items-center gap-1.5">
                 <Users className="w-4 h-4 text-emerald-600" />
-                Taille du foyer
+                {t('planner.peopleLabel')}
               </label>
               <span className="text-xs font-bold text-stone-900">
-                {servings} {servings > 1 ? 'personnes' : 'personne'}
+                {servings}
               </span>
             </div>
             <div className="grid grid-cols-4 gap-2">
@@ -315,7 +327,7 @@ export const BudgetMenuGenerator: React.FC<BudgetMenuGeneratorProps> = ({
           <div>
             <label className="text-xs font-semibold text-stone-700 uppercase tracking-wider flex items-center gap-1.5 mb-1.5">
               <Utensils className="w-4 h-4 text-emerald-600" />
-              Repas à inclure
+              {t('planner.periodLabel')}
             </label>
             <div className="grid grid-cols-3 gap-2">
               <button
@@ -328,7 +340,7 @@ export const BudgetMenuGenerator: React.FC<BudgetMenuGeneratorProps> = ({
                 }`}
               >
                 <Moon className="w-3.5 h-3.5" />
-                <span>Soirs</span>
+                <span>{t('planner.periodDinner')}</span>
               </button>
               <button
                 type="button"
@@ -340,7 +352,7 @@ export const BudgetMenuGenerator: React.FC<BudgetMenuGeneratorProps> = ({
                 }`}
               >
                 <Sun className="w-3.5 h-3.5 text-amber-500" />
-                <span>Midis</span>
+                <span>{t('planner.periodLunch')}</span>
               </button>
               <button
                 type="button"
@@ -352,7 +364,7 @@ export const BudgetMenuGenerator: React.FC<BudgetMenuGeneratorProps> = ({
                 }`}
               >
                 <Utensils className="w-3.5 h-3.5" />
-                <span>Midis &amp; Soirs</span>
+                <span>{t('planner.periodBoth')}</span>
               </button>
             </div>
           </div>
@@ -362,12 +374,10 @@ export const BudgetMenuGenerator: React.FC<BudgetMenuGeneratorProps> = ({
             <div className="flex justify-between items-center mb-1.5">
               <label className="text-xs font-semibold text-stone-700 uppercase tracking-wider flex items-center gap-1.5">
                 <Calendar className="w-4 h-4 text-emerald-600" />
-                {mealPeriod === 'both' ? 'Nombre de jours' : 'Nombre de repas à planifier'}
+                {t('planner.daysLabel')}
               </label>
               <span className="text-xs font-bold text-stone-900">
-                {mealPeriod === 'both'
-                  ? `${mealCount * 2} repas (${mealCount} j)`
-                  : `${mealCount} repas`}
+                {mealPeriod === 'both' ? `${mealCount * 2}` : `${mealCount}`}
               </span>
             </div>
             <div className="grid grid-cols-4 gap-2">
@@ -382,11 +392,7 @@ export const BudgetMenuGenerator: React.FC<BudgetMenuGeneratorProps> = ({
                       : 'border-stone-200 text-stone-600 hover:bg-stone-50'
                   }`}
                 >
-                  {mealPeriod === 'lunch'
-                    ? `${count} midis`
-                    : mealPeriod === 'both'
-                      ? `${count} jours`
-                      : `${count} soirs`}
+                  {count} d
                 </button>
               ))}
             </div>
@@ -395,13 +401,12 @@ export const BudgetMenuGenerator: React.FC<BudgetMenuGeneratorProps> = ({
           {/* Preferences */}
           <div>
             <label className="text-xs font-semibold text-stone-700 uppercase tracking-wider block mb-1.5">
-              Préférences ou exclusions
+              {t('planner.prefsLabel')}
             </label>
             <textarea
               rows={2}
               value={preferences}
               onChange={(e) => setPreferences(e.target.value)}
-              placeholder="Ex: Pas de poisson, végétarien, pas de porc, rapide..."
               className="w-full text-xs p-2.5 rounded-xl border border-stone-200 bg-stone-50 focus:bg-white focus:border-emerald-500 focus:outline-none transition"
             />
           </div>
@@ -417,10 +422,7 @@ export const BudgetMenuGenerator: React.FC<BudgetMenuGeneratorProps> = ({
               />
               <div className="text-xs">
                 <span className="font-semibold text-stone-900 block">
-                  Déduire mon stock existant (Mon Économat)
-                </span>
-                <span className="text-stone-500 text-[11px] block mt-0.5">
-                  Riz, pâtes, farine, huile, œufs déjà disponibles seront exclus du ticket à payer.
+                  {t('planner.usePantry')}
                 </span>
               </div>
             </label>
@@ -436,12 +438,12 @@ export const BudgetMenuGenerator: React.FC<BudgetMenuGeneratorProps> = ({
             {isLoading ? (
               <>
                 <RefreshCw className="w-4 h-4 animate-spin" />
-                Optimisation en cours...
+                {t('planner.generating')}
               </>
             ) : (
               <>
                 <Sparkles className="w-4 h-4" />
-                Générer mon menu optimisé ({budget} €)
+                {t('planner.generateBtn')} ({formatRawAmount(budget)})
               </>
             )}
           </button>
@@ -512,7 +514,7 @@ export const BudgetMenuGenerator: React.FC<BudgetMenuGeneratorProps> = ({
                       className="px-4 py-2.5 rounded-xl font-bold text-xs flex items-center gap-2 transition border border-stone-300 bg-white hover:bg-stone-50 text-stone-800 shadow-2xs cursor-pointer"
                     >
                       <Printer className="w-4 h-4 text-emerald-700" />
-                      Imprimer la liste
+                      {t('planner.printBtn')}
                     </button>
 
                     <button
@@ -527,12 +529,12 @@ export const BudgetMenuGenerator: React.FC<BudgetMenuGeneratorProps> = ({
                       {appliedSuccess ? (
                         <>
                           <CheckCircle2 className="w-4 h-4" />
-                          Ajouté au comparateur !
+                          {t('planner.applied')}
                         </>
                       ) : (
                         <>
                           <ArrowRight className="w-4 h-4" />
-                          Comparer les prix de ce menu
+                          {t('planner.applyBtn')}
                         </>
                       )}
                     </button>

@@ -35,9 +35,13 @@ import { LogoDownloadModal } from './components/LogoDownloadModal';
 import { MapsProvider } from './components/MapsProvider';
 import { NearbyStoresMapView } from './components/NearbyStoresMapView';
 import { LatLngPoint, useNearbyStores } from './hooks/useNearbyStores';
+import { CountryCode, SUPPORTED_COUNTRIES, getCountryConfig } from './data/countries';
+import { I18nProvider, normalizeAppLanguage, useI18n } from './i18n/I18nContext';
+import { SUPPORTED_LANGUAGES } from './i18n/translations';
 import { Utensils, X, Sparkles, AlertTriangle } from 'lucide-react';
 
 function EconomatAppContent() {
+  const { countryCode, setCountryCode, setLanguage, t } = useI18n();
   // Navigation & State
   const [activeTab, setActiveTab] = useState<ActiveTab>('home');
   const [postalCode, setPostalCode] = useState<string>('75015');
@@ -138,35 +142,69 @@ function EconomatAppContent() {
     }, 4000);
   };
 
-  const handleDetectPostalCode = async (newCode: string, radiusMeters = 5000) => {
-    const res = await detectByPostalCode(newCode, radiusMeters);
-    if (!res) return;
-    setPostalCode(res.postalCode);
-    setDetectedCity(res.city);
-    setMapCenter(res.center);
-    setAllDetectedStores(res.allDetectedStores);
-    setStores(res.brandBestStores);
-    if (res.allDetectedStores.length > 0) {
-      showToast(
-        `${res.allDetectedStores.length} magasin(s) détecté(s) autour de ${res.city} (${res.postalCode}) !`
-      );
-    } else {
-      showToast(`Zone mise à jour : ${res.city} (${res.postalCode}).`);
+  const handleSelectCountry = (nextCountry: CountryCode) => {
+    setCountryCode(nextCountry);
+    const nextCfg = getCountryConfig(nextCountry);
+    const nextLang = normalizeAppLanguage(nextCfg.language);
+    setLanguage(nextLang);
+    const langMeta = SUPPORTED_LANGUAGES.find((l) => l.code === nextLang);
+    if (langMeta) {
+      showToast(`${nextCfg.flag} ${nextCfg.name} • ${langMeta.nativeName} (${nextCfg.currencySymbol})`);
     }
   };
 
-  const handleDetectGps = async (lat: number, lng: number, radiusMeters = 5000) => {
-    const res = await detectByCoordinates(lat, lng, radiusMeters);
+  const handleDetectPostalCode = async (
+    newCode: string,
+    radiusMeters = 5000,
+    targetCountry?: CountryCode
+  ) => {
+    const activeCountry = targetCountry || countryCode;
+    const res = await detectByPostalCode(newCode, radiusMeters, activeCountry);
     if (!res) return;
+    const resolvedCountry = (res.countryCode as CountryCode) || activeCountry;
+    if (resolvedCountry !== countryCode) {
+      setCountryCode(resolvedCountry);
+      setLanguage(normalizeAppLanguage(getCountryConfig(resolvedCountry).language));
+    }
     setPostalCode(res.postalCode);
     setDetectedCity(res.city);
     setMapCenter(res.center);
     setAllDetectedStores(res.allDetectedStores);
     setStores(res.brandBestStores);
+    const countryFlag = getCountryConfig(resolvedCountry).flag;
+    if (res.allDetectedStores.length > 0) {
+      showToast(
+        `${countryFlag} ${res.allDetectedStores.length} — ${res.city} (${res.postalCode})`
+      );
+    } else {
+      showToast(`${countryFlag} ${res.city} (${res.postalCode})`);
+    }
+  };
+
+  const handleDetectGps = async (
+    lat: number,
+    lng: number,
+    radiusMeters = 5000,
+    targetCountry?: CountryCode
+  ) => {
+    const activeCountry = targetCountry || countryCode;
+    const res = await detectByCoordinates(lat, lng, radiusMeters, { countryCode: activeCountry });
+    if (!res) return;
+    const resolvedCountry = (res.countryCode as CountryCode) || activeCountry;
+    if (resolvedCountry !== countryCode) {
+      setCountryCode(resolvedCountry);
+      setLanguage(normalizeAppLanguage(getCountryConfig(resolvedCountry).language));
+    }
+    setPostalCode(res.postalCode);
+    setDetectedCity(res.city);
+    setMapCenter(res.center);
+    setAllDetectedStores(res.allDetectedStores);
+    setStores(res.brandBestStores);
+    const countryFlag = getCountryConfig(resolvedCountry).flag;
     showToast(
       res.allDetectedStores.length > 0
-        ? `${res.allDetectedStores.length} supermarché(s) repéré(s) autour de votre position !`
-        : 'Position GPS mise à jour.'
+        ? `${countryFlag} ${res.allDetectedStores.length} — ${res.city}`
+        : `${countryFlag} ${res.city} (${res.postalCode})`
     );
   };
 
@@ -386,6 +424,7 @@ function EconomatAppContent() {
       <Header
         activeTab={activeTab}
         setActiveTab={setActiveTab}
+        countryCode={countryCode}
         postalCode={postalCode}
         detectedCity={detectedCity}
         onOpenLocationModal={() => setIsLocationModalOpen(true)}
@@ -459,6 +498,7 @@ function EconomatAppContent() {
 
         {activeTab === 'stores_map' && (
           <NearbyStoresMapView
+            countryCode={countryCode}
             postalCode={postalCode}
             city={detectedCity}
             center={mapCenter}
@@ -469,6 +509,7 @@ function EconomatAppContent() {
             quotaExceeded={quotaExceeded}
             onDetectByPostalCode={handleDetectPostalCode}
             onDetectByCoordinates={handleDetectGps}
+            onSelectCountry={handleSelectCountry}
             onGoToComparator={() => setActiveTab('comparator')}
           />
         )}
@@ -624,7 +665,7 @@ function EconomatAppContent() {
                 onClick={() => setDeductionNotice(null)}
                 className="px-5 py-2 bg-stone-900 hover:bg-stone-800 text-white rounded-xl text-xs font-bold transition shadow-xs"
               >
-                C'est compris
+                {t('common.understood')}
               </button>
             </div>
           </div>
@@ -640,14 +681,20 @@ function EconomatAppContent() {
 
       {isLocationModalOpen && (
         <LocationModal
+          currentCountryCode={countryCode}
           currentPostalCode={postalCode}
           currentCity={detectedCity}
           stores={stores}
           isDetecting={isDetecting}
           detectionError={detectionError}
           onClose={() => setIsLocationModalOpen(false)}
-          onDetectPostalCode={handleDetectPostalCode}
-          onDetectGps={handleDetectGps}
+          onDetectPostalCode={(newCode, targetCountry) =>
+            handleDetectPostalCode(newCode, 5000, targetCountry)
+          }
+          onDetectGps={(lat, lng, targetCountry) =>
+            handleDetectGps(lat, lng, 5000, targetCountry)
+          }
+          onSelectCountry={handleSelectCountry}
           onOpenStoresMap={() => setActiveTab('stores_map')}
         />
       )}
@@ -663,25 +710,27 @@ function EconomatAppContent() {
               className="w-6 h-6 rounded-md object-cover shadow-2xs shrink-0"
             />
             <span className="font-bold text-stone-800">ÉCONOMAT</span>
-            <span className="font-semibold text-emerald-800">• Une appli de L&apos;ESCAPADE DE JOS</span>
-            <span>— Manger mieux, acheter moins cher, cuisiner sans se prendre la tête.</span>
+            <span className="font-semibold text-emerald-800">• {t('brand.byline')}</span>
+            <span>— {t('brand.tagline')}</span>
           </div>
 
           <div className="flex flex-wrap items-center justify-center gap-3 text-[11px] text-stone-500">
-            <span>Données : Open Food Facts &amp; Open Prices</span>
+            <span>{t('footer.sources')}</span>
             <span>•</span>
-            <span>Zone active : {detectedCity} ({postalCode})</span>
+            <span>
+              {t('footer.activeZone')} {getCountryConfig(countryCode).flag} {detectedCity} ({postalCode})
+            </span>
             <span>•</span>
             <button
               type="button"
               onClick={() => setIsLogoModalOpen(true)}
               className="hover:text-emerald-700 underline cursor-pointer"
             >
-              Télécharger le logo
+              {t('footer.downloadLogo')}
             </button>
             <span>•</span>
             <a href="/privacy-policy" className="hover:text-emerald-700 underline">
-              Confidentialité
+              {t('footer.privacy')}
             </a>
           </div>
         </div>
@@ -699,9 +748,23 @@ function EconomatAppContent() {
 }
 
 export default function App() {
+  const [countryCode, setCountryCode] = useState<CountryCode>(() => {
+    const saved = localStorage.getItem('economat_country');
+    if (saved && SUPPORTED_COUNTRIES.some((c) => c.code === saved)) {
+      return saved as CountryCode;
+    }
+    return 'FR';
+  });
+
+  useEffect(() => {
+    localStorage.setItem('economat_country', countryCode);
+  }, [countryCode]);
+
   return (
     <MapsProvider>
-      <EconomatAppContent />
+      <I18nProvider countryCode={countryCode} setCountryCode={setCountryCode}>
+        <EconomatAppContent />
+      </I18nProvider>
     </MapsProvider>
   );
 }

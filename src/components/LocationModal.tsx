@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   X,
   MapPin,
@@ -10,22 +10,30 @@ import {
   Loader2,
   Map as MapIcon,
   AlertCircle,
+  Globe2,
+  Languages,
 } from 'lucide-react';
 import { StoreInfo } from '../types';
+import { CountryCode, SUPPORTED_COUNTRIES, getCountryConfig } from '../data/countries';
+import { useI18n } from '../i18n/I18nContext';
+import { AppLanguage, SUPPORTED_LANGUAGES } from '../i18n/translations';
 
 interface LocationModalProps {
+  currentCountryCode: CountryCode;
   currentPostalCode: string;
   currentCity: string;
   stores: StoreInfo[];
   isDetecting?: boolean;
   detectionError?: string | null;
   onClose: () => void;
-  onDetectPostalCode: (newCode: string) => Promise<void>;
-  onDetectGps: (lat: number, lng: number) => Promise<void>;
+  onDetectPostalCode: (newCode: string, countryCode?: CountryCode) => Promise<void>;
+  onDetectGps: (lat: number, lng: number, countryCode?: CountryCode) => Promise<void>;
+  onSelectCountry?: (code: CountryCode) => void;
   onOpenStoresMap?: () => void;
 }
 
 export const LocationModal: React.FC<LocationModalProps> = ({
+  currentCountryCode,
   currentPostalCode,
   currentCity,
   stores,
@@ -34,36 +42,52 @@ export const LocationModal: React.FC<LocationModalProps> = ({
   onClose,
   onDetectPostalCode,
   onDetectGps,
+  onSelectCountry,
   onOpenStoresMap,
 }) => {
+  const [selectedCountry, setSelectedCountry] = useState<CountryCode>(currentCountryCode);
   const [postalInput, setPostalInput] = useState(currentPostalCode);
   const [gpsLoading, setGpsLoading] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
+  const { language, setLanguage, t, getCountryName } = useI18n();
 
-  const presets = [
-    { code: '75015', label: 'Paris 15e (Île-de-France)' },
-    { code: '69002', label: 'Lyon Presqu’île (Rhône)' },
-    { code: '33000', label: 'Bordeaux Centre (Gironde)' },
-    { code: '59000', label: 'Lille (Nord)' },
-    { code: '44000', label: 'Nantes (Loire-Atlantique)' },
-    { code: '31000', label: 'Toulouse (Haute-Garonne)' },
-  ];
+  const countryCfg = getCountryConfig(selectedCountry);
+
+  useEffect(() => {
+    setSelectedCountry(currentCountryCode);
+  }, [currentCountryCode]);
+
+  useEffect(() => {
+    setPostalInput(currentPostalCode);
+  }, [currentPostalCode]);
+
+  const handleCountryChange = async (newCountry: CountryCode) => {
+    setSelectedCountry(newCountry);
+    setLocalError(null);
+    onSelectCountry?.(newCountry);
+    const nextCfg = getCountryConfig(newCountry);
+    const defaultPreset = nextCfg.presets[0];
+    if (defaultPreset) {
+      setPostalInput(defaultPreset.code);
+      await onDetectPostalCode(defaultPreset.code, newCountry);
+    }
+  };
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleaned = postalInput.trim();
-    if (!/^\d{5}$/.test(cleaned)) {
-      setLocalError('Veuillez entrer un code postal français à 5 chiffres.');
+    if (!cleaned || !/^[A-Za-z0-9\s-]{2,12}$/.test(cleaned)) {
+      setLocalError(`Veuillez entrer un ${countryCfg.postalLabel.toLowerCase()} valide.`);
       return;
     }
     setLocalError(null);
-    await onDetectPostalCode(cleaned);
+    await onDetectPostalCode(cleaned, selectedCountry);
   };
 
   const handleSelectPreset = async (code: string) => {
     setPostalInput(code);
     setLocalError(null);
-    await onDetectPostalCode(code);
+    await onDetectPostalCode(code, selectedCountry);
   };
 
   const handleGpsClick = () => {
@@ -76,14 +100,14 @@ export const LocationModal: React.FC<LocationModalProps> = ({
     navigator.geolocation.getCurrentPosition(
       async (pos) => {
         setGpsLoading(false);
-        await onDetectGps(pos.coords.latitude, pos.coords.longitude);
+        await onDetectGps(pos.coords.latitude, pos.coords.longitude, selectedCountry);
       },
       (err) => {
         setGpsLoading(false);
         if (err.code === err.PERMISSION_DENIED) {
-          setLocalError('Autorisation GPS refusée. Saisissez votre code postal ci-dessous.');
+          setLocalError('Autorisation GPS refusée. Saisissez votre code postal / ZIP ci-dessous.');
         } else {
-          setLocalError('Position GPS indisponible. Saisissez votre code postal ci-dessous.');
+          setLocalError('Position GPS indisponible. Saisissez votre code postal / ZIP ci-dessous.');
         }
       },
       { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 }
@@ -102,10 +126,10 @@ export const LocationModal: React.FC<LocationModalProps> = ({
             </div>
             <div>
               <h2 className="font-extrabold text-base text-stone-900">
-                Zone de localisation & Magasins
+                {t('loc.title')}
               </h2>
               <p className="text-xs text-stone-500">
-                Zone active : {currentCity} ({currentPostalCode})
+                {t('loc.activeZone')} {countryCfg.flag} {currentCity} ({currentPostalCode}) • {t('loc.currencyLabel')} {countryCfg.currency}
               </p>
             </div>
           </div>
@@ -116,6 +140,55 @@ export const LocationModal: React.FC<LocationModalProps> = ({
           >
             <X className="w-4 h-4" />
           </button>
+        </div>
+
+        {/* Country + Language selectors */}
+        <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+          <div className="sm:col-span-7 space-y-1.5">
+            <label className="text-xs font-bold text-stone-700 flex items-center gap-1.5">
+              <Globe2 className="w-3.5 h-3.5 text-emerald-600" />
+              <span>{t('loc.countryLabel')}</span>
+            </label>
+            <select
+              value={selectedCountry}
+              disabled={isDetecting}
+              onChange={(e) => handleCountryChange(e.target.value as CountryCode)}
+              className="w-full px-3 py-2.5 text-xs font-bold rounded-xl border border-stone-200 bg-stone-50 focus:bg-white focus:border-emerald-500 focus:outline-none"
+            >
+              <optgroup label="North America / Amérique du Nord">
+                {SUPPORTED_COUNTRIES.filter((c) => c.regionLabel === 'Amérique du Nord').map((c) => (
+                  <option key={c.code} value={c.code}>
+                    {c.flag} {getCountryName(c.code)} ({c.currency})
+                  </option>
+                ))}
+              </optgroup>
+              <optgroup label="Europe">
+                {SUPPORTED_COUNTRIES.filter((c) => c.regionLabel === 'Europe').map((c) => (
+                  <option key={c.code} value={c.code}>
+                    {c.flag} {getCountryName(c.code)} ({c.currency})
+                  </option>
+                ))}
+              </optgroup>
+            </select>
+          </div>
+
+          <div className="sm:col-span-5 space-y-1.5">
+            <label className="text-xs font-bold text-stone-700 flex items-center gap-1.5">
+              <Languages className="w-3.5 h-3.5 text-emerald-600" />
+              <span>{t('loc.langNote')}</span>
+            </label>
+            <select
+              value={language}
+              onChange={(e) => setLanguage(e.target.value as AppLanguage)}
+              className="w-full px-3 py-2.5 text-xs font-bold rounded-xl border border-stone-200 bg-stone-50 focus:bg-white focus:border-emerald-500 focus:outline-none"
+            >
+              {SUPPORTED_LANGUAGES.map((l) => (
+                <option key={l.code} value={l.code}>
+                  {l.flag} {l.nativeName}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
 
         {/* GPS Geolocation CTA */}
@@ -130,24 +203,23 @@ export const LocationModal: React.FC<LocationModalProps> = ({
           ) : (
             <LocateFixed className="w-4 h-4" />
           )}
-          <span>Détecter les magasins autour de moi (GPS)</span>
+          <span>{gpsLoading || isDetecting ? t('loc.gpsLoading') : t('loc.gpsBtn')}</span>
         </button>
 
-        {/* Postal code input form */}
+        {/* Postal / ZIP code input form */}
         <form onSubmit={handleSave} className="space-y-2.5">
           <label className="text-xs font-semibold text-stone-700 block">
-            Ou saisissez votre code postal :
+            {countryCfg.postalLabel} ({getCountryName(selectedCountry)}) :
           </label>
           <div className="flex gap-2">
             <div className="relative flex-1">
               <Navigation className="w-4 h-4 text-stone-400 absolute left-3 top-2.5" />
               <input
                 type="text"
-                inputMode="numeric"
-                maxLength={5}
+                maxLength={12}
                 value={postalInput}
                 onChange={(e) => setPostalInput(e.target.value)}
-                placeholder="Ex: 75015, 33000..."
+                placeholder={countryCfg.postalPlaceholder}
                 className="w-full pl-9 pr-3 py-2 text-xs font-bold rounded-xl border border-stone-200 bg-stone-50 focus:bg-white focus:outline-none"
               />
             </div>
@@ -157,7 +229,7 @@ export const LocationModal: React.FC<LocationModalProps> = ({
               className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white rounded-xl text-xs font-bold transition shadow-xs flex items-center gap-1.5"
             >
               {isDetecting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-              <span>Détecter</span>
+              <span>{t('loc.searchBtn')}</span>
             </button>
           </div>
         </form>
@@ -169,26 +241,30 @@ export const LocationModal: React.FC<LocationModalProps> = ({
           </div>
         )}
 
-        {/* Quick presets */}
+        {/* Quick presets for selected country */}
         <div>
           <span className="text-[11px] font-bold text-stone-400 uppercase tracking-wider block mb-2">
-            Villes et zones fréquentes :
+            {t('loc.presetsLabel', { country: `${countryCfg.flag} ${getCountryName(selectedCountry)}` })}
           </span>
           <div className="grid grid-cols-2 gap-2">
-            {presets.map((p) => (
+            {countryCfg.presets.map((p) => (
               <button
                 key={p.code}
                 type="button"
                 disabled={isDetecting}
                 onClick={() => handleSelectPreset(p.code)}
                 className={`p-2 rounded-xl text-xs text-left border transition flex items-center justify-between ${
-                  currentPostalCode === p.code
+                  currentPostalCode === p.code && currentCountryCode === selectedCountry
                     ? 'border-emerald-500 bg-emerald-50 text-emerald-900 font-bold'
                     : 'border-stone-200 hover:bg-stone-50 text-stone-700'
                 }`}
               >
-                <span>{p.label}</span>
-                {currentPostalCode === p.code && <Check className="w-3.5 h-3.5 text-emerald-600" />}
+                <span>
+                  {p.label} ({p.code})
+                </span>
+                {currentPostalCode === p.code && currentCountryCode === selectedCountry && (
+                  <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                )}
               </button>
             ))}
           </div>
@@ -198,7 +274,7 @@ export const LocationModal: React.FC<LocationModalProps> = ({
         <div className="space-y-2 pt-2 border-t border-stone-100">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-bold text-stone-500 uppercase tracking-wider">
-              Magasins détectés ({currentPostalCode}) :
+              {t('map.detectedStores', { count: stores.length })} ({currentPostalCode})
             </span>
             {onOpenStoresMap && (
               <button
@@ -210,7 +286,7 @@ export const LocationModal: React.FC<LocationModalProps> = ({
                 className="text-[11px] font-bold text-emerald-700 hover:text-emerald-800 flex items-center gap-1"
               >
                 <MapIcon className="w-3.5 h-3.5" />
-                <span>Carte & Promos →</span>
+                <span>{t('loc.viewMapBtn')} →</span>
               </button>
             )}
           </div>
@@ -232,7 +308,7 @@ export const LocationModal: React.FC<LocationModalProps> = ({
                   <span className="font-bold text-stone-700">{s.distanceKm} km</span>
                   <div className="text-[10px] text-emerald-700 font-semibold flex items-center gap-1 justify-end">
                     <CheckCircle2 className="w-3 h-3" />
-                    {s.source === 'google_places' ? 'Google Places' : 'Open Prices'}
+                    {s.source === 'google_places' ? 'Google Places' : 'Référencé'}
                   </div>
                 </div>
               </div>
@@ -241,7 +317,7 @@ export const LocationModal: React.FC<LocationModalProps> = ({
         </div>
 
         <div className="text-[11px] text-stone-400 text-center">
-          Détection en direct via Google Places, Geo API France & Open Prices.
+          Détection en direct Europe &amp; États-Unis via Google Places, Zippopotam, Nominatim &amp; Open Prices.
         </div>
       </div>
     </div>

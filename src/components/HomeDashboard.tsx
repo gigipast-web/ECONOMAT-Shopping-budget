@@ -16,6 +16,7 @@ import {
   MapPin,
 } from 'lucide-react';
 import { ActiveTab, PantryItem, Recipe, UserEnergySettings, UserProfile } from '../types';
+import { useI18n } from '../i18n/I18nContext';
 import { PWAInstallButton } from './PWAInstallButton';
 import heroBotanicalVeggies from '../assets/images/hero_botanical_veggies_1796327249719.jpg';
 
@@ -43,8 +44,8 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
   onToggleBasket,
   selectedRecipeIds,
   currentUser,
-  onOpenAuthModal,
 }) => {
+  const { t, formatRawAmount, formatFromEur } = useI18n();
   const isClubMember = currentUser && currentUser.subscription.tier !== 'free';
   return (
     <div className="space-y-8">
@@ -66,16 +67,16 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
         <div className="relative z-10 max-w-2xl space-y-4">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-400/20 border border-amber-300/40 text-amber-100 text-xs font-semibold backdrop-blur-xs">
             <Sparkles className="w-3.5 h-3.5 text-amber-300" />
-            L’application qui calcule ce que vous allez vraiment dépenser pour manger
+            {t('home.heroBadge')}
           </div>
 
           <h1 className="text-3xl sm:text-5xl font-black tracking-tight leading-tight drop-shadow-xs">
-            Manger mieux, acheter moins cher,{' '}
-            <span className="text-amber-300">sans prise de tête.</span>
+            {t('home.heroTitle1')}{' '}
+            <span className="text-amber-300">{t('home.heroTitle2')}</span>
           </h1>
 
           <p className="text-sm sm:text-base text-emerald-50/95 leading-relaxed max-w-xl drop-shadow-2xs">
-            <strong>Une application de L&apos;ESCAPADE DE JOS</strong> — Économat est le <strong>Waze du panier de courses</strong>. Il relie vos repas souhaités, vos stocks dans le placard, le coût réel de l’énergie de cuisson et compare les prix Drive de votre ville (Lidl, Aldi, Leclerc, Carrefour, Intermarché).
+            {t('home.heroDesc')}
           </p>
 
           <div className="flex flex-wrap gap-3 pt-2">
@@ -84,7 +85,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
               className="px-5 py-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-stone-950 font-extrabold text-xs sm:text-sm shadow-sm flex items-center gap-2 transition"
             >
               <ChefHat className="w-4 h-4" />
-              « Fais-moi manger pour 50 € »
+              {t('home.ctaPlanner', { amount: formatRawAmount(50) })}
             </button>
 
             <button
@@ -92,7 +93,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
               className="px-5 py-3 rounded-xl bg-white/15 hover:bg-white/25 text-white font-bold text-xs sm:text-sm border border-white/30 flex items-center gap-2 transition backdrop-blur-xs"
             >
               <ShoppingBag className="w-4 h-4" />
-              Comparer mon panier Drive
+              {t('home.ctaComparator')}
             </button>
 
             <button
@@ -100,7 +101,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
               className="px-5 py-3 rounded-xl bg-emerald-950/60 hover:bg-emerald-950/80 text-amber-200 font-bold text-xs sm:text-sm border border-amber-300/35 flex items-center gap-2 transition backdrop-blur-xs"
             >
               <MapPin className="w-4 h-4 text-amber-300" />
-              Magasins & Promos proches ({postalCode})
+              {t('home.ctaMap', { postalCode })}
             </button>
           </div>
         </div>
@@ -117,13 +118,13 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
             <Layers className="w-6 h-6" />
           </div>
           <h3 className="font-extrabold text-base text-stone-900 group-hover:text-emerald-700 transition">
-            1. Mutualisation des ingrédients
+            {t('home.pillar1Title')}
           </h3>
           <p className="text-xs text-stone-500 leading-relaxed">
-            Plutôt que 5 recettes indépendantes, Économat croise les ingrédients : un seul filet d'oignons de 1 kg acheté au lieu d’achats répétés. Zéro gâchis.
+            {t('home.pillar1Desc')}
           </p>
           <div className="text-xs font-bold text-emerald-700 flex items-center gap-1 pt-1">
-            Générer un menu de la semaine <ArrowRight className="w-3.5 h-3.5" />
+            {t('home.pillar1Cta')} <ArrowRight className="w-3.5 h-3.5" />
           </div>
         </div>
 
@@ -136,13 +137,13 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
             <Store className="w-6 h-6" />
           </div>
           <h3 className="font-extrabold text-base text-stone-900 group-hover:text-emerald-700 transition">
-            2. Le Waze du panier (Arbitrage)
+            {t('home.pillar2Title')}
           </h3>
           <p className="text-xs text-stone-500 leading-relaxed">
-            Choisissez entre « Un seul magasin » (simple, zéro détour) et « Prix minimum multi-magasins ». Vous voyez l’économie en euros et le trajet additionnel en km.
+            {t('home.pillar2Desc')}
           </p>
           <div className="text-xs font-bold text-emerald-700 flex items-center gap-1 pt-1">
-            Comparer les enseignes de {postalCode} <ArrowRight className="w-3.5 h-3.5" />
+            {t('home.pillar2Cta', { postalCode })} <ArrowRight className="w-3.5 h-3.5" />
           </div>
         </div>
 
@@ -155,13 +156,13 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
             <Flame className="w-6 h-6" />
           </div>
           <h3 className="font-extrabold text-base text-stone-900 group-hover:text-emerald-700 transition">
-            3. Coût réel au centime & Énergie
+            {t('home.pillar3Title')}
           </h3>
           <p className="text-xs text-stone-500 leading-relaxed">
-            Four 2 kW pendant 1h15 ? C’est +0,63 € sur votre repas. Économat calcule le coût de la portion consommée et intègre l’énergie de vos appareils.
+            {t('home.pillar3Desc')}
           </p>
           <div className="text-xs font-bold text-emerald-700 flex items-center gap-1 pt-1">
-            Simuler la consommation <ArrowRight className="w-3.5 h-3.5" />
+            {t('home.pillar3Cta')} <ArrowRight className="w-3.5 h-3.5" />
           </div>
         </div>
       </div>
@@ -174,10 +175,10 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
           </div>
           <div>
             <div className="text-xl font-black text-stone-900">
-              {pantryItems.length} aliments
+              {t('home.pantryCount', { count: pantryItems.length })}
             </div>
             <div className="text-xs text-stone-500">
-              en stock dans Mon Économat (déduits du ticket)
+              {t('home.pantrySub')}
             </div>
           </div>
         </div>
@@ -188,10 +189,10 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
           </div>
           <div>
             <div className="text-xl font-black text-stone-900">
-              -18% à -25%
+              {t('home.savingsStat')}
             </div>
             <div className="text-xs text-stone-500">
-              d’économie moyenne constatée avec l’arbitrage
+              {t('home.savingsSub')}
             </div>
           </div>
         </div>
@@ -202,10 +203,10 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
           </div>
           <div>
             <div className="text-xl font-black text-stone-900">
-              Open Prices & OFF
+              {t('home.openDataTitle')}
             </div>
             <div className="text-xs text-stone-500">
-              Données ouvertes, dates et fiabilité tracées
+              {t('home.openDataSub')}
             </div>
           </div>
         </div>
@@ -217,37 +218,35 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
           <div className="flex items-center gap-2">
             <span className="px-2.5 py-0.5 rounded-full bg-amber-200 text-amber-950 font-black text-[11px] uppercase tracking-wider flex items-center gap-1">
               <Crown className="w-3.5 h-3.5 text-amber-700 fill-amber-600" />
-              Économat Club ⭐
+              {t('nav.club')}
             </span>
             <span className="text-xs font-bold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-md">
-              14 jours d’essai offert
+              {t('home.clubTrial')}
             </span>
           </div>
 
           <h3 className="text-xl sm:text-2xl font-black text-stone-900">
             {isClubMember
-              ? `Heureux de vous compter parmi nous, ${currentUser?.firstName} !`
-              : 'Rejoignez le Club : Économisez jusqu’à 85 €/mois sur vos courses'}
+              ? t('home.clubWelcome', { name: currentUser?.firstName || '' })
+              : t('home.clubHeadline', { amount: formatFromEur(85) })}
           </h3>
 
           <p className="text-xs sm:text-sm text-stone-600 leading-relaxed">
-            {isClubMember
-              ? 'Votre abonnement Club Premium est actif. Profitez des comparaisons de paniers illimitées sur les 5 enseignes et de l’export direct vers vos Drives.'
-              : 'Paniers multi-recettes illimités, détection automatique des formats familiaux & promos Drive, générateur anti-gaspillage sur-mesure et support WhatsApp dédié.'}
+            {isClubMember ? t('home.clubDescMember') : t('home.clubDescFree')}
           </p>
 
           <div className="flex flex-wrap items-center gap-4 text-xs font-semibold text-stone-700 pt-1">
             <span className="flex items-center gap-1">
               <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-              5 enseignes (Lidl, Leclerc, Aldi...)
+              {t('home.clubBenefit1')}
             </span>
             <span className="flex items-center gap-1">
               <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-              Zéro engagement, 1 clic pour résilier
+              {t('home.clubBenefit2')}
             </span>
             <span className="flex items-center gap-1">
               <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-              Dès 3,25 € / mois (-35% en annuel)
+              {t('home.clubBenefit3', { amount: formatFromEur(3.25) })}
             </span>
           </div>
         </div>
@@ -257,7 +256,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
             onClick={() => onNavigate('club')}
             className="w-full sm:w-auto px-6 py-3 rounded-2xl bg-amber-500 hover:bg-amber-600 text-stone-950 font-black text-xs sm:text-sm shadow-md transition flex items-center justify-center gap-2"
           >
-            <span>{isClubMember ? 'Gérer mon adhésion Club' : 'Découvrir les formules Club (-35%)'}</span>
+            <span>{isClubMember ? t('home.clubBtnManage') : t('home.clubBtnDiscover')}</span>
             <ArrowRight className="w-4 h-4" />
           </button>
         </div>
@@ -271,17 +270,14 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
         <div className="flex items-center justify-between">
           <div>
             <h2 className="text-lg font-black text-stone-900">
-              Recettes économiques prêtes à comparer
+              {t('home.featuredTitle')}
             </h2>
-            <p className="text-xs text-stone-500">
-              Cliquez pour voir le détail des ingrédients ou comparez immédiatement les prix
-            </p>
           </div>
           <button
             onClick={() => onNavigate('recipes')}
             className="text-xs font-bold text-emerald-700 hover:text-emerald-800 flex items-center gap-1"
           >
-            Tout le catalogue ({recipes.length}) →
+            {t('home.featuredViewAll')} ({recipes.length}) →
           </button>
         </div>
 
@@ -333,7 +329,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                         : 'bg-stone-900 hover:bg-stone-800 text-white'
                     }`}
                   >
-                    {isSelected ? 'Dans le panier' : '+ Comparer'}
+                    {isSelected ? t('recipes.inBasket') : `+ ${t('recipes.addToBasket')}`}
                   </button>
                 </div>
               </div>

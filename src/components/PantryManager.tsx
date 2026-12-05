@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { PantryItem, Recipe, UserEnergySettings } from '../types';
 import { computeAntiWasteRecipeSuggestions } from '../utils/calculator';
+import { useI18n } from '../i18n/I18nContext';
 import { ProductScannerModal } from './ProductScannerModal';
 
 interface PantryManagerProps {
@@ -44,6 +45,7 @@ export const PantryManager: React.FC<PantryManagerProps> = ({
   onCookRecipe,
   onOpenRecipeDetail,
 }) => {
+  const { t } = useI18n();
   const [activeTab, setActiveTab] = useState<'inventory' | 'anti_waste'>('inventory');
   const [selectedStorage, setSelectedStorage] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -124,13 +126,13 @@ export const PantryManager: React.FC<PantryManagerProps> = ({
         <div className="space-y-1">
           <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-900 text-xs font-bold uppercase tracking-wider">
             <Refrigerator className="w-3.5 h-3.5 text-emerald-600" />
-            Économat & Placards
+            {t('pantry.badge')}
           </div>
           <h1 className="text-xl sm:text-2xl font-black text-stone-900">
-            Gestion du stock personnel & Anti-gaspillage
+            {t('pantry.title')}
           </h1>
           <p className="text-xs sm:text-sm text-stone-600 max-w-2xl">
-            Suivez en temps réel les aliments dans vos placards, frigo et congélateur. Les ingrédients cuisinés sont automatiquement déduits, et nos algorithmes vous suggèrent les recettes idéales pour vider vos restes sans rien jeter.
+            {t('pantry.subtitle')}
           </p>
         </div>
 
@@ -141,7 +143,7 @@ export const PantryManager: React.FC<PantryManagerProps> = ({
             className="px-4 py-2.5 bg-amber-400 hover:bg-amber-300 text-stone-950 rounded-xl font-extrabold text-xs flex items-center gap-1.5 transition shadow-sm cursor-pointer"
           >
             <ScanBarcode className="w-4 h-4" />
-            Scanner un produit
+            {t('pantry.scanBtn')}
           </button>
 
           <button
@@ -150,7 +152,7 @@ export const PantryManager: React.FC<PantryManagerProps> = ({
             className="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold text-xs flex items-center gap-1.5 transition shadow-sm cursor-pointer"
           >
             <Plus className="w-4 h-4" />
-            Ajouter un aliment
+            {t('pantry.addBtn')}
           </button>
         </div>
       </div>
@@ -168,7 +170,7 @@ export const PantryManager: React.FC<PantryManagerProps> = ({
             }`}
           >
             <Package className="w-4 h-4 text-emerald-600" />
-            Inventaire de l'économat
+            {t('pantry.tabInventory')}
             <span className="ml-1 px-1.5 py-0.2 rounded-full text-[10px] bg-stone-200 text-stone-700">
               {pantryItems.length}
             </span>
@@ -184,10 +186,10 @@ export const PantryManager: React.FC<PantryManagerProps> = ({
             }`}
           >
             <Sparkles className="w-4 h-4 text-amber-500" />
-            Anti-gaspillage : Cuisiner mes restes
+            {t('pantry.tabAntiWaste')}
             {expiringItemsCount > 0 && (
               <span className="ml-1 px-1.5 py-0.2 rounded-full text-[10px] bg-amber-100 text-amber-800 font-bold">
-                {expiringItemsCount} à DLC courte
+                {expiringItemsCount}
               </span>
             )}
           </button>
@@ -199,7 +201,7 @@ export const PantryManager: React.FC<PantryManagerProps> = ({
               <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-stone-400" />
               <input
                 type="text"
-                placeholder="Filtrer un ingrédient..."
+                placeholder={t('pantry.filterPlaceholder')}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="pl-9 pr-3 py-1.5 text-xs rounded-xl border border-stone-200 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
@@ -215,11 +217,11 @@ export const PantryManager: React.FC<PantryManagerProps> = ({
           {/* Storage Type Quick Filter */}
           <div className="flex flex-wrap gap-2 text-xs">
             {[
-              { id: 'all', label: 'Tous les espaces' },
-              { id: 'placard', label: 'Placard / Sec' },
-              { id: 'frigo', label: 'Réfrigérateur' },
-              { id: 'congelateur', label: 'Congélateur' },
-              { id: 'epices', label: 'Épices & Condiments' },
+              { id: 'all', label: t('pantry.zoneAll') },
+              { id: 'placard', label: t('pantry.zonePlacard') },
+              { id: 'frigo', label: t('pantry.zoneFrigo') },
+              { id: 'congelateur', label: t('pantry.zoneCongelateur') },
+              { id: 'epices', label: t('pantry.zoneEpices') },
             ].map((st) => (
               <button
                 key={st.id}
@@ -241,11 +243,8 @@ export const PantryManager: React.FC<PantryManagerProps> = ({
             <div className="bg-white rounded-2xl p-12 text-center border border-dashed border-stone-300">
               <Package className="w-12 h-12 text-stone-300 mx-auto mb-3" />
               <h3 className="font-bold text-stone-800 text-sm">
-                Aucun aliment trouvé dans cette section
+                {t('pantry.empty')}
               </h3>
-              <p className="text-xs text-stone-500 mt-1">
-                Ajoutez les ingrédients de votre placard pour que le panier de courses les déduise automatiquement.
-              </p>
               <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
                 <button
                   type="button"
@@ -253,14 +252,14 @@ export const PantryManager: React.FC<PantryManagerProps> = ({
                   className="px-4 py-2 bg-amber-400 hover:bg-amber-300 text-stone-950 text-xs font-extrabold rounded-xl inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <ScanBarcode className="w-4 h-4" />
-                  Scanner un produit
+                  {t('pantry.scanBtn')}
                 </button>
                 <button
                   type="button"
                   onClick={() => setIsAdding(true)}
                   className="px-4 py-2 bg-emerald-600 text-white text-xs font-bold rounded-xl cursor-pointer"
                 >
-                  Ajouter manuellement
+                  {t('pantry.addBtn')}
                 </button>
               </div>
             </div>
@@ -291,14 +290,14 @@ export const PantryManager: React.FC<PantryManagerProps> = ({
                             }`}
                           >
                             {item.storageType === 'frigo'
-                              ? 'Réfrigérateur'
+                              ? t('pantry.zoneFrigo')
                               : item.storageType === 'congelateur'
-                              ? 'Congélateur'
+                              ? t('pantry.zoneCongelateur')
                               : item.storageType === 'epices'
-                              ? 'Épices & Condiments'
+                              ? t('pantry.zoneEpices')
                               : item.storageType === 'placard'
-                              ? 'Placard / Sec'
-                              : item.category || 'Placard'}
+                              ? t('pantry.zonePlacard')
+                              : item.category || t('pantry.zonePlacard')}
                           </span>
                           <h4 className="font-bold text-sm text-stone-900">{item.name}</h4>
                         </div>
@@ -520,7 +519,7 @@ export const PantryManager: React.FC<PantryManagerProps> = ({
                   <Package className="w-4 h-4" />
                 </div>
                 <h3 className="font-bold text-base text-stone-900">
-                  Ajouter un aliment au stock
+                  {t('pantry.addTitle')}
                 </h3>
               </div>
 
@@ -535,12 +534,11 @@ export const PantryManager: React.FC<PantryManagerProps> = ({
             <form onSubmit={handleCreate} className="space-y-3 text-xs">
               <div>
                 <label className="font-bold text-stone-700 block mb-1">
-                  Nom de l'ingrédient ou produit
+                  {t('pantry.nameLabel')}
                 </label>
                 <input
                   type="text"
                   required
-                  placeholder="Ex: Riz basmati, Crème liquide, Œufs..."
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   className="w-full p-2.5 rounded-xl border border-stone-200 bg-stone-50 font-medium"
@@ -550,7 +548,7 @@ export const PantryManager: React.FC<PantryManagerProps> = ({
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="font-bold text-stone-700 block mb-1">
-                    Quantité
+                    {t('pantry.qtyLabel')}
                   </label>
                   <input
                     type="number"
@@ -565,20 +563,20 @@ export const PantryManager: React.FC<PantryManagerProps> = ({
 
                 <div>
                   <label className="font-bold text-stone-700 block mb-1">
-                    Unité
+                    {t('pantry.unitLabel')}
                   </label>
                   <select
                     value={unit}
                     onChange={(e) => setUnit(e.target.value)}
                     className="w-full p-2.5 rounded-xl border border-stone-200 bg-stone-50 font-medium"
                   >
-                    <option value="g">Grammes (g)</option>
-                    <option value="kg">Kilogrammes (kg)</option>
-                    <option value="ml">Millilitres (ml)</option>
-                    <option value="cl">Centilitres (cl)</option>
-                    <option value="l">Litres (l)</option>
-                    <option value="pièce">Pièce(s)</option>
-                    <option value="boîte">Boîte(s)</option>
+                    <option value="g">g</option>
+                    <option value="kg">kg</option>
+                    <option value="ml">ml</option>
+                    <option value="cl">cl</option>
+                    <option value="l">l</option>
+                    <option value="pcs">pcs</option>
+                    <option value="box">box</option>
                   </select>
                 </div>
               </div>
@@ -586,23 +584,23 @@ export const PantryManager: React.FC<PantryManagerProps> = ({
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="font-bold text-stone-700 block mb-1">
-                    Emplacement
+                    {t('pantry.zoneLabel')}
                   </label>
                   <select
                     value={storageType}
                     onChange={(e: any) => setStorageType(e.target.value)}
                     className="w-full p-2.5 rounded-xl border border-stone-200 bg-stone-50 font-medium"
                   >
-                    <option value="placard">Placard / Épicerie</option>
-                    <option value="frigo">Réfrigérateur</option>
-                    <option value="congelateur">Congélateur</option>
-                    <option value="epices">Épices & Condiments</option>
+                    <option value="placard">{t('pantry.zonePlacard')}</option>
+                    <option value="frigo">{t('pantry.zoneFrigo')}</option>
+                    <option value="congelateur">{t('pantry.zoneCongelateur')}</option>
+                    <option value="epices">{t('pantry.zoneEpices')}</option>
                   </select>
                 </div>
 
                 <div>
                   <label className="font-bold text-stone-700 block mb-1">
-                    Date de péremption (DLC)
+                    {t('pantry.expiryLabel')}
                   </label>
                   <input
                     type="date"
@@ -615,11 +613,10 @@ export const PantryManager: React.FC<PantryManagerProps> = ({
 
               <div>
                 <label className="font-bold text-stone-700 block mb-1">
-                  Notes (optionnel)
+                  {t('pantry.notesLabel')}
                 </label>
                 <input
                   type="text"
-                  placeholder="Ex: Ouvert il y a 2 jours, Marque Repère..."
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                   className="w-full p-2.5 rounded-xl border border-stone-200 bg-stone-50"
@@ -632,13 +629,13 @@ export const PantryManager: React.FC<PantryManagerProps> = ({
                   onClick={() => setIsAdding(false)}
                   className="px-4 py-2 rounded-xl text-stone-600 font-bold hover:bg-stone-100"
                 >
-                  Annuler
+                  {t('common.cancel')}
                 </button>
                 <button
                   type="submit"
                   className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold shadow-xs"
                 >
-                  Enregistrer
+                  {t('common.save')}
                 </button>
               </div>
             </form>

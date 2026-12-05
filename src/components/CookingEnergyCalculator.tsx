@@ -17,6 +17,7 @@ import {
 import { COOKING_EQUIPMENTS } from '../data/initialData';
 import { CookingMethod, UserAppliance, UserEnergySettings } from '../types';
 import { calculateCookingCost, KWH_PER_THERM } from '../utils/calculator';
+import { useI18n } from '../i18n/I18nContext';
 
 interface CookingEnergyCalculatorProps {
   energySettings: UserEnergySettings;
@@ -27,6 +28,7 @@ export const CookingEnergyCalculator: React.FC<CookingEnergyCalculatorProps> = (
   energySettings,
   onUpdateEnergySettings,
 }) => {
+  const { t } = useI18n();
   const [selectedMethod, setSelectedMethod] = useState<string>('oven_electric');
   const [durationHours, setDurationHours] = useState<number>(1);
   const [durationMinutes, setDurationMinutes] = useState<number>(15); // Default 1h15 (75 min)
@@ -203,13 +205,13 @@ export const CookingEnergyCalculator: React.FC<CookingEnergyCalculatorProps> = (
         <div className="space-y-1">
           <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 text-xs font-bold uppercase tracking-wider">
             <Flame className="w-3.5 h-3.5 text-amber-600" />
-            Module Énergie — Coût réel de cuisson
+            {t('nav.energy')}
           </div>
           <h1 className="text-xl sm:text-2xl font-black text-stone-900">
-            Calculateur d’énergie & Profil d’appareils
+            {t('energy.title')}
           </h1>
           <p className="text-xs sm:text-sm text-stone-600 max-w-2xl">
-            Renseignez la puissance exacte de vos appareils (four, plaque induction, air fryer, cuisinière au gaz) et vos tarifs personnalisés (au kWh ou au therm) pour chiffrer l’impact énergétique de chaque recette au centime près.
+            {t('energy.subtitle')}
           </p>
         </div>
 

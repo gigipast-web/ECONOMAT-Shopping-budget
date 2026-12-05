@@ -199,30 +199,47 @@ app.post("/api/menu/generate-budget", async (req, res) => {
       mealPeriod = "dinner",
       preferences = "Pas de contrainte particulière",
       pantryItems = [],
+      language = "fr",
+      currencySymbol = "€",
     } = req.body;
+
+    const languageNameMap: Record<string, string> = {
+      fr: "French",
+      en: "English",
+      no: "Norwegian",
+      sv: "Swedish",
+      de: "German",
+      es: "Spanish",
+      it: "Italian",
+      pt: "Portuguese",
+      nl: "Dutch",
+      pl: "Polish",
+    };
+    const targetLanguage = languageNameMap[String(language).toLowerCase().slice(0, 2)] || "French";
 
     const totalMealsToPlan = mealPeriod === "both" ? mealCount * 2 : mealCount;
     const mealPeriodInstruction =
       mealPeriod === "lunch"
-        ? `${mealCount} repas du MIDI uniquement (déjeuners équilibrés, rapides ou faciles à réchauffer/emporter, étiquetés "Lundi midi", "Mardi midi", etc.)`
+        ? `${mealCount} LUNCH meals only (light, quick, easy to reheat or pack, labeled with weekday + lunch in ${targetLanguage})`
         : mealPeriod === "both"
-          ? `${totalMealsToPlan} repas au total sur ${mealCount} jours : chaque jour doit comporter un repas du MIDI et un repas du SOIR (étiquetés "Lundi midi", "Lundi soir", "Mardi midi", "Mardi soir", etc.), en réutilisant astucieusement les restes du soir pour le midi`
-          : `${mealCount} dîners (repas du SOIR, étiquetés "Lundi soir", "Mardi soir", etc.)`;
+          ? `${totalMealsToPlan} total meals across ${mealCount} days: each day has BOTH a LUNCH and a DINNER (labeled in ${targetLanguage}), smartly reusing dinner leftovers for lunch`
+          : `${mealCount} DINNERS (evening meals, labeled with weekday + dinner in ${targetLanguage})`;
 
     const ai = getGemini();
-    const prompt = `Tu es l'assistant de planification budgétaire d'Économat.
-Génère un plan de repas optimisé avec les critères suivants :
-- Budget cible maximum : ${budget} €
-- Nombre de personnes : ${servings} personnes
-- Répartition des repas : ${mealPeriodInstruction}
-- Préférences / exclusions : ${preferences}
-- Ingrédients déjà disponibles dans le placard / frigo / congélateur : ${pantryItems.length > 0 ? pantryItems.join(", ") : "Rien pour l'instant (tout à acheter)"}
+    const prompt = `You are the budget meal planning assistant for Économat.
+IMPORTANT: Write ALL text fields (summary, day labels, meal titles, descriptions, keyIngredients, sharedIngredientsTips, antiWasteAdvice) strictly in ${targetLanguage}.
+Generate an optimized meal plan with:
+- Maximum target budget: ${budget} ${currencySymbol}
+- Household size: ${servings} people
+- Meal schedule: ${mealPeriodInstruction}
+- Preferences / exclusions: ${preferences}
+- Pantry items already available: ${pantryItems.length > 0 ? pantryItems.join(", ") : "None yet (buy everything)"}
 
-Objectifs stricts :
-1. Propose des repas savoureux, équilibrés et réconfortants adaptés à la cuisine familiale française (légers/rapides pour le midi si inclus).
-2. Identifie les ingrédients communs (ex: filet d'oignons 1kg utilisé dans plusieurs repas, carottes, riz) pour mutualiser les achats et réduire le ticket de caisse.
-3. Déduis judicieusement ce qui est déjà disponible dans le placard.
-4. Chiffre une estimation réaliste du coût par enseigne (Lidl, E.Leclerc, Aldi, Intermarché, Carrefour) tenant compte des prix du marché français 2026.`;
+Goals:
+1. Propose tasty, balanced, family-friendly meals adapted to the user's region/language.
+2. Overlap shared ingredients (e.g., 1 bag of onions used across multiple meals) to cut waste and cost.
+3. Deduct what is already available in the pantry.
+4. Estimate realistic checkout totals in ${currencySymbol} within the ${budget} ${currencySymbol} budget.`;
 
     const response = await ai.models.generateContent({
       model: "gemini-3.8-flash",
@@ -718,52 +735,124 @@ app.post("/api/subscription/cancel", (req, res) => {
 });
 
 // -------------------------------------------------------------
-// Géolocalisation par code postal & Radar Promotions Locales
+// Géolocalisation par code postal (Europe & États-Unis) & Radar Promotions
 // -------------------------------------------------------------
+const ALLOWED_COUNTRIES = new Set([
+  "FR", "BE", "CH", "LU", "DE", "ES", "IT", "PT", "NL", "GB", "IE", "AT", "PL", "SE", "NO", "US",
+]);
+
 app.get("/api/geo/postal", async (req, res) => {
   try {
     const rawCode = typeof req.query.codePostal === "string" ? req.query.codePostal.trim() : "";
-    if (!/^\d{5}$/.test(rawCode)) {
-      return res.status(400).json({ error: "Code postal invalide (5 chiffres requis)." });
+    const rawCountry =
+      typeof req.query.country === "string" ? req.query.country.trim().toUpperCase() : "FR";
+    const country = ALLOWED_COUNTRIES.has(rawCountry) ? rawCountry : "FR";
+
+    if (!rawCode || !/^[A-Za-z0-9\s-]{2,12}$/.test(rawCode)) {
+      return res.status(400).json({ error: "Code postal / ZIP invalide." });
     }
 
-    const geoUrl = new URL("https://geo.api.gouv.fr/communes");
-    geoUrl.searchParams.set("codePostal", rawCode);
-    geoUrl.searchParams.set("fields", "nom,code,centre");
-    geoUrl.searchParams.set("format", "json");
-    geoUrl.searchParams.set("geometry", "centre");
+    // 1. France fast official API
+    if (country === "FR" && /^\d{5}$/.test(rawCode)) {
+      const geoUrl = new URL("https://geo.api.gouv.fr/communes");
+      geoUrl.searchParams.set("codePostal", rawCode);
+      geoUrl.searchParams.set("fields", "nom,code,centre");
+      geoUrl.searchParams.set("format", "json");
+      geoUrl.searchParams.set("geometry", "centre");
 
-    const response = await fetch(geoUrl.toString(), {
-      signal: AbortSignal.timeout(4500),
-      headers: { Accept: "application/json", "User-Agent": "Economat-PWA/1.0" },
+      const response = await fetch(geoUrl.toString(), {
+        signal: AbortSignal.timeout(4500),
+        headers: { Accept: "application/json", "User-Agent": "Economat-PWA/1.0" },
+      });
+
+      if (response.ok) {
+        const communes = (await response.json()) as Array<{
+          nom?: string;
+          code?: string;
+          centre?: { coordinates?: [number, number] };
+        }>;
+        const primary = Array.isArray(communes) ? communes[0] : undefined;
+        const coords = primary?.centre?.coordinates;
+        if (coords && coords.length >= 2 && typeof coords[0] === "number" && typeof coords[1] === "number") {
+          return res.json({
+            postalCode: rawCode,
+            countryCode: "FR",
+            city: primary?.nom || rawCode,
+            communeCode: primary?.code || "",
+            lng: coords[0],
+            lat: coords[1],
+          });
+        }
+      }
+    }
+
+    // 2. Zippopotam global postal lookup (Europe & US)
+    const zipCodeParam =
+      country === "GB" ? rawCode.split(/\s+/)[0] : country === "NL" ? rawCode.replace(/\s+/g, "").slice(0, 4) : rawCode;
+    try {
+      const zipRes = await fetch(
+        `https://api.zippopotam.us/${country.toLowerCase()}/${encodeURIComponent(zipCodeParam)}`,
+        {
+          signal: AbortSignal.timeout(4000),
+          headers: { Accept: "application/json", "User-Agent": "Economat-PWA/1.0" },
+        }
+      );
+      if (zipRes.ok) {
+        const zipJson = (await zipRes.json()) as {
+          places?: Array<{
+            "place name"?: string;
+            latitude?: string;
+            longitude?: string;
+          }>;
+        };
+        const place = zipJson.places?.[0];
+        if (place && place.latitude && place.longitude) {
+          return res.json({
+            postalCode: rawCode.toUpperCase(),
+            countryCode: country,
+            city: place["place name"] || rawCode,
+            lat: parseFloat(place.latitude),
+            lng: parseFloat(place.longitude),
+          });
+        }
+      }
+    } catch {
+      // Fallback to Nominatim below
+    }
+
+    // 3. OpenStreetMap Nominatim fallback for all European & US postal codes
+    const nomUrl = new URL("https://nominatim.openstreetmap.org/search");
+    nomUrl.searchParams.set("postalcode", rawCode);
+    nomUrl.searchParams.set("countrycodes", country.toLowerCase());
+    nomUrl.searchParams.set("format", "json");
+    nomUrl.searchParams.set("limit", "1");
+
+    const nomRes = await fetch(nomUrl.toString(), {
+      signal: AbortSignal.timeout(5000),
+      headers: { Accept: "application/json", "User-Agent": "Economat-PWA/1.0 (contact@economat.app)" },
     });
 
-    if (!response.ok) {
-      return res.status(502).json({ error: "Service géographique temporairement indisponible." });
+    if (nomRes.ok) {
+      const nomData = (await nomRes.json()) as Array<{
+        display_name?: string;
+        lat?: string;
+        lon?: string;
+      }>;
+      const first = Array.isArray(nomData) ? nomData[0] : undefined;
+      if (first && first.lat && first.lon) {
+        const cityPart = (first.display_name || rawCode).split(",")[0]?.trim() || rawCode;
+        return res.json({
+          postalCode: rawCode.toUpperCase(),
+          countryCode: country,
+          city: cityPart,
+          lat: parseFloat(first.lat),
+          lng: parseFloat(first.lon),
+        });
+      }
     }
 
-    const communes = (await response.json()) as Array<{
-      nom?: string;
-      code?: string;
-      centre?: { coordinates?: [number, number] };
-    }>;
-
-    if (!Array.isArray(communes) || communes.length === 0) {
-      return res.status(404).json({ error: `Aucune commune trouvée pour le code postal ${rawCode}.` });
-    }
-
-    const primary = communes[0];
-    const coords = primary.centre?.coordinates;
-    if (!coords || coords.length < 2 || typeof coords[0] !== "number" || typeof coords[1] !== "number") {
-      return res.status(404).json({ error: "Coordonnées géographiques introuvables pour cette commune." });
-    }
-
-    return res.json({
-      postalCode: rawCode,
-      city: primary.nom || rawCode,
-      communeCode: primary.code || "",
-      lng: coords[0],
-      lat: coords[1],
+    return res.status(404).json({
+      error: `Code postal / ZIP « ${rawCode} » introuvable pour le pays ${country}.`,
     });
   } catch (error) {
     console.error("Geo postal lookup error:", error);
@@ -771,36 +860,79 @@ app.get("/api/geo/postal", async (req, res) => {
   }
 });
 
-type PromoStoreBrand = "Lidl" | "Aldi" | "E.Leclerc" | "Carrefour" | "Intermarché";
-
-function matchBrandName(rawLocation?: string): PromoStoreBrand | null {
+function matchInternationalBrandName(rawLocation?: string): string | null {
   if (!rawLocation) return null;
   const normalized = rawLocation.toLowerCase();
   if (normalized.includes("lidl")) return "Lidl";
   if (normalized.includes("aldi")) return "Aldi";
   if (normalized.includes("leclerc")) return "E.Leclerc";
   if (normalized.includes("carrefour")) return "Carrefour";
-  if (normalized.includes("intermarch") || normalized.includes("intermarché")) return "Intermarché";
-  return null;
+  if (normalized.includes("intermarch") || normalized.includes("intermarche")) return "Intermarché";
+  if (normalized.includes("walmart")) return "Walmart";
+  if (normalized.includes("target")) return "Target";
+  if (normalized.includes("trader joe")) return "Trader Joe's";
+  if (normalized.includes("whole foods")) return "Whole Foods";
+  if (normalized.includes("kroger")) return "Kroger";
+  if (normalized.includes("costco")) return "Costco";
+  if (normalized.includes("colruyt")) return "Colruyt";
+  if (normalized.includes("delhaize")) return "Delhaize";
+  if (normalized.includes("migros")) return "Migros";
+  if (normalized.includes("coop")) return "Coop";
+  if (normalized.includes("rewe")) return "REWE";
+  if (normalized.includes("edeka")) return "EDEKA";
+  if (normalized.includes("mercadona")) return "Mercadona";
+  if (normalized.includes("esselunga")) return "Esselunga";
+  if (normalized.includes("conad")) return "Conad";
+  if (normalized.includes("tesco")) return "Tesco";
+  if (normalized.includes("sainsbury")) return "Sainsbury's";
+  if (normalized.includes("albert heijn")) return "Albert Heijn";
+  if (normalized.includes("continente")) return "Continente";
+  if (normalized.includes("rema 1000") || normalized.includes("rema")) return "REMA 1000";
+  if (normalized.includes("kiwi")) return "KIWI";
+  if (normalized.includes("meny")) return "Meny";
+  if (normalized.includes("bunnpris")) return "Bunnpris";
+  if (normalized.includes("joker")) return "Joker";
+  return rawLocation.split(/[-–,|]/)[0]?.trim() || null;
 }
 
 app.get("/api/promos/local", async (req, res) => {
   try {
     const rawPostal = typeof req.query.postalCode === "string" ? req.query.postalCode.trim() : "75015";
-    const postalCode = /^\d{5}$/.test(rawPostal) ? rawPostal : "75015";
+    const postalCode = rawPostal || "75015";
+    const rawCountry =
+      typeof req.query.country === "string" ? req.query.country.trim().toUpperCase() : "FR";
+    const country = ALLOWED_COUNTRIES.has(rawCountry) ? rawCountry : "FR";
+    const rawCurrency =
+      typeof req.query.currency === "string" ? req.query.currency.trim().toUpperCase() : "EUR";
+    const currency = ["EUR", "USD", "GBP", "CHF", "PLN", "SEK", "NOK"].includes(rawCurrency) ? rawCurrency : "EUR";
+    const currencySymbol =
+      currency === "USD" ? "$" : currency === "GBP" ? "£" : currency === "CHF" ? "CHF" : currency === "PLN" ? "zł" : currency === "SEK" || currency === "NOK" ? "kr" : "€";
+
     const rawCity = typeof req.query.city === "string" ? req.query.city.trim().slice(0, 60) : "";
     const city = rawCity || `Zone ${postalCode}`;
 
-    const allowedBrands: PromoStoreBrand[] = ["Lidl", "Aldi", "E.Leclerc", "Carrefour", "Intermarché"];
+    const defaultBrandsByCountry: Record<string, string[]> = {
+      FR: ["Lidl", "Aldi", "E.Leclerc", "Carrefour", "Intermarché"],
+      US: ["Walmart", "Aldi", "Target", "Trader Joe's", "Lidl"],
+      BE: ["Colruyt", "Delhaize", "Carrefour", "Aldi", "Lidl"],
+      CH: ["Migros", "Coop", "Aldi", "Lidl"],
+      DE: ["Lidl", "Aldi", "REWE", "EDEKA"],
+      ES: ["Mercadona", "Carrefour", "Lidl", "Aldi"],
+      IT: ["Esselunga", "Conad", "Coop", "Lidl", "Carrefour"],
+      GB: ["Tesco", "Sainsbury's", "Aldi", "Lidl"],
+      NO: ["REMA 1000", "KIWI", "Meny", "Coop Extra", "Bunnpris"],
+    };
+
     const rawBrands = typeof req.query.brands === "string" ? req.query.brands.split(",") : [];
-    const requestedBrands = rawBrands
-      .map((b) => b.trim())
-      .filter((b): b is PromoStoreBrand => (allowedBrands as string[]).includes(b));
-    const activeBrands = requestedBrands.length > 0 ? requestedBrands : allowedBrands;
+    const requestedBrands = rawBrands.map((b) => b.trim()).filter(Boolean);
+    const activeBrands =
+      requestedBrands.length > 0
+        ? requestedBrands
+        : defaultBrandsByCountry[country] || ["Lidl", "Aldi", "Carrefour"];
 
     const openPricesPromos: Array<{
       id: string;
-      storeBrand: PromoStoreBrand;
+      storeBrand: string;
       productName: string;
       brandName?: string;
       category: string;
@@ -817,8 +949,8 @@ app.get("/api/promos/local", async (req, res) => {
     try {
       const opUrl = new URL("https://prices.openfoodfacts.org/api/v1/prices");
       opUrl.searchParams.set("price_is_discounted", "true");
-      opUrl.searchParams.set("currency", "EUR");
-      opUrl.searchParams.set("page_size", "50");
+      opUrl.searchParams.set("currency", currency);
+      opUrl.searchParams.set("page_size", "60");
       opUrl.searchParams.set("order_by", "-date");
 
       const opRes = await fetch(opUrl.toString(), {
@@ -847,14 +979,16 @@ app.get("/api/promos/local", async (req, res) => {
 
         const items = Array.isArray(opData.items) ? opData.items : [];
         for (const item of items) {
-          if (item.location?.osm_address_country_code !== "FR") continue;
-          if (typeof item.price !== "number" || item.price <= 0 || item.price > 150) continue;
+          const itemCountry = item.location?.osm_address_country_code?.toUpperCase();
+          if (itemCountry && itemCountry !== country) continue;
+          if (!itemCountry && country !== "FR") continue;
+          if (typeof item.price !== "number" || item.price <= 0 || item.price > 250) continue;
           const productName =
             item.product?.product_name?.trim() || item.product_name?.trim() || "";
           if (!productName) continue;
 
           const matchedBrand =
-            matchBrandName(item.location?.osm_name || item.location?.osm_brand) ||
+            matchInternationalBrandName(item.location?.osm_name || item.location?.osm_brand) ||
             activeBrands[openPricesPromos.length % activeBrands.length];
 
           const orig =
@@ -897,152 +1031,228 @@ app.get("/api/promos/local", async (req, res) => {
       month: "short",
     })}`;
 
-    const catalogDeals: Array<{
-      id: string;
-      storeBrand: PromoStoreBrand;
-      productName: string;
-      brandName?: string;
-      category: string;
-      promoPrice: number;
-      originalPrice?: number;
-      discountLabel: string;
-      unitPriceLabel?: string;
-      validUntil: string;
-      source: "Catalogue enseigne";
-      dateRecorded: string;
-      city: string;
-    }> = [
-      {
-        id: `cat-lidl-1-${postalCode}`,
-        storeBrand: "Lidl",
-        productName: "Filets de poulet français (barquette familiale 1 kg)",
-        brandName: "Lidl Boucherie",
-        category: "Boucherie & Volaille",
-        promoPrice: 8.49,
-        originalPrice: 10.99,
-        discountLabel: "-23%",
-        unitPriceLabel: "8,49 €/kg",
-        validUntil: validUntilStr,
-        source: "Catalogue enseigne",
-        dateRecorded: today,
-        city,
-      },
-      {
-        id: `cat-lidl-2-${postalCode}`,
-        storeBrand: "Lidl",
-        productName: "Pommes de terre de consommation (sac 5 kg)",
-        brandName: "Marché Lidl",
-        category: "Fruits & Légumes",
-        promoPrice: 3.49,
-        originalPrice: 4.99,
-        discountLabel: "-30%",
-        unitPriceLabel: "0,70 €/kg",
-        validUntil: validUntilStr,
-        source: "Catalogue enseigne",
-        dateRecorded: today,
-        city,
-      },
-      {
-        id: `cat-aldi-1-${postalCode}`,
-        storeBrand: "Aldi",
-        productName: "Huile d’olive vierge extra 1 L",
-        brandName: "Cucina Nobile",
-        category: "Épicerie salée",
-        promoPrice: 5.99,
-        originalPrice: 7.89,
-        discountLabel: "-24%",
-        unitPriceLabel: "5,99 €/L",
-        validUntil: validUntilStr,
-        source: "Catalogue enseigne",
-        dateRecorded: today,
-        city,
-      },
-      {
-        id: `cat-aldi-2-${postalCode}`,
-        storeBrand: "Aldi",
-        productName: "Emmental français râpé (lot 2 × 250 g)",
-        brandName: "Pays Gourmand",
-        category: "Produits laitiers",
-        promoPrice: 3.19,
-        originalPrice: 4.10,
-        discountLabel: "-22%",
-        unitPriceLabel: "6,38 €/kg",
-        validUntil: validUntilStr,
-        source: "Catalogue enseigne",
-        dateRecorded: today,
-        city,
-      },
-      {
-        id: `cat-leclerc-1-${postalCode}`,
-        storeBrand: "E.Leclerc",
-        productName: "Riz basmati long grain Eco+ / Marque Repère (2 kg)",
-        brandName: "Marque Repère",
-        category: "Épicerie salée",
-        promoPrice: 2.85,
-        originalPrice: 3.90,
-        discountLabel: "Ticket -27%",
-        unitPriceLabel: "1,43 €/kg",
-        validUntil: validUntilStr,
-        source: "Catalogue enseigne",
-        dateRecorded: today,
-        city,
-      },
-      {
-        id: `cat-leclerc-2-${postalCode}`,
-        storeBrand: "E.Leclerc",
-        productName: "12 Œufs frais plein air calibre M/L",
-        brandName: "Nos Régions ont du Talent",
-        category: "Œufs & Crèmerie",
-        promoPrice: 2.49,
-        originalPrice: 3.25,
-        discountLabel: "-23%",
-        unitPriceLabel: "0,21 €/œuf",
-        validUntil: validUntilStr,
-        source: "Catalogue enseigne",
-        dateRecorded: today,
-        city,
-      },
-      {
-        id: `cat-carrefour-1-${postalCode}`,
-        storeBrand: "Carrefour",
-        productName: "Spaghetti blé dur (lot 3 × 500 g — 1 acheté = -50% sur le 2e)",
-        brandName: "Carrefour Classic",
-        category: "Épicerie salée",
-        promoPrice: 2.25,
-        originalPrice: 3.00,
-        discountLabel: "-25%",
-        unitPriceLabel: "1,50 €/kg",
-        validUntil: validUntilStr,
-        source: "Catalogue enseigne",
-        dateRecorded: today,
-        city,
-      },
-      {
-        id: `cat-intermarche-1-${postalCode}`,
-        storeBrand: "Intermarché",
-        productName: "Tomates pelées au jus (lot 3 × 400 g) — Avantage Carte",
-        brandName: "Pâturages / Fiorini",
-        category: "Conserves",
-        promoPrice: 2.40,
-        originalPrice: 3.45,
-        discountLabel: "-30% Carte",
-        unitPriceLabel: "2,00 €/kg",
-        validUntil: validUntilStr,
-        source: "Catalogue enseigne",
-        dateRecorded: today,
-        city,
-      },
-    ];
-
-    const filteredCatalog = catalogDeals.filter((d) =>
-      activeBrands.includes(d.storeBrand)
-    );
+    const catalogDeals =
+      country === "US"
+        ? [
+            {
+              id: `cat-us-1-${postalCode}`,
+              storeBrand: activeBrands[0] || "Walmart",
+              productName: "Boneless Skinless Chicken Breasts (Family Pack 2.2 lb)",
+              brandName: "Fresh Market",
+              category: "Meat & Poultry",
+              promoPrice: 8.98,
+              originalPrice: 11.49,
+              discountLabel: "-22%",
+              unitPriceLabel: `$4.08/lb`,
+              validUntil: validUntilStr,
+              source: "Catalogue enseigne" as const,
+              dateRecorded: today,
+              city,
+            },
+            {
+              id: `cat-us-2-${postalCode}`,
+              storeBrand: activeBrands[1] || "Aldi",
+              productName: "Extra Virgin Olive Oil 33.8 fl oz (1 L)",
+              brandName: "Specially Selected",
+              category: "Pantry Staples",
+              promoPrice: 6.49,
+              originalPrice: 8.29,
+              discountLabel: "-22%",
+              unitPriceLabel: `$6.49/L`,
+              validUntil: validUntilStr,
+              source: "Catalogue enseigne" as const,
+              dateRecorded: today,
+              city,
+            },
+            {
+              id: `cat-us-3-${postalCode}`,
+              storeBrand: activeBrands[2] || "Trader Joe's",
+              productName: "Organic Basmati Rice (4 lb Bag)",
+              brandName: "Trader Joe's",
+              category: "Grains & Rice",
+              promoPrice: 4.49,
+              originalPrice: 5.79,
+              discountLabel: "-22%",
+              unitPriceLabel: `$1.12/lb`,
+              validUntil: validUntilStr,
+              source: "Catalogue enseigne" as const,
+              dateRecorded: today,
+              city,
+            },
+            {
+              id: `cat-us-4-${postalCode}`,
+              storeBrand: activeBrands[3] || "Target",
+              productName: "Pasture-Raised Large Eggs (12 ct)",
+              brandName: "Good & Gather",
+              category: "Dairy & Eggs",
+              promoPrice: 3.49,
+              originalPrice: 4.59,
+              discountLabel: "-24%",
+              unitPriceLabel: `$0.29/egg`,
+              validUntil: validUntilStr,
+              source: "Catalogue enseigne" as const,
+              dateRecorded: today,
+              city,
+            },
+          ]
+        : country === "FR"
+        ? [
+            {
+              id: `cat-lidl-1-${postalCode}`,
+              storeBrand: "Lidl",
+              productName: "Filets de poulet français (barquette familiale 1 kg)",
+              brandName: "Lidl Boucherie",
+              category: "Boucherie & Volaille",
+              promoPrice: 8.49,
+              originalPrice: 10.99,
+              discountLabel: "-23%",
+              unitPriceLabel: "8,49 €/kg",
+              validUntil: validUntilStr,
+              source: "Catalogue enseigne" as const,
+              dateRecorded: today,
+              city,
+            },
+            {
+              id: `cat-lidl-2-${postalCode}`,
+              storeBrand: "Lidl",
+              productName: "Pommes de terre de consommation (sac 5 kg)",
+              brandName: "Marché Lidl",
+              category: "Fruits & Légumes",
+              promoPrice: 3.49,
+              originalPrice: 4.99,
+              discountLabel: "-30%",
+              unitPriceLabel: "0,70 €/kg",
+              validUntil: validUntilStr,
+              source: "Catalogue enseigne" as const,
+              dateRecorded: today,
+              city,
+            },
+            {
+              id: `cat-aldi-1-${postalCode}`,
+              storeBrand: "Aldi",
+              productName: "Huile d’olive vierge extra 1 L",
+              brandName: "Cucina Nobile",
+              category: "Épicerie salée",
+              promoPrice: 5.99,
+              originalPrice: 7.89,
+              discountLabel: "-24%",
+              unitPriceLabel: "5,99 €/L",
+              validUntil: validUntilStr,
+              source: "Catalogue enseigne" as const,
+              dateRecorded: today,
+              city,
+            },
+            {
+              id: `cat-leclerc-1-${postalCode}`,
+              storeBrand: "E.Leclerc",
+              productName: "Riz basmati long grain Eco+ / Marque Repère (2 kg)",
+              brandName: "Marque Repère",
+              category: "Épicerie salée",
+              promoPrice: 2.85,
+              originalPrice: 3.90,
+              discountLabel: "Ticket -27%",
+              unitPriceLabel: "1,43 €/kg",
+              validUntil: validUntilStr,
+              source: "Catalogue enseigne" as const,
+              dateRecorded: today,
+              city,
+            },
+            {
+              id: `cat-carrefour-1-${postalCode}`,
+              storeBrand: "Carrefour",
+              productName: "Spaghetti blé dur (lot 3 × 500 g — 1 acheté = -50% sur le 2e)",
+              brandName: "Carrefour Classic",
+              category: "Épicerie salée",
+              promoPrice: 2.25,
+              originalPrice: 3.00,
+              discountLabel: "-25%",
+              unitPriceLabel: "1,50 €/kg",
+              validUntil: validUntilStr,
+              source: "Catalogue enseigne" as const,
+              dateRecorded: today,
+              city,
+            },
+            {
+              id: `cat-intermarche-1-${postalCode}`,
+              storeBrand: "Intermarché",
+              productName: "Tomates pelées au jus (lot 3 × 400 g) — Avantage Carte",
+              brandName: "Pâturages / Fiorini",
+              category: "Conserves",
+              promoPrice: 2.40,
+              originalPrice: 3.45,
+              discountLabel: "-30% Carte",
+              unitPriceLabel: "2,00 €/kg",
+              validUntil: validUntilStr,
+              source: "Catalogue enseigne" as const,
+              dateRecorded: today,
+              city,
+            },
+          ]
+        : [
+            {
+              id: `cat-eu-1-${postalCode}`,
+              storeBrand: activeBrands[0] || "Lidl",
+              productName: "Filets de poulet frais (format familial 1 kg)",
+              category: "Boucherie & Volaille",
+              promoPrice: 8.29,
+              originalPrice: 10.49,
+              discountLabel: "-21%",
+              unitPriceLabel: `8.29 ${currencySymbol}/kg`,
+              validUntil: validUntilStr,
+              source: "Catalogue enseigne" as const,
+              dateRecorded: today,
+              city,
+            },
+            {
+              id: `cat-eu-2-${postalCode}`,
+              storeBrand: activeBrands[1] || "Aldi",
+              productName: "Huile d’olive vierge extra 1 L",
+              category: "Épicerie salée",
+              promoPrice: 5.99,
+              originalPrice: 7.79,
+              discountLabel: "-23%",
+              unitPriceLabel: `5.99 ${currencySymbol}/L`,
+              validUntil: validUntilStr,
+              source: "Catalogue enseigne" as const,
+              dateRecorded: today,
+              city,
+            },
+            {
+              id: `cat-eu-3-${postalCode}`,
+              storeBrand: activeBrands[2] || activeBrands[0] || "Carrefour",
+              productName: "Riz basmati long grain (2 kg)",
+              category: "Épicerie salée",
+              promoPrice: 2.95,
+              originalPrice: 3.95,
+              discountLabel: "-25%",
+              unitPriceLabel: `1.48 ${currencySymbol}/kg`,
+              validUntil: validUntilStr,
+              source: "Catalogue enseigne" as const,
+              dateRecorded: today,
+              city,
+            },
+            {
+              id: `cat-eu-4-${postalCode}`,
+              storeBrand: activeBrands[3] || activeBrands[0] || "Lidl",
+              productName: "12 Œufs frais plein air",
+              category: "Œufs & Crèmerie",
+              promoPrice: 2.59,
+              originalPrice: 3.30,
+              discountLabel: "-22%",
+              validUntil: validUntilStr,
+              source: "Catalogue enseigne" as const,
+              dateRecorded: today,
+              city,
+            },
+          ];
 
     return res.json({
       postalCode,
+      countryCode: country,
+      currency,
       city,
       openPricesCount: openPricesPromos.length,
-      promos: [...openPricesPromos, ...filteredCatalog],
+      promos: [...openPricesPromos, ...catalogDeals],
     });
   } catch (error) {
     console.error("Local promos error:", error);
@@ -1186,10 +1396,24 @@ app.get("/api/pantry/barcode/:ean", async (req, res) => {
 
 app.post("/api/pantry/scan-product", async (req, res) => {
   try {
-    const { imageBase64, mimeType = "image/jpeg" } = req.body;
+    const { imageBase64, mimeType = "image/jpeg", language = "fr" } = req.body;
     if (!imageBase64 || typeof imageBase64 !== "string") {
       return res.status(400).json({ error: "L'image du produit est requise." });
     }
+
+    const scanLangMap: Record<string, string> = {
+      fr: "French",
+      en: "English",
+      no: "Norwegian",
+      sv: "Swedish",
+      de: "German",
+      es: "Spanish",
+      it: "Italian",
+      pt: "Portuguese",
+      nl: "Dutch",
+      pl: "Polish",
+    };
+    const scanTargetLang = scanLangMap[String(language).toLowerCase().slice(0, 2)] || "French";
 
     const ai = getGemini();
     const cleanBase64 = imageBase64.replace(/^data:image\/[a-zA-Z0-9+.-]+;base64,/, "");
@@ -1205,19 +1429,19 @@ app.post("/api/pantry/scan-product", async (req, res) => {
             },
           },
           {
-            text: `Tu es le scanner intelligent de l'économat (garde-manger) de l'application française Économat.
-Analyse attentivement la photo de ce produit alimentaire (emballage, boîte, bocal, flacon d'épice, aliment frais ou surgelé) et classe-le dans le BON espace de rangement parmi exactement 4 valeurs :
-- "placard" : épicerie sèche (pâtes, riz, farine, sucre, céréales, café, thé, biscuits, chocolat), conserves non ouvertes, huiles, pommes de terre, oignons, lait UHT fermé.
-- "frigo" : produits frais, laitiers (yaourts, beurre, fromage, lait frais, crème fraîche), viandes/poissons frais, charcuterie, œufs, légumes/salades fragiles, plats frais, sauces entamées au froid.
-- "congelateur" : produits surgelés, glaces, légumes/viandes/poissons congelés.
-- "epices" : épices, herbes séchées, poivre, sel, curry, paprika, herbes de Provence, moutarde, vinaigre, bouillons cubes, condiments, aromates.
+            text: `You are the smart pantry scanner for Économat.
+Analyze this food product photo carefully and classify it into ONE of these exact 4 storage values:
+- "placard": dry goods (pasta, rice, flour, sugar, cereals, coffee, biscuits, chocolate), unopened cans, oils, potatoes, onions, shelf-stable UHT milk.
+- "frigo": fresh/refrigerated items (yogurt, butter, cheese, fresh milk, cream, fresh meat/fish, deli, eggs, fresh veggies/salads, chilled meals).
+- "congelateur": frozen foods, ice cream, frozen veggies/meat/fish.
+- "epices": spices, dried herbs, pepper, salt, curry, paprika, mustard, vinegar, stock cubes, condiments, seasonings.
 
-Règles :
-1. Donne un nom français clair et concis du produit (sans la marque si inutile, mets la marque dans "brand").
-2. Lis ou estime la quantité et choisis une unité parmi : "g", "kg", "ml", "cl", "l", "pièce", "boîte".
-3. Si une date de péremption (DLC/DDM) est lisible, formate-la en YYYY-MM-DD dans "expirationDate" (sinon "").
-4. Si un code-barres EAN est lisible, indique-le dans "barcode" (sinon "").
-5. Explique brièvement en 1 phrase pourquoi ce rangement est recommandé dans "storageReason".`,
+Rules:
+1. Give a clear, concise product name in ${scanTargetLang} (put brand in "brand").
+2. Read or estimate quantity and pick a unit among: "g", "kg", "ml", "cl", "l", "pièce", "boîte".
+3. If an expiration date is visible, format as YYYY-MM-DD in "expirationDate" (otherwise "").
+4. If an EAN/UPC barcode is visible, include it in "barcode" (otherwise "").
+5. Write a short 1-sentence explanation in ${scanTargetLang} in "storageReason" explaining why that storage spot is recommended.`,
           },
         ],
       },

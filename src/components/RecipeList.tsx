@@ -13,6 +13,7 @@ import {
 import { PantryItem, Recipe, UserEnergySettings } from '../types';
 import { calculateCookingCost } from '../utils/calculator';
 import { NORMALIZED_PRODUCT_CATALOG } from '../data/initialData';
+import { useI18n } from '../i18n/I18nContext';
 
 interface RecipeListProps {
   recipes: Recipe[];
@@ -33,6 +34,7 @@ export const RecipeList: React.FC<RecipeListProps> = ({
   onOpenRecipeDetail,
   onOpenImportModal,
 }) => {
+  const { t } = useI18n();
   const [searchQuery, setSearchQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('all');
 
@@ -51,13 +53,13 @@ export const RecipeList: React.FC<RecipeListProps> = ({
         <div className="space-y-1">
           <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-900 text-xs font-bold uppercase tracking-wider">
             <ChefHat className="w-3.5 h-3.5 text-emerald-600" />
-            Catalogue de recettes chiffrées
+            {t('recipes.title')}
           </div>
           <h1 className="text-xl sm:text-2xl font-black text-stone-900">
-            Recettes & Chiffrage au centime
+            {t('recipes.title')}
           </h1>
           <p className="text-xs sm:text-sm text-stone-600 max-w-2xl">
-            Chaque recette affiche son coût par personne (ingrédients consommés + coût d’énergie de cuisson) ainsi que le montant brut nécessaire en caisse.
+            {t('recipes.subtitle')}
           </p>
         </div>
 
@@ -66,7 +68,7 @@ export const RecipeList: React.FC<RecipeListProps> = ({
           className="inline-flex items-center gap-2 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition shadow-sm shrink-0"
         >
           <Sparkles className="w-4 h-4" />
-          Importer une recette (URL / Photo / Texte)
+          {t('recipes.importBtn')}
         </button>
       </div>
 
@@ -74,9 +76,9 @@ export const RecipeList: React.FC<RecipeListProps> = ({
       <div className="bg-white rounded-2xl p-4 border border-stone-200 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-3">
         <div className="flex items-center gap-1.5 overflow-x-auto w-full sm:w-auto">
           {[
-            { id: 'all', label: 'Toutes les recettes' },
-            { id: 'main', label: 'Plats complets' },
-            { id: 'starter', label: 'Entrées' },
+            { id: 'all', label: t('common.all') },
+            { id: 'main', label: 'Mains' },
+            { id: 'starter', label: 'Starters' },
             { id: 'dessert', label: 'Desserts' },
           ].map((cat) => (
             <button
@@ -97,7 +99,7 @@ export const RecipeList: React.FC<RecipeListProps> = ({
           <Search className="w-4 h-4 text-stone-400 absolute left-3 top-2.5" />
           <input
             type="text"
-            placeholder="Rechercher par nom ou ingrédient..."
+            placeholder={t('recipes.searchPlaceholder')}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="w-full pl-9 pr-3 py-1.5 text-xs rounded-xl border border-stone-200 bg-stone-50 focus:bg-white focus:outline-none"

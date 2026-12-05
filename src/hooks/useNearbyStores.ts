@@ -2,6 +2,7 @@ import { useCallback, useRef, useState } from 'react';
 import { useMapsLibrary } from '@vis.gl/react-google-maps';
 import { StoreBrand, StoreInfo } from '../types';
 import { DEFAULT_STORES } from '../data/initialData';
+import { getCountryConfig } from '../data/countries';
 
 export interface LatLngPoint {
   lat: number;
@@ -12,11 +13,12 @@ export interface DetectionResult {
   center: LatLngPoint;
   postalCode: string;
   city: string;
+  countryCode: string;
   allDetectedStores: StoreInfo[];
   brandBestStores: StoreInfo[];
 }
 
-const TARGET_BRANDS: StoreBrand[] = [
+const FRANCE_TARGET_BRANDS: StoreBrand[] = [
   'Lidl',
   'E.Leclerc',
   'Aldi',
@@ -24,21 +26,64 @@ const TARGET_BRANDS: StoreBrand[] = [
   'Intermarché',
 ];
 
-function matchStoreBrand(name: string): StoreBrand | null {
+function matchStoreBrand(name: string, countryCode: string): StoreBrand | null {
   const lower = name.toLowerCase();
   if (lower.includes('lidl')) return 'Lidl';
   if (lower.includes('aldi')) return 'Aldi';
   if (lower.includes('leclerc')) return 'E.Leclerc';
   if (lower.includes('carrefour')) return 'Carrefour';
   if (lower.includes('intermarch') || lower.includes('intermarche')) return 'Intermarché';
+  if (lower.includes('walmart')) return 'Walmart';
+  if (lower.includes('target')) return 'Target';
+  if (lower.includes('trader joe')) return "Trader Joe's";
+  if (lower.includes('whole foods')) return 'Whole Foods';
+  if (lower.includes('kroger')) return 'Kroger';
+  if (lower.includes('costco')) return 'Costco';
+  if (lower.includes('publix')) return 'Publix';
+  if (lower.includes('safeway')) return 'Safeway';
+  if (lower.includes('colruyt')) return 'Colruyt';
+  if (lower.includes('delhaize')) return 'Delhaize';
+  if (lower.includes('migros')) return 'Migros';
+  if (lower.includes('coop')) return 'Coop';
+  if (lower.includes('rewe')) return 'REWE';
+  if (lower.includes('edeka')) return 'EDEKA';
+  if (lower.includes('kaufland')) return 'Kaufland';
+  if (lower.includes('mercadona')) return 'Mercadona';
+  if (lower.includes('dia ')) return 'Dia';
+  if (lower.includes('esselunga')) return 'Esselunga';
+  if (lower.includes('conad')) return 'Conad';
+  if (lower.includes('tesco')) return 'Tesco';
+  if (lower.includes('sainsbury')) return "Sainsbury's";
+  if (lower.includes('asda')) return 'Asda';
+  if (lower.includes('albert heijn')) return 'Albert Heijn';
+  if (lower.includes('jumbo')) return 'Jumbo';
+  if (lower.includes('continente')) return 'Continente';
+  if (lower.includes('pingo doce')) return 'Pingo Doce';
+  if (lower.includes('auchan')) return 'Auchan';
+  if (lower.includes('cactus')) return 'Cactus';
+  if (lower.includes('billa')) return 'BILLA';
+  if (lower.includes('spar')) return 'SPAR';
+  if (lower.includes('biedronka')) return 'Biedronka';
+  if (lower.includes('ica ')) return 'ICA';
+  if (lower.includes('rema 1000') || lower.includes('rema ')) return 'REMA 1000';
+  if (lower.includes('kiwi')) return 'KIWI';
+  if (lower.includes('meny')) return 'Meny';
+  if (lower.includes('coop extra')) return 'Coop Extra';
+  if (lower.includes('bunnpris')) return 'Bunnpris';
+  if (lower.includes('joker')) return 'Joker';
+
+  if (countryCode !== 'FR') {
+    const clean = name.split(/[-–,|]/)[0]?.trim();
+    return clean ? clean.slice(0, 26) : 'Supermarket';
+  }
   return null;
 }
 
 function inferStoreType(name: string, brand: StoreBrand): StoreInfo['type'] {
   const lower = name.toLowerCase();
-  if (lower.includes('drive')) return 'Drive';
-  if (lower.includes('hyper')) return 'Hypermarché';
-  if (lower.includes('market') || lower.includes('city') || lower.includes('contact')) return 'Market';
+  if (lower.includes('drive') || lower.includes('pickup')) return 'Drive';
+  if (lower.includes('hyper') || lower.includes('supercenter')) return 'Hypermarché';
+  if (lower.includes('market') || lower.includes('city') || lower.includes('express')) return 'Market';
   if (brand === 'E.Leclerc') return 'Drive';
   return 'Supermarché';
 }
@@ -74,12 +119,19 @@ function isQuotaError(err: unknown): boolean {
 }
 
 function extractPostalFromAddress(address: string, fallback: string): string {
-  const match = address.match(/\b(\d{5})\b/);
-  return match ? match[1] : fallback;
+  const ukMatch = address.match(/\b([A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2})\b/i);
+  if (ukMatch) return ukMatch[1].toUpperCase();
+  const ptMatch = address.match(/\b(\d{4}-\d{3})\b/);
+  if (ptMatch) return ptMatch[1];
+  const match5 = address.match(/\b(\d{5})\b/);
+  if (match5) return match5[1];
+  const match4 = address.match(/\b(\d{4})\b/);
+  if (match4) return match4[1];
+  return fallback;
 }
 
 function extractCityFromAddress(address: string, fallback: string): string {
-  const match = address.match(/\b\d{5}\s+([^,]+)/);
+  const match = address.match(/\b\d{4,5}\s+([^,]+)/);
   return match && match[1] ? match[1].trim() : fallback;
 }
 
@@ -96,14 +148,15 @@ export function useNearbyStores() {
       places: google.maps.places.Place[],
       origin: LatLngPoint,
       fallbackPostalCode: string,
-      fallbackCity: string
+      fallbackCity: string,
+      countryCode: string
     ): StoreInfo[] => {
       const seenPlaceIds: Record<string, boolean> = {};
       const mapped: StoreInfo[] = [];
 
       for (const place of places) {
         const displayName = place.displayName || '';
-        const brand = matchStoreBrand(displayName);
+        const brand = matchStoreBrand(displayName, countryCode);
         if (!brand) continue;
 
         const pid = place.id || `${brand}-${displayName}`;
@@ -133,7 +186,7 @@ export function useNearbyStores() {
         mapped.push({
           id: `gplace-${pid}`,
           brand,
-          name: displayName || `${brand} Drive`,
+          name: displayName || `${brand}`,
           type: inferStoreType(displayName, brand),
           postalCode: extractPostalFromAddress(place.formattedAddress || rawAddr, fallbackPostalCode),
           city: extractCityFromAddress(place.formattedAddress || rawAddr, fallbackCity),
@@ -143,6 +196,8 @@ export function useNearbyStores() {
             brand === 'E.Leclerc' ||
             brand === 'Carrefour' ||
             brand === 'Intermarché' ||
+            brand === 'Walmart' ||
+            brand === 'Target' ||
             displayName.toLowerCase().includes('drive'),
           lat: storeLat,
           lng: storeLng,
@@ -165,21 +220,54 @@ export function useNearbyStores() {
     (
       detected: StoreInfo[],
       postalCode: string,
-      city: string
+      city: string,
+      countryCode = 'FR'
     ): StoreInfo[] => {
-      return TARGET_BRANDS.map((brand) => {
-        const bestMatch = detected.find((s) => s.brand === brand);
-        if (bestMatch) return bestMatch;
+      if (countryCode === 'FR') {
+        return FRANCE_TARGET_BRANDS.map((brand) => {
+          const bestMatch = detected.find((s) => s.brand === brand);
+          if (bestMatch) return bestMatch;
 
-        const baseFallback = DEFAULT_STORES.find((d) => d.brand === brand) || DEFAULT_STORES[0];
-        return {
-          ...baseFallback,
-          postalCode,
-          city,
-          address: `${baseFallback.address} — secteur ${city}`,
-          source: 'default',
-        };
-      });
+          const baseFallback = DEFAULT_STORES.find((d) => d.brand === brand) || DEFAULT_STORES[0];
+          return {
+            ...baseFallback,
+            postalCode,
+            city,
+            address: `${baseFallback.address} — secteur ${city}`,
+            source: 'default',
+          };
+        });
+      }
+
+      // International (Europe + US): keep unique detected local brands first
+      const uniqueByBrand: StoreInfo[] = [];
+      const seenBrands = new Set<string>();
+      for (const store of detected) {
+        if (!seenBrands.has(store.brand)) {
+          seenBrands.add(store.brand);
+          uniqueByBrand.push(store);
+        }
+        if (uniqueByBrand.length >= 5) break;
+      }
+
+      if (uniqueByBrand.length > 0) {
+        return uniqueByBrand;
+      }
+
+      // Clean local fallback chains when Places API is unavailable
+      const countryCfg = getCountryConfig(countryCode);
+      return countryCfg.popularChains.slice(0, 5).map((chainName, idx) => ({
+        id: `intl-${countryCode}-${idx}`,
+        brand: chainName,
+        name: `${chainName} — ${city}`,
+        type: 'Supermarché',
+        postalCode,
+        city,
+        address: `Secteur ${city} (${postalCode})`,
+        distanceKm: Math.round((1.2 + idx * 0.7) * 10) / 10,
+        hasDrive: idx % 2 === 0,
+        source: 'default',
+      }));
     },
     []
   );
@@ -189,9 +277,10 @@ export function useNearbyStores() {
       lat: number,
       lng: number,
       radiusMeters = 5000,
-      meta?: { postalCode?: string; city?: string }
+      meta?: { postalCode?: string; city?: string; countryCode?: string }
     ): Promise<DetectionResult | null> => {
-      const requestKey = `coord:${lat.toFixed(4)}:${lng.toFixed(4)}:${radiusMeters}`;
+      const countryCode = (meta?.countryCode || 'FR').toUpperCase();
+      const requestKey = `coord:${countryCode}:${lat.toFixed(4)}:${lng.toFixed(4)}:${radiusMeters}`;
       if (inFlightKeyRef.current === requestKey) {
         return null;
       }
@@ -207,8 +296,9 @@ export function useNearbyStores() {
       setIsDetecting(true);
       setError(null);
 
-      const fallbackPostal = meta?.postalCode || '75015';
+      const fallbackPostal = meta?.postalCode || getCountryConfig(countryCode).presets[0]?.code || '75015';
       const fallbackCity = meta?.city || 'Autour de vous';
+      const countryCfg = getCountryConfig(countryCode);
 
       try {
         const fields = [
@@ -233,8 +323,8 @@ export function useNearbyStores() {
           includedTypes: ['supermarket', 'grocery_store'],
           maxResultCount: 20,
           rankPreference: placesLib.SearchNearbyRankPreference.DISTANCE,
-          language: 'fr',
-          region: 'FR',
+          language: countryCfg.language || 'fr',
+          region: countryCode,
           internalUsageAttributionIds: ['gmp_mcp_codeassist_v1_aistudio'],
         });
 
@@ -243,23 +333,25 @@ export function useNearbyStores() {
           collectedPlaces,
           { lat, lng },
           fallbackPostal,
-          fallbackCity
+          fallbackCity,
+          countryCode
         );
 
         const matchedBrandsCount = new Set(mappedStores.map((s) => s.brand)).size;
         if (matchedBrandsCount < 3) {
           try {
+            const chainQuery = countryCfg.popularChains.slice(0, 5).join(' ');
             const textRes = await placesLib.Place.searchByText({
               fields,
-              textQuery: `Lidl Aldi Leclerc Carrefour Intermarché ${fallbackCity}`,
+              textQuery: `${chainQuery} supermarket ${fallbackCity}`,
               includedType: 'supermarket',
               locationBias: {
                 center: { lat, lng },
                 radius: Math.min(50000, Math.max(radiusMeters, 8000)),
               },
               maxResultCount: 15,
-              language: 'fr',
-              region: 'FR',
+              language: countryCfg.language || 'fr',
+              region: countryCode,
               internalUsageAttributionIds: ['gmp_mcp_codeassist_v1_aistudio'],
             });
             collectedPlaces = [...collectedPlaces, ...(textRes.places || [])];
@@ -267,7 +359,8 @@ export function useNearbyStores() {
               collectedPlaces,
               { lat, lng },
               fallbackPostal,
-              fallbackCity
+              fallbackCity,
+              countryCode
             );
           } catch (textErr) {
             if (isQuotaError(textErr)) {
@@ -283,8 +376,9 @@ export function useNearbyStores() {
           center: { lat, lng },
           postalCode: resolvedPostal,
           city: resolvedCity,
+          countryCode,
           allDetectedStores: mappedStores,
-          brandBestStores: buildBrandBestStores(mappedStores, resolvedPostal, resolvedCity),
+          brandBestStores: buildBrandBestStores(mappedStores, resolvedPostal, resolvedCity, countryCode),
         };
       } catch (err) {
         if (isQuotaError(err)) {
@@ -305,14 +399,19 @@ export function useNearbyStores() {
   );
 
   const detectByPostalCode = useCallback(
-    async (postalCodeInput: string, radiusMeters = 5000): Promise<DetectionResult | null> => {
+    async (
+      postalCodeInput: string,
+      radiusMeters = 5000,
+      countryCodeInput = 'FR'
+    ): Promise<DetectionResult | null> => {
       const cleaned = postalCodeInput.trim();
-      if (!/^\d{5}$/.test(cleaned)) {
-        setError('Veuillez saisir un code postal français valide à 5 chiffres (ex : 75015, 69002).');
+      const countryCode = countryCodeInput.toUpperCase();
+      if (!cleaned || !/^[A-Za-z0-9\s-]{2,12}$/.test(cleaned)) {
+        setError('Veuillez saisir un code postal ou ZIP valide.');
         return null;
       }
 
-      const requestKey = `postal:${cleaned}:${radiusMeters}`;
+      const requestKey = `postal:${countryCode}:${cleaned}:${radiusMeters}`;
       if (inFlightKeyRef.current === requestKey) {
         return null;
       }
@@ -321,7 +420,11 @@ export function useNearbyStores() {
       setError(null);
 
       try {
-        const geoRes = await fetch(`/api/geo/postal?codePostal=${encodeURIComponent(cleaned)}`);
+        const geoRes = await fetch(
+          `/api/geo/postal?codePostal=${encodeURIComponent(cleaned)}&country=${encodeURIComponent(
+            countryCode
+          )}`
+        );
         if (!geoRes.ok) {
           const errPayload = await geoRes.json().catch(() => ({}));
           setError(errPayload.error || `Code postal ${cleaned} introuvable.`);
@@ -332,17 +435,26 @@ export function useNearbyStores() {
         const geoData = (await geoRes.json()) as {
           postalCode: string;
           city: string;
+          countryCode?: string;
           lat: number;
           lng: number;
         };
 
+        const resolvedCountry = geoData.countryCode || countryCode;
+
         if (!placesLib) {
-          const fallbackBrands = buildBrandBestStores([], geoData.postalCode, geoData.city);
+          const fallbackBrands = buildBrandBestStores(
+            [],
+            geoData.postalCode,
+            geoData.city,
+            resolvedCountry
+          );
           setIsDetecting(false);
           return {
             center: { lat: geoData.lat, lng: geoData.lng },
             postalCode: geoData.postalCode,
             city: geoData.city,
+            countryCode: resolvedCountry,
             allDetectedStores: [],
             brandBestStores: fallbackBrands,
           };
@@ -351,6 +463,7 @@ export function useNearbyStores() {
         return await detectByCoordinates(geoData.lat, geoData.lng, radiusMeters, {
           postalCode: geoData.postalCode,
           city: geoData.city,
+          countryCode: resolvedCountry,
         });
       } catch {
         setError('Erreur réseau lors de la recherche géographique par code postal.');

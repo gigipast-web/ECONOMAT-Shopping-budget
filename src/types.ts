@@ -68,7 +68,13 @@ export interface Recipe {
   isFavorite?: boolean;
 }
 
-export type StoreBrand = 'E.Leclerc' | 'Carrefour' | 'Intermarché' | 'Lidl' | 'Aldi';
+export type StoreBrand =
+  | 'E.Leclerc'
+  | 'Carrefour'
+  | 'Intermarché'
+  | 'Lidl'
+  | 'Aldi'
+  | (string & {});
 
 export interface Store {
   id: string;

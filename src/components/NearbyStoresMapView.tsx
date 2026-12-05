@@ -20,11 +20,15 @@ import {
   AlertCircle,
   Sparkles,
   CheckCircle2,
+  Globe2,
 } from 'lucide-react';
 import { LocalPromoItem, StoreBrand, StoreInfo } from '../types';
 import { LatLngPoint } from '../hooks/useNearbyStores';
+import { CountryCode, SUPPORTED_COUNTRIES, getCountryConfig } from '../data/countries';
+import { useI18n } from '../i18n/I18nContext';
 
 interface NearbyStoresMapViewProps {
+  countryCode: CountryCode;
   postalCode: string;
   city: string;
   center: LatLngPoint;
@@ -33,15 +37,27 @@ interface NearbyStoresMapViewProps {
   isDetecting: boolean;
   detectionError: string | null;
   quotaExceeded: boolean;
-  onDetectByPostalCode: (postalCode: string, radiusMeters: number) => Promise<void>;
-  onDetectByCoordinates: (lat: number, lng: number, radiusMeters: number) => Promise<void>;
+  onDetectByPostalCode: (postalCode: string, radiusMeters: number, countryCode?: CountryCode) => Promise<void>;
+  onDetectByCoordinates: (lat: number, lng: number, radiusMeters: number, countryCode?: CountryCode) => Promise<void>;
+  onSelectCountry?: (code: CountryCode) => void;
   onGoToComparator: () => void;
 }
 
-const BRAND_COLORS: Record<
-  StoreBrand,
-  { bg: string; border: string; glyph: string; badge: string }
-> = {
+interface BrandPalette {
+  bg: string;
+  border: string;
+  glyph: string;
+  badge: string;
+}
+
+const DEFAULT_BRAND_PALETTE: BrandPalette = {
+  bg: '#059669',
+  border: '#065f46',
+  glyph: '#ffffff',
+  badge: 'bg-emerald-700 text-white border-emerald-800',
+};
+
+const BRAND_COLORS: Record<string, BrandPalette> = {
   Lidl: {
     bg: '#facc15',
     border: '#1e3a8a',
@@ -72,15 +88,65 @@ const BRAND_COLORS: Record<
     glyph: '#ffffff',
     badge: 'bg-red-600 text-white border-red-700',
   },
+  Walmart: {
+    bg: '#0071ce',
+    border: '#004f9a',
+    glyph: '#ffc220',
+    badge: 'bg-blue-700 text-white border-blue-800',
+  },
+  Target: {
+    bg: '#cc0000',
+    border: '#990000',
+    glyph: '#ffffff',
+    badge: 'bg-red-600 text-white border-red-700',
+  },
+  "Trader Joe's": {
+    bg: '#b91c1c',
+    border: '#7f1d1d',
+    glyph: '#fef3c7',
+    badge: 'bg-rose-700 text-white border-rose-800',
+  },
+  'Whole Foods': {
+    bg: '#047857',
+    border: '#064e3b',
+    glyph: '#ffffff',
+    badge: 'bg-emerald-800 text-white border-emerald-900',
+  },
+  Tesco: {
+    bg: '#1d4ed8',
+    border: '#1e3a8a',
+    glyph: '#ffffff',
+    badge: 'bg-blue-700 text-white border-blue-800',
+  },
+  Mercadona: {
+    bg: '#15803d',
+    border: '#14532d',
+    glyph: '#ffffff',
+    badge: 'bg-green-700 text-white border-green-800',
+  },
+  REWE: {
+    bg: '#dc2626',
+    border: '#991b1b',
+    glyph: '#ffffff',
+    badge: 'bg-red-600 text-white border-red-700',
+  },
+  Migros: {
+    bg: '#ea580c',
+    border: '#c2410c',
+    glyph: '#ffffff',
+    badge: 'bg-orange-600 text-white border-orange-700',
+  },
+  Colruyt: {
+    bg: '#ea580c',
+    border: '#9a3412',
+    glyph: '#ffffff',
+    badge: 'bg-orange-600 text-white border-orange-700',
+  },
 };
 
-const ALL_BRANDS: StoreBrand[] = [
-  'Lidl',
-  'Aldi',
-  'E.Leclerc',
-  'Carrefour',
-  'Intermarché',
-];
+function getBrandPalette(brand: string): BrandPalette {
+  return BRAND_COLORS[brand] || DEFAULT_BRAND_PALETTE;
+}
 
 interface StoreMarkerProps {
   store: StoreInfo;
@@ -98,7 +164,7 @@ const StoreMarkerWithRef: React.FC<StoreMarkerProps> = ({
     return null;
   }
 
-  const palette = BRAND_COLORS[store.brand];
+  const palette = getBrandPalette(store.brand);
 
   return (
     <AdvancedMarker
@@ -145,6 +211,7 @@ const MapCameraSync: React.FC<{ lat: number; lng: number; radiusMeters: number }
 };
 
 export const NearbyStoresMapView: React.FC<NearbyStoresMapViewProps> = ({
+  countryCode,
   postalCode,
   city,
   center,
@@ -155,6 +222,7 @@ export const NearbyStoresMapView: React.FC<NearbyStoresMapViewProps> = ({
   quotaExceeded,
   onDetectByPostalCode,
   onDetectByCoordinates,
+  onSelectCountry,
   onGoToComparator,
 }) => {
   const [postalInput, setPostalInput] = useState(postalCode);
@@ -170,13 +238,24 @@ export const NearbyStoresMapView: React.FC<NearbyStoresMapViewProps> = ({
   const [promos, setPromos] = useState<LocalPromoItem[]>([]);
   const [openPricesCount, setOpenPricesCount] = useState<number>(0);
   const [isLoadingPromos, setIsLoadingPromos] = useState(false);
+  const { t, getCountryName } = useI18n();
+
+  const countryCfg = getCountryConfig(countryCode);
 
   useEffect(() => {
     setPostalInput(postalCode);
-  }, [postalCode]);
+    setBrandFilter('ALL');
+  }, [postalCode, countryCode]);
 
   const mapStoresSource =
     allDetectedStores.length > 0 ? allDetectedStores : brandBestStores;
+
+  const displayedBrands: string[] = Array.from(
+    new Set([
+      ...(countryCode === 'FR' ? ['Lidl', 'Aldi', 'E.Leclerc', 'Carrefour', 'Intermarché'] : []),
+      ...mapStoresSource.map((s) => s.brand),
+    ])
+  ).slice(0, 8);
 
   const filteredStores =
     brandFilter === 'ALL'
@@ -187,10 +266,10 @@ export const NearbyStoresMapView: React.FC<NearbyStoresMapViewProps> = ({
     (s) => typeof s.lat === 'number' && typeof s.lng === 'number'
   );
 
-  // Fetch local promos whenever postalCode or city updates
+  // Fetch local promos whenever countryCode, postalCode or city updates
   const lastPromoKeyRef = useRef<string>('');
   useEffect(() => {
-    const promoKey = `${postalCode}|${city}`;
+    const promoKey = `${countryCode}|${postalCode}|${city}`;
     if (lastPromoKeyRef.current === promoKey) return;
     lastPromoKeyRef.current = promoKey;
 
@@ -199,7 +278,9 @@ export const NearbyStoresMapView: React.FC<NearbyStoresMapViewProps> = ({
 
     const url = `/api/promos/local?postalCode=${encodeURIComponent(
       postalCode
-    )}&city=${encodeURIComponent(city)}`;
+    )}&city=${encodeURIComponent(city)}&country=${encodeURIComponent(
+      countryCode
+    )}&currency=${encodeURIComponent(countryCfg.currency)}`;
 
     fetch(url)
       .then((r) => (r.ok ? r.json() : null))
@@ -218,14 +299,14 @@ export const NearbyStoresMapView: React.FC<NearbyStoresMapViewProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [postalCode, city]);
+  }, [countryCode, countryCfg.currency, postalCode, city]);
 
   const handleSearchSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSelectedStore(null);
     setSelectedMarker(null);
     setGpsStatus(null);
-    await onDetectByPostalCode(postalInput, radiusMeters);
+    await onDetectByPostalCode(postalInput, radiusMeters, countryCode);
   };
 
   const handleGpsLocate = () => {
@@ -246,7 +327,8 @@ export const NearbyStoresMapView: React.FC<NearbyStoresMapViewProps> = ({
         await onDetectByCoordinates(
           pos.coords.latitude,
           pos.coords.longitude,
-          radiusMeters
+          radiusMeters,
+          countryCode
         );
       },
       (err) => {
@@ -288,13 +370,13 @@ export const NearbyStoresMapView: React.FC<NearbyStoresMapViewProps> = ({
           <div className="space-y-1">
             <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-900 text-xs font-bold uppercase tracking-wider">
               <MapPin className="w-3.5 h-3.5 text-emerald-600" />
-              Détection locale & Radar Promotions
+              {t('map.title')}
             </div>
             <h1 className="text-xl sm:text-2xl font-black text-stone-900">
-              Magasins & Promos autour de {city} ({postalCode})
+              {countryCfg.flag} {city} ({postalCode})
             </h1>
             <p className="text-xs sm:text-sm text-stone-600 max-w-2xl">
-              Repérez instantanément les supermarchés Lidl, Aldi, E.Leclerc, Carrefour et Intermarché à proximité par GPS ou code postal, et consultez les promotions locales.
+              {t('map.subtitle')}
             </p>
           </div>
 
@@ -304,22 +386,46 @@ export const NearbyStoresMapView: React.FC<NearbyStoresMapViewProps> = ({
             className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-xs flex items-center gap-2 self-start lg:self-auto transition"
           >
             <ShoppingBag className="w-4 h-4" />
-            <span>Comparer mon panier avec ces magasins</span>
+            <span>{t('map.goComparator')}</span>
           </button>
         </div>
 
-        {/* Search Bar + GPS + Radius */}
+        {/* Country + Search Bar + GPS + Radius */}
         <div className="flex flex-col md:flex-row gap-3 items-stretch md:items-center">
+          <div className="relative shrink-0">
+            <Globe2 className="w-4 h-4 text-emerald-600 absolute left-3 top-3 pointer-events-none" />
+            <select
+              value={countryCode}
+              onChange={(e) => {
+                const nextCode = e.target.value as CountryCode;
+                onSelectCountry?.(nextCode);
+                const nextCfg = getCountryConfig(nextCode);
+                const firstPreset = nextCfg.presets[0];
+                if (firstPreset) {
+                  setPostalInput(firstPreset.code);
+                  onDetectByPostalCode(firstPreset.code, radiusMeters, nextCode);
+                }
+              }}
+              aria-label={t('loc.countryLabel')}
+              className="pl-9 pr-3 py-2.5 text-xs font-bold rounded-xl border border-stone-200 bg-stone-50 text-stone-800 focus:outline-none focus:border-emerald-500 h-full"
+            >
+              {SUPPORTED_COUNTRIES.map((c) => (
+                <option key={c.code} value={c.code}>
+                  {c.flag} {getCountryName(c.code)} ({c.currency})
+                </option>
+              ))}
+            </select>
+          </div>
+
           <form onSubmit={handleSearchSubmit} className="flex-1 flex gap-2">
             <div className="relative flex-1">
               <Search className="w-4 h-4 text-stone-400 absolute left-3.5 top-3" />
               <input
                 type="text"
-                inputMode="numeric"
-                maxLength={5}
+                maxLength={12}
                 value={postalInput}
                 onChange={(e) => setPostalInput(e.target.value)}
-                placeholder="Code postal (ex : 75015, 69002, 33000...)"
+                placeholder={countryCfg.postalPlaceholder}
                 className="w-full pl-10 pr-3 py-2.5 text-xs sm:text-sm font-bold rounded-xl border border-stone-200 bg-stone-50 focus:bg-white focus:border-emerald-500 focus:outline-none"
               />
             </div>
@@ -327,7 +433,7 @@ export const NearbyStoresMapView: React.FC<NearbyStoresMapViewProps> = ({
             <select
               value={radiusMeters}
               onChange={(e) => setRadiusMeters(Number(e.target.value))}
-              aria-label="Rayon de recherche"
+              aria-label="Radius"
               className="px-3 py-2.5 text-xs font-bold rounded-xl border border-stone-200 bg-stone-50 text-stone-700 focus:outline-none"
             >
               <option value={2000}>2 km</option>
@@ -345,7 +451,7 @@ export const NearbyStoresMapView: React.FC<NearbyStoresMapViewProps> = ({
               ) : (
                 <Search className="w-3.5 h-3.5" />
               )}
-              <span>Détecter</span>
+              <span>{t('loc.searchBtn')}</span>
             </button>
           </form>
 
@@ -360,7 +466,7 @@ export const NearbyStoresMapView: React.FC<NearbyStoresMapViewProps> = ({
             ) : (
               <LocateFixed className="w-4 h-4" />
             )}
-            <span>Me géolocaliser (GPS)</span>
+            <span>{t('map.gpsBtn')}</span>
           </button>
         </div>
 
@@ -384,9 +490,6 @@ export const NearbyStoresMapView: React.FC<NearbyStoresMapViewProps> = ({
 
         {/* Brand Filter Pills */}
         <div className="flex flex-wrap items-center gap-2 pt-1">
-          <span className="text-[11px] font-bold text-stone-500 uppercase tracking-wider mr-1">
-            Enseignes :
-          </span>
           <button
             type="button"
             onClick={() => setBrandFilter('ALL')}
@@ -396,9 +499,9 @@ export const NearbyStoresMapView: React.FC<NearbyStoresMapViewProps> = ({
                 : 'bg-stone-50 text-stone-700 border-stone-200 hover:bg-stone-100'
             }`}
           >
-            Toutes ({mapStoresSource.length})
+            {t('map.allBrands')} ({mapStoresSource.length})
           </button>
-          {ALL_BRANDS.map((brand) => {
+          {displayedBrands.map((brand) => {
             const count = mapStoresSource.filter((s) => s.brand === brand).length;
             const active = brandFilter === brand;
             return (
@@ -408,7 +511,7 @@ export const NearbyStoresMapView: React.FC<NearbyStoresMapViewProps> = ({
                 onClick={() => setBrandFilter(brand)}
                 className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition ${
                   active
-                    ? BRAND_COLORS[brand].badge
+                    ? getBrandPalette(brand).badge
                     : 'bg-white text-stone-700 border-stone-200 hover:bg-stone-50'
                 }`}
               >
@@ -483,7 +586,7 @@ export const NearbyStoresMapView: React.FC<NearbyStoresMapViewProps> = ({
                       <div className="flex items-center justify-between gap-2">
                         <span
                           className={`text-[10px] font-black px-2 py-0.5 rounded border ${
-                            BRAND_COLORS[selectedStore.brand].badge
+                            getBrandPalette(selectedStore.brand).badge
                           }`}
                         >
                           {selectedStore.brand}
@@ -542,14 +645,13 @@ export const NearbyStoresMapView: React.FC<NearbyStoresMapViewProps> = ({
         <div className="lg:col-span-5 bg-white/95 rounded-3xl p-5 border border-amber-200/80 shadow-sm space-y-3">
           <div className="flex items-center justify-between">
             <h2 className="font-extrabold text-sm text-stone-900">
-              Enseignes les plus proches ({filteredStores.length})
+              {t('map.detectedStores', { count: filteredStores.length })}
             </h2>
-            <span className="text-[11px] text-stone-500">Triées par distance</span>
           </div>
 
           <div className="space-y-2.5 max-h-[420px] overflow-y-auto pr-1">
             {filteredStores.map((store) => {
-              const palette = BRAND_COLORS[store.brand];
+              const palette = getBrandPalette(store.brand);
               const isSelected = selectedStore?.id === store.id;
 
               return (
@@ -571,12 +673,12 @@ export const NearbyStoresMapView: React.FC<NearbyStoresMapViewProps> = ({
                       </span>
                       {store.hasDrive && (
                         <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">
-                          Drive / Retrait
+                          Drive / Pickup
                         </span>
                       )}
                       {store.source === 'google_places' && (
                         <span className="text-[10px] font-semibold text-blue-700 bg-blue-50 px-1.5 py-0.5 rounded">
-                          Vérifié GPS
+                          GPS
                         </span>
                       )}
                     </div>
@@ -603,7 +705,7 @@ export const NearbyStoresMapView: React.FC<NearbyStoresMapViewProps> = ({
                           onClick={(e) => e.stopPropagation()}
                           className="text-blue-600 hover:underline font-semibold inline-flex items-center gap-1"
                         >
-                          <span>Itinéraire</span>
+                          <span>{t('map.openInMaps')}</span>
                           <ExternalLink className="w-3 h-3" />
                         </a>
                       )}
@@ -630,11 +732,11 @@ export const NearbyStoresMapView: React.FC<NearbyStoresMapViewProps> = ({
             <div className="flex items-center gap-2">
               <Tag className="w-4 h-4 text-amber-600" />
               <h2 className="font-extrabold text-base sm:text-lg text-stone-900">
-                Radar des promotions locales ({city})
+                {t('map.localPromos', { count: visiblePromos.length })} • {city}
               </h2>
             </div>
             <p className="text-xs text-stone-500 mt-0.5">
-              Bons plans relevés en direct sur Open Prices et offres de la semaine dans vos magasins détectés.
+              Open Prices &amp; weekly deals
             </p>
           </div>
 
@@ -642,7 +744,7 @@ export const NearbyStoresMapView: React.FC<NearbyStoresMapViewProps> = ({
             {openPricesCount > 0 && (
               <span className="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-900 font-bold flex items-center gap-1">
                 <Sparkles className="w-3.5 h-3.5 text-emerald-700" />
-                {openPricesCount} relevés Open Prices en direct
+                Open Prices ({openPricesCount})
               </span>
             )}
           </div>
@@ -651,7 +753,7 @@ export const NearbyStoresMapView: React.FC<NearbyStoresMapViewProps> = ({
         {isLoadingPromos ? (
           <div className="py-10 flex items-center justify-center gap-2 text-xs text-stone-500">
             <Loader2 className="w-4 h-4 animate-spin text-emerald-600" />
-            <span>Chargement des promotions locales...</span>
+            <span>{t('map.loadingPromos')}</span>
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
@@ -659,7 +761,7 @@ export const NearbyStoresMapView: React.FC<NearbyStoresMapViewProps> = ({
               const closestStore = brandBestStores.find(
                 (s) => s.brand === promo.storeBrand
               );
-              const palette = BRAND_COLORS[promo.storeBrand];
+              const palette = getBrandPalette(promo.storeBrand);
 
               return (
                 <div
@@ -692,11 +794,11 @@ export const NearbyStoresMapView: React.FC<NearbyStoresMapViewProps> = ({
                     <div className="flex items-baseline justify-between">
                       <div className="flex items-baseline gap-1.5">
                         <span className="text-lg font-black text-emerald-700">
-                          {promo.promoPrice.toFixed(2)} €
+                          {promo.promoPrice.toFixed(2)} {countryCfg.currencySymbol}
                         </span>
                         {promo.originalPrice && (
                           <span className="text-xs text-stone-400 line-through">
-                            {promo.originalPrice.toFixed(2)} €
+                            {promo.originalPrice.toFixed(2)} {countryCfg.currencySymbol}
                           </span>
                         )}
                       </div>

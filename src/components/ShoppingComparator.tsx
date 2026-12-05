@@ -33,6 +33,7 @@ import {
   computeBasketComparison,
 } from '../utils/calculator';
 import { NORMALIZED_PRODUCT_CATALOG } from '../data/initialData';
+import { useI18n } from '../i18n/I18nContext';
 import { PrintShoppingListModal, PrintableBuyItem } from './PrintShoppingListModal';
 
 interface ShoppingComparatorProps {
@@ -60,6 +61,7 @@ export const ShoppingComparator: React.FC<ShoppingComparatorProps> = ({
   onRemoveRecipe,
   onAddRecipe,
 }) => {
+  const { t } = useI18n();
   const [basketMode, setBasketMode] = useState<'single_store' | 'multi_store' | 'unit_pricing'>('single_store');
   const [selectedSingleStore, setSelectedSingleStore] = useState<StoreBrand>('E.Leclerc');
   const [customServingsMap, setCustomServingsMap] = useState<Record<string, number>>({});
@@ -114,13 +116,13 @@ export const ShoppingComparator: React.FC<ShoppingComparatorProps> = ({
         <div className="space-y-1">
           <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-900 text-xs font-bold uppercase tracking-wider">
             <ShoppingBag className="w-3.5 h-3.5 text-emerald-600" />
-            Comparateur de courses & Prix au kilo
+            {t('comp.title')}
           </div>
           <h1 className="text-xl sm:text-2xl font-black text-stone-900">
-            Comparateur intelligent de courses ({detectedCity ? `${detectedCity} • ${postalCode}` : postalCode})
+            {detectedCity ? `${detectedCity} • ${postalCode}` : postalCode}
           </h1>
           <p className="text-xs sm:text-sm text-stone-600 max-w-2xl">
-            Comparez le débours en caisse, le coût réel par portion consommée et les <strong>prix au kilo/litre selon les formats de conditionnement</strong> pour trouver l'option la plus rentable dans vos enseignes locales.
+            {t('comp.subtitle')}
           </p>
           {onOpenMap && (
             <button
@@ -129,7 +131,7 @@ export const ShoppingComparator: React.FC<ShoppingComparatorProps> = ({
               className="mt-1 inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700 hover:text-emerald-800 underline underline-offset-2"
             >
               <MapPin className="w-3.5 h-3.5" />
-              <span>Voir la carte des magasins détectés & promotions locales →</span>
+              <span>{t('comp.openMap')} →</span>
             </button>
           )}
         </div>
@@ -143,7 +145,7 @@ export const ShoppingComparator: React.FC<ShoppingComparatorProps> = ({
               className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold flex items-center gap-2 shadow-sm transition cursor-pointer"
             >
               <Printer className="w-4 h-4" />
-              <span>Imprimer la liste de courses</span>
+              <span>{t('comp.printList')}</span>
             </button>
           )}
 
@@ -153,10 +155,10 @@ export const ShoppingComparator: React.FC<ShoppingComparatorProps> = ({
             </div>
             <div>
               <div className="text-xs font-bold text-stone-900">
-                {selectedRecipes.length > 1 ? 'Recettes sélectionnées' : 'Recette sélectionnée'}
+                {t('comp.selectedRecipes', { count: selectedRecipes.length })}
               </div>
               <div className="text-[11px] text-stone-500">
-                {totalPeopleServed} portions prévues au total
+                {totalPeopleServed} pers
               </div>
             </div>
           </div>
