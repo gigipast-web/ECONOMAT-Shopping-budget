@@ -168,6 +168,12 @@ export default defineConfig(() => {
         workbox: {
           globPatterns: ['**/*.{js,css,html,ico,png,jpg,svg,woff,woff2}'],
           navigateFallback: '/index.html',
+          navigateFallbackDenylist: [
+            /^\/privacy-policy/,
+            /^\/api\//,
+            /^\/\.well-known\//,
+            /^\/manifest\./,
+          ],
           runtimeCaching: [
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,

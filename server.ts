@@ -1,5 +1,6 @@
 import express from "express";
 import path from "path";
+import fs from "fs";
 import crypto from "crypto";
 import { createServer as createViteServer } from "vite";
 import { GoogleGenAI, Type } from "@google/genai";
@@ -1727,11 +1728,18 @@ Rules:
 // -------------------------------------------------------------
 // PWA Manifest, Digital Asset Links & Privacy Policy (PWABuilder & Play Console)
 // -------------------------------------------------------------
+function resolvePublicOrDistFile(...segments: string[]): string {
+  const publicCandidate = path.join(process.cwd(), "public", ...segments);
+  if (fs.existsSync(publicCandidate)) return publicCandidate;
+  const distCandidate = path.join(process.cwd(), "dist", ...segments);
+  if (fs.existsSync(distCandidate)) return distCandidate;
+  return publicCandidate;
+}
+
 app.get(["/manifest.json", "/manifest.webmanifest"], (_req, res) => {
   res.setHeader("Content-Type", "application/manifest+json; charset=utf-8");
   res.setHeader("Access-Control-Allow-Origin", "*");
-  const manifestPath = path.join(process.cwd(), "public", "manifest.json");
-  res.sendFile(manifestPath);
+  res.sendFile(resolvePublicOrDistFile("manifest.json"));
 });
 
 app.get("/.well-known/assetlinks.json", (_req, res) => {
@@ -1758,14 +1766,12 @@ app.get("/.well-known/assetlinks.json", (_req, res) => {
     ]);
   }
 
-  const assetLinksPath = path.join(process.cwd(), "public", ".well-known", "assetlinks.json");
-  return res.sendFile(assetLinksPath);
+  return res.sendFile(resolvePublicOrDistFile(".well-known", "assetlinks.json"));
 });
 
 app.get(["/privacy-policy", "/privacy-policy.html"], (_req, res) => {
   res.setHeader("Content-Type", "text/html; charset=utf-8");
-  const privacyPath = path.join(process.cwd(), "public", "privacy-policy.html");
-  res.sendFile(privacyPath);
+  res.sendFile(resolvePublicOrDistFile("privacy-policy.html"));
 });
 
 // -------------------------------------------------------------
