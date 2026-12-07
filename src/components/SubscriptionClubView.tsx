@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Sparkles,
   CheckCircle2,
@@ -7,14 +7,13 @@ import {
   CreditCard,
   ArrowRight,
   Star,
-  Users,
-  Calendar,
-  Gift,
   HelpCircle,
   Clock,
   AlertTriangle,
   Receipt,
   FileCheck,
+  Smartphone,
+  RefreshCw,
 } from 'lucide-react';
 import {
   UserProfile,
@@ -26,6 +25,15 @@ import {
   CLUB_TESTIMONIALS,
   CLUB_FAQS,
 } from '../data/subscriptionData';
+import {
+  DigitalGoodsItemDetail,
+  fetchGooglePlayItemDetails,
+  getGooglePlaySkuForPlan,
+  getPlayBillingService,
+  GOOGLE_PLAY_PRODUCT_MAPPINGS,
+  listActiveGooglePlayPurchases,
+  purchaseSubscriptionViaGooglePlay,
+} from '../services/googlePlayBilling';
 import heroBotanicalVeggies from '../assets/images/hero_botanical_veggies_1796327249719.jpg';
 
 interface SubscriptionClubViewProps {
@@ -33,6 +41,8 @@ interface SubscriptionClubViewProps {
   onOpenAuthModal: (mode: 'register' | 'login', tier?: SubscriptionTier) => void;
   onUpdateSubscription: (newTier: SubscriptionTier, billingCycle: 'monthly' | 'annual') => Promise<void>;
   onCancelSubscription: () => Promise<void>;
+  onVerifyGooglePlayPurchase?: (sku: string, purchaseToken: string) => Promise<void>;
+  onNotify?: (message: string) => void;
 }
 
 export const SubscriptionClubView: React.FC<SubscriptionClubViewProps> = ({
@@ -40,14 +50,68 @@ export const SubscriptionClubView: React.FC<SubscriptionClubViewProps> = ({
   onOpenAuthModal,
   onUpdateSubscription,
   onCancelSubscription,
+  onVerifyGooglePlayPurchase,
+  onNotify,
 }) => {
   const [billingCycle, setBillingCycle] = useState<'monthly' | 'annual'>('annual');
   const [calcWeeklyBudget, setCalcWeeklyBudget] = useState<number>(currentUser?.weeklyBudgetGoal || 80);
   const [selectedPlanForCheckout, setSelectedPlanForCheckout] = useState<SubscriptionPlan | null>(null);
-  const [paymentType, setPaymentType] = useState<'card' | 'apple_pay' | 'sepa'>('card');
+  const [paymentType, setPaymentType] = useState<'google_play' | 'card' | 'apple_pay' | 'sepa'>('card');
   const [isProcessing, setIsProcessing] = useState<boolean>(false);
   const [showCancelModal, setShowCancelModal] = useState<boolean>(false);
   const [receiptNotice, setReceiptNotice] = useState<string | null>(null);
+
+  // Google Play Billing (TWA Digital Goods API) state
+  const [isPlayBillingAvailable, setIsPlayBillingAvailable] = useState<boolean>(false);
+  const [playItemDetails, setPlayItemDetails] = useState<Record<string, DigitalGoodsItemDetail>>({});
+  const [playConfig, setPlayConfig] = useState<{
+    packageName: string;
+    serverVerificationConfigured: boolean;
+  }>({
+    packageName: 'app.economat.twa',
+    serverVerificationConfigured: false,
+  });
+  const [checkoutError, setCheckoutError] = useState<string | null>(null);
+  const [isRestoringPlay, setIsRestoringPlay] = useState<boolean>(false);
+
+  useEffect(() => {
+    let mounted = true;
+
+    async function initPlayBilling() {
+      try {
+        const [service, cfgRes] = await Promise.all([
+          getPlayBillingService(),
+          fetch('/api/billing/google-play/config').catch(() => null),
+        ]);
+
+        if (!mounted) return;
+
+        if (cfgRes && cfgRes.ok) {
+          const cfgJson = await cfgRes.json();
+          setPlayConfig({
+            packageName: cfgJson.packageName || 'app.economat.twa',
+            serverVerificationConfigured: Boolean(cfgJson.serverVerificationConfigured),
+          });
+        }
+
+        if (service) {
+          setIsPlayBillingAvailable(true);
+          setPaymentType('google_play');
+          const details = await fetchGooglePlayItemDetails();
+          if (mounted) {
+            setPlayItemDetails(details);
+          }
+        }
+      } catch {
+        // Ignore detection errors on standard web browsers
+      }
+    }
+
+    initPlayBilling();
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
   // Compute estimated savings
   // Average basket optimization with Économat multi-store & unit pricing is ~15% to 20%
@@ -61,7 +125,12 @@ export const SubscriptionClubView: React.FC<SubscriptionClubViewProps> = ({
     ? SUBSCRIPTION_PLANS.find((p) => p.id === currentUser.subscription.tier)
     : null;
 
+  const selectedPlaySku = selectedPlanForCheckout
+    ? getGooglePlaySkuForPlan(selectedPlanForCheckout.id, billingCycle)
+    : null;
+
   const handleOpenSubscribe = (plan: SubscriptionPlan) => {
+    setCheckoutError(null);
     if (!currentUser) {
       onOpenAuthModal('register', plan.id);
       return;
@@ -69,17 +138,81 @@ export const SubscriptionClubView: React.FC<SubscriptionClubViewProps> = ({
     if (currentUser.subscription.tier === plan.id && currentUser.subscription.status === 'active') {
       return;
     }
+    if (isPlayBillingAvailable && plan.id !== 'free') {
+      setPaymentType('google_play');
+    }
     setSelectedPlanForCheckout(plan);
   };
 
   const handleConfirmSubscription = async () => {
     if (!selectedPlanForCheckout) return;
+    setCheckoutError(null);
     setIsProcessing(true);
     try {
+      if (paymentType === 'google_play' && selectedPlanForCheckout.id !== 'free') {
+        const sku = getGooglePlaySkuForPlan(selectedPlanForCheckout.id, billingCycle);
+        if (!sku) {
+          throw new Error('SKU Google Play introuvable pour cette formule.');
+        }
+
+        const fallbackPrice =
+          billingCycle === 'annual'
+            ? selectedPlanForCheckout.annualPrice.toFixed(2)
+            : selectedPlanForCheckout.monthlyPrice.toFixed(2);
+
+        const { purchaseToken } = await purchaseSubscriptionViaGooglePlay(
+          sku,
+          `${selectedPlanForCheckout.name} (${billingCycle === 'annual' ? 'Annuel' : 'Mensuel'})`,
+          fallbackPrice,
+          'EUR'
+        );
+
+        if (onVerifyGooglePlayPurchase) {
+          await onVerifyGooglePlayPurchase(sku, purchaseToken);
+        } else {
+          await onUpdateSubscription(selectedPlanForCheckout.id, billingCycle);
+        }
+        setSelectedPlanForCheckout(null);
+        return;
+      }
+
       await onUpdateSubscription(selectedPlanForCheckout.id, billingCycle);
       setSelectedPlanForCheckout(null);
+    } catch (err: any) {
+      setCheckoutError(err?.message || 'Erreur lors de la validation du paiement.');
     } finally {
       setIsProcessing(false);
+    }
+  };
+
+  const handleRestorePlayPurchases = async () => {
+    if (!currentUser) {
+      onOpenAuthModal('login');
+      return;
+    }
+    setIsRestoringPlay(true);
+    try {
+      const purchases = await listActiveGooglePlayPurchases();
+      if (!purchases.length) {
+        onNotify?.('Aucun abonnement Google Play actif trouvé sur ce compte.');
+        return;
+      }
+
+      const matching = purchases.find((p) =>
+        GOOGLE_PLAY_PRODUCT_MAPPINGS.some((m) => m.sku === p.itemId)
+      );
+      if (!matching) {
+        onNotify?.('Aucun abonnement Économat Club actif trouvé sur Google Play.');
+        return;
+      }
+
+      if (onVerifyGooglePlayPurchase) {
+        await onVerifyGooglePlayPurchase(matching.itemId, matching.purchaseToken);
+      }
+    } catch (err: any) {
+      onNotify?.(err?.message || 'Impossible de restaurer les achats Google Play.');
+    } finally {
+      setIsRestoringPlay(false);
     }
   };
 
@@ -137,7 +270,7 @@ export const SubscriptionClubView: React.FC<SubscriptionClubViewProps> = ({
             </span>
             <span className="flex items-center gap-1.5">
               <CheckCircle2 className="w-4 h-4 text-yellow-300" />
-              Rentabilisé dès le 1er panier
+              Compatible Google Play Billing
             </span>
           </div>
         </div>
@@ -164,7 +297,18 @@ export const SubscriptionClubView: React.FC<SubscriptionClubViewProps> = ({
               </div>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              {isPlayBillingAvailable && (
+                <button
+                  onClick={handleRestorePlayPurchases}
+                  disabled={isRestoringPlay}
+                  className="px-3.5 py-2 rounded-xl text-xs font-bold border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 flex items-center gap-1.5 transition"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${isRestoringPlay ? 'animate-spin' : ''}`} />
+                  <span>Restaurer Google Play</span>
+                </button>
+              )}
+
               <button
                 onClick={handleDownloadReceipt}
                 className="px-3.5 py-2 rounded-xl text-xs font-bold border border-stone-200 hover:bg-stone-50 text-stone-700 flex items-center gap-1.5 transition"
@@ -212,9 +356,20 @@ export const SubscriptionClubView: React.FC<SubscriptionClubViewProps> = ({
             <div className="p-3.5 rounded-xl bg-stone-50 border border-stone-200">
               <span className="text-stone-500 font-medium block">Moyen de paiement</span>
               <span className="text-base font-black text-stone-900 mt-0.5 block flex items-center gap-1.5">
-                <CreditCard className="w-4 h-4 text-stone-500" />
-                {currentUser.subscription.paymentMethod?.brand || 'Visa'} ••••{' '}
-                {currentUser.subscription.paymentMethod?.last4 || '4242'}
+                {currentUser.subscription.paymentMethod?.type === 'google_play' ? (
+                  <>
+                    <Smartphone className="w-4 h-4 text-emerald-600" />
+                    <span>Google Play</span>
+                  </>
+                ) : (
+                  <>
+                    <CreditCard className="w-4 h-4 text-stone-500" />
+                    <span>
+                      {currentUser.subscription.paymentMethod?.brand || 'Visa'} ••••{' '}
+                      {currentUser.subscription.paymentMethod?.last4 || '4242'}
+                    </span>
+                  </>
+                )}
               </span>
             </div>
 
@@ -325,12 +480,28 @@ export const SubscriptionClubView: React.FC<SubscriptionClubViewProps> = ({
             </span>
           </button>
         </div>
+
+        {isPlayBillingAvailable && (
+          <div className="pt-2 flex justify-center">
+            <button
+              type="button"
+              onClick={handleRestorePlayPurchases}
+              disabled={isRestoringPlay}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold hover:bg-emerald-100 transition"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${isRestoringPlay ? 'animate-spin' : ''}`} />
+              <span>Déjà abonné sur Google Play ? Restaurer mon achat</span>
+            </button>
+          </div>
+        )}
       </div>
 
       {/* PRICING CARDS */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6 lg:gap-8 items-stretch">
         {SUBSCRIPTION_PLANS.map((plan) => {
           const isCurrent = currentUser?.subscription.tier === plan.id;
+          const sku = getGooglePlaySkuForPlan(plan.id, billingCycle);
+          const playDetail = sku ? playItemDetails[sku] : undefined;
           const price =
             plan.id === 'free'
               ? 0
@@ -369,14 +540,24 @@ export const SubscriptionClubView: React.FC<SubscriptionClubViewProps> = ({
                 <div className="my-6 pb-6 border-b border-stone-100">
                   <div className="flex items-baseline gap-1">
                     <span className="text-4xl font-black text-stone-900">
-                      {price === 0 ? '0 €' : `${price.toFixed(2)} €`}
+                      {playDetail?.price?.value
+                        ? `${playDetail.price.value} ${playDetail.price.currency}`
+                        : price === 0
+                        ? '0 €'
+                        : `${price.toFixed(2)} €`}
                     </span>
                     <span className="text-xs font-semibold text-stone-500">
-                      {price === 0 ? 'à vie' : '/ mois'}
+                      {price === 0
+                        ? 'à vie'
+                        : playDetail
+                        ? billingCycle === 'annual'
+                          ? '/ an (Google Play)'
+                          : '/ mois (Google Play)'
+                        : '/ mois'}
                     </span>
                   </div>
 
-                  {plan.id !== 'free' && billingCycle === 'annual' && (
+                  {plan.id !== 'free' && billingCycle === 'annual' && !playDetail && (
                     <div className="text-[11px] text-emerald-700 font-bold mt-1">
                       Facturé {plan.annualPrice} € / an (soit 35% d’économie)
                     </div>
@@ -420,6 +601,8 @@ export const SubscriptionClubView: React.FC<SubscriptionClubViewProps> = ({
                     <span>
                       {plan.id === 'free'
                         ? 'Choisir la Formule Découverte'
+                        : isPlayBillingAvailable
+                        ? 'S’abonner avec Google Play'
                         : 'Essayer 14 jours gratuitement'}
                     </span>
                     <ArrowRight className="w-4 h-4" />
@@ -538,10 +721,29 @@ export const SubscriptionClubView: React.FC<SubscriptionClubViewProps> = ({
                 <label className="block text-xs font-bold text-stone-700 mb-2">
                   Moyen de paiement sécurisé pour la fin de la période d’essai :
                 </label>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                   <button
                     type="button"
-                    onClick={() => setPaymentType('card')}
+                    onClick={() => {
+                      setCheckoutError(null);
+                      setPaymentType('google_play');
+                    }}
+                    className={`p-2.5 rounded-xl border text-xs font-bold flex flex-col items-center gap-1.5 transition ${
+                      paymentType === 'google_play'
+                        ? 'border-emerald-600 bg-emerald-50 text-emerald-900'
+                        : 'border-stone-200 hover:bg-stone-50 text-stone-600'
+                    }`}
+                  >
+                    <Smartphone className="w-4 h-4" />
+                    <span>Google Play</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCheckoutError(null);
+                      setPaymentType('card');
+                    }}
                     className={`p-2.5 rounded-xl border text-xs font-bold flex flex-col items-center gap-1.5 transition ${
                       paymentType === 'card'
                         ? 'border-emerald-600 bg-emerald-50 text-emerald-900'
@@ -554,7 +756,10 @@ export const SubscriptionClubView: React.FC<SubscriptionClubViewProps> = ({
 
                   <button
                     type="button"
-                    onClick={() => setPaymentType('apple_pay')}
+                    onClick={() => {
+                      setCheckoutError(null);
+                      setPaymentType('apple_pay');
+                    }}
                     className={`p-2.5 rounded-xl border text-xs font-bold flex flex-col items-center gap-1.5 transition ${
                       paymentType === 'apple_pay'
                         ? 'border-emerald-600 bg-emerald-50 text-emerald-900'
@@ -562,12 +767,15 @@ export const SubscriptionClubView: React.FC<SubscriptionClubViewProps> = ({
                     }`}
                   >
                     <Zap className="w-4 h-4" />
-                    <span>Apple / Google Pay</span>
+                    <span>Apple / GPay</span>
                   </button>
 
                   <button
                     type="button"
-                    onClick={() => setPaymentType('sepa')}
+                    onClick={() => {
+                      setCheckoutError(null);
+                      setPaymentType('sepa');
+                    }}
                     className={`p-2.5 rounded-xl border text-xs font-bold flex flex-col items-center gap-1.5 transition ${
                       paymentType === 'sepa'
                         ? 'border-emerald-600 bg-emerald-50 text-emerald-900'
@@ -575,10 +783,58 @@ export const SubscriptionClubView: React.FC<SubscriptionClubViewProps> = ({
                     }`}
                   >
                     <ShieldCheck className="w-4 h-4" />
-                    <span>Prélèvement SEPA</span>
+                    <span>SEPA</span>
                   </button>
                 </div>
               </div>
+
+              {/* Google Play Billing Panel */}
+              {paymentType === 'google_play' && (
+                <div className="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200 text-xs space-y-2">
+                  <div className="flex items-center justify-between font-bold text-emerald-900">
+                    <span className="flex items-center gap-1.5">
+                      <Smartphone className="w-4 h-4 text-emerald-700" />
+                      Abonnement Google Play ({playConfig.packageName})
+                    </span>
+                    <span
+                      className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${
+                        isPlayBillingAvailable
+                          ? 'bg-emerald-600 text-white'
+                          : 'bg-stone-200 text-stone-700'
+                      }`}
+                    >
+                      {isPlayBillingAvailable ? 'Play Store détecté' : 'Navigateur Web'}
+                    </span>
+                  </div>
+
+                  {selectedPlaySku && (
+                    <div className="text-[11px] text-stone-700">
+                      Identifiant produit Play Console :{' '}
+                      <code className="px-1.5 py-0.5 rounded bg-white border border-emerald-200 font-mono text-emerald-900">
+                        {selectedPlaySku}
+                      </code>
+                    </div>
+                  )}
+
+                  {isPlayBillingAvailable ? (
+                    <p className="text-[11px] text-emerald-900 leading-relaxed">
+                      Le paiement s’ouvrira directement dans la fenêtre sécurisée Google Play et sera validé automatiquement par le serveur.
+                    </p>
+                  ) : (
+                    <div className="text-[11px] text-stone-600 leading-relaxed space-y-1">
+                      <p>
+                        La feuille d’abonnement native Google Play (Digital Goods API) s’active automatiquement lorsque l’application est ouverte depuis le Play Store sur Android.
+                      </p>
+                      <p className="text-[10px] text-stone-500">
+                        Vérification serveur Play Console :{' '}
+                        {playConfig.serverVerificationConfigured
+                          ? 'Active'
+                          : 'En attente de la clé de compte de service Play Console'}
+                      </p>
+                    </div>
+                  )}
+                </div>
+              )}
 
               {/* Simulated Card Inputs */}
               {paymentType === 'card' && (
@@ -621,6 +877,12 @@ export const SubscriptionClubView: React.FC<SubscriptionClubViewProps> = ({
                 </div>
               )}
 
+              {checkoutError && (
+                <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-800 font-medium">
+                  {checkoutError}
+                </div>
+              )}
+
               {/* Security guarantees */}
               <div className="space-y-2 text-[11px] text-stone-600">
                 <div className="flex items-center gap-2">
@@ -635,22 +897,40 @@ export const SubscriptionClubView: React.FC<SubscriptionClubViewProps> = ({
                 </div>
               </div>
 
-              <div className="pt-2">
-                <button
-                  type="button"
-                  disabled={isProcessing}
-                  onClick={handleConfirmSubscription}
-                  className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-sm shadow-md transition flex items-center justify-center gap-2"
-                >
-                  {isProcessing ? (
-                    'Activation de votre adhésion...'
-                  ) : (
-                    <>
-                      <span>Confirmer & Activer mes 14 jours d’essai</span>
-                      <ArrowRight className="w-4 h-4" />
-                    </>
-                  )}
-                </button>
+              <div className="pt-2 space-y-2">
+                {paymentType === 'google_play' && !isPlayBillingAvailable ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCheckoutError(null);
+                      setPaymentType('card');
+                    }}
+                    className="w-full py-3 rounded-xl bg-stone-900 hover:bg-black text-white font-black text-sm shadow-md transition flex items-center justify-center gap-2"
+                  >
+                    <CreditCard className="w-4 h-4" />
+                    <span>Continuer avec paiement Web (Carte)</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={isProcessing}
+                    onClick={handleConfirmSubscription}
+                    className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-sm shadow-md transition flex items-center justify-center gap-2"
+                  >
+                    {isProcessing ? (
+                      'Activation de votre adhésion...'
+                    ) : (
+                      <>
+                        <span>
+                          {paymentType === 'google_play'
+                            ? 'Payer avec Google Play'
+                            : 'Confirmer & Activer mes 14 jours d’essai'}
+                        </span>
+                        <ArrowRight className="w-4 h-4" />
+                      </>
+                    )}
+                  </button>
+                )}
               </div>
             </div>
           </div>
@@ -669,6 +949,12 @@ export const SubscriptionClubView: React.FC<SubscriptionClubViewProps> = ({
             </div>
             <p className="text-xs text-stone-600 leading-relaxed">
               En désactivant le renouvellement automatique, vous conserverez l’accès à tous vos avantages Club jusqu’au <strong>{currentUser.subscription.renewalDate}</strong>. Aucun frais supplémentaire ne sera prélevé.
+              {currentUser.subscription.paymentMethod?.type === 'google_play' && (
+                <>
+                  {' '}
+                  Pour un abonnement souscrit via le Play Store, vous pouvez également gérer ou annuler votre renouvellement depuis <strong>Google Play &gt; Paiements et abonnements</strong>.
+                </>
+              )}
             </p>
             <div className="flex items-center justify-end gap-3 pt-3">
               <button

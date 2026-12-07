@@ -1,5 +1,6 @@
 import express from "express";
 import path from "path";
+import crypto from "crypto";
 import { createServer as createViteServer } from "vite";
 import { GoogleGenAI, Type } from "@google/genai";
 import dotenv from "dotenv";
@@ -369,10 +370,11 @@ interface StoredUser {
     pricePaid: number;
     autoRenew: boolean;
     paymentMethod?: {
-      type: 'card' | 'apple_pay' | 'sepa';
+      type: 'card' | 'apple_pay' | 'sepa' | 'google_play';
       last4?: string;
       brand?: string;
       expiry?: string;
+      sku?: string;
     };
   };
   createdAt: string;
@@ -731,6 +733,225 @@ app.post("/api/subscription/cancel", (req, res) => {
   } catch (error: any) {
     console.error("Cancel subscription error:", error);
     return res.status(500).json({ error: "Erreur lors de la désactivation." });
+  }
+});
+
+// -------------------------------------------------------------
+// Google Play Billing (Digital Goods API + Android Publisher v3 Verification)
+// -------------------------------------------------------------
+const GOOGLE_PLAY_SKU_MAP: Record<
+  string,
+  { tier: 'club_premium' | 'club_family'; billingCycle: 'monthly' | 'annual' }
+> = {
+  club_premium_monthly: { tier: 'club_premium', billingCycle: 'monthly' },
+  club_premium_annual: { tier: 'club_premium', billingCycle: 'annual' },
+  club_family_monthly: { tier: 'club_family', billingCycle: 'monthly' },
+  club_family_annual: { tier: 'club_family', billingCycle: 'annual' },
+};
+
+function base64UrlEncode(input: Buffer | string): string {
+  const buf = typeof input === "string" ? Buffer.from(input, "utf8") : input;
+  return buf
+    .toString("base64")
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/g, "");
+}
+
+async function fetchGooglePlayAccessToken(serviceAccountRaw: string): Promise<string> {
+  let creds: { client_email?: string; private_key?: string };
+  try {
+    creds = JSON.parse(serviceAccountRaw);
+  } catch {
+    throw new Error("Format JSON invalide pour GOOGLE_PLAY_SERVICE_ACCOUNT_JSON.");
+  }
+
+  if (!creds.client_email || !creds.private_key) {
+    throw new Error("GOOGLE_PLAY_SERVICE_ACCOUNT_JSON doit contenir client_email et private_key.");
+  }
+
+  const nowSec = Math.floor(Date.now() / 1000);
+  const header = base64UrlEncode(JSON.stringify({ alg: "RS256", typ: "JWT" }));
+  const payload = base64UrlEncode(
+    JSON.stringify({
+      iss: creds.client_email,
+      scope: "https://www.googleapis.com/auth/androidpublisher",
+      aud: "https://oauth2.googleapis.com/token",
+      iat: nowSec,
+      exp: nowSec + 3000,
+    })
+  );
+
+  const signingInput = `${header}.${payload}`;
+  const signer = crypto.createSign("RSA-SHA256");
+  signer.update(signingInput);
+  signer.end();
+  const signature = base64UrlEncode(signer.sign(creds.private_key));
+  const assertion = `${signingInput}.${signature}`;
+
+  const tokenResp = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+      assertion,
+    }),
+  });
+
+  if (!tokenResp.ok) {
+    const errText = await tokenResp.text().catch(() => "");
+    throw new Error(`Erreur OAuth Google Play (${tokenResp.status}) ${errText.slice(0, 120)}`);
+  }
+
+  const tokenData = (await tokenResp.json()) as { access_token?: string };
+  if (!tokenData.access_token) {
+    throw new Error("Jeton d'accès Google Play manquant dans la réponse OAuth.");
+  }
+  return tokenData.access_token;
+}
+
+app.get("/api/billing/google-play/config", (_req, res) => {
+  const packageName = process.env.TWA_PACKAGE_NAME?.trim() || "app.economat.twa";
+  const serverVerificationConfigured = Boolean(process.env.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON?.trim());
+  return res.json({
+    packageName,
+    serverVerificationConfigured,
+    skus: Object.keys(GOOGLE_PLAY_SKU_MAP),
+  });
+});
+
+app.post("/api/billing/google-play/verify", async (req, res) => {
+  try {
+    const { userId, sku, purchaseToken } = req.body || {};
+
+    if (!userId || typeof userId !== "string") {
+      return res.status(400).json({ error: "Identifiant utilisateur requis." });
+    }
+    if (!sku || typeof sku !== "string" || !GOOGLE_PLAY_SKU_MAP[sku]) {
+      return res.status(400).json({ error: "SKU d'abonnement Google Play invalide." });
+    }
+    if (!purchaseToken || typeof purchaseToken !== "string" || purchaseToken.length > 1024) {
+      return res.status(400).json({ error: "Jeton d'achat Google Play invalide." });
+    }
+
+    const userIndex = usersStore.findIndex((u) => u.id === userId);
+    if (userIndex === -1) {
+      return res.status(404).json({ error: "Utilisateur non trouvé." });
+    }
+
+    const serviceAccountRaw = process.env.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON?.trim();
+    if (!serviceAccountRaw) {
+      return res.status(503).json({
+        code: "PLAY_BILLING_NOT_CONFIGURED",
+        error:
+          "Vérification serveur Google Play non configurée : ajoutez GOOGLE_PLAY_SERVICE_ACCOUNT_JSON dans les secrets pour valider les achats Play Console.",
+      });
+    }
+
+    const packageName = process.env.TWA_PACKAGE_NAME?.trim() || "app.economat.twa";
+    const accessToken = await fetchGooglePlayAccessToken(serviceAccountRaw);
+
+    const verifyUrl = `https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${encodeURIComponent(
+      packageName
+    )}/purchases/subscriptionsv2/tokens/${encodeURIComponent(purchaseToken)}`;
+
+    const playResp = await fetch(verifyUrl, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+
+    if (!playResp.ok) {
+      return res.status(402).json({
+        error: `Google Play n'a pas pu valider cet abonnement (statut ${playResp.status}).`,
+      });
+    }
+
+    const subData = (await playResp.json()) as {
+      subscriptionState?: string;
+      acknowledgementState?: string;
+      latestOrderId?: string;
+      lineItems?: Array<{
+        productId?: string;
+        expiryTime?: string;
+        autoRenewingPlan?: { autoRenewEnabled?: boolean };
+      }>;
+    };
+
+    const allowedStates = new Set([
+      "SUBSCRIPTION_STATE_ACTIVE",
+      "SUBSCRIPTION_STATE_IN_GRACE_PERIOD",
+    ]);
+    if (!subData.subscriptionState || !allowedStates.has(subData.subscriptionState)) {
+      return res.status(402).json({
+        error: `Abonnement Google Play inactif (${subData.subscriptionState || "UNKNOWN"}).`,
+      });
+    }
+
+    const matchedLineItem =
+      subData.lineItems?.find((item) => item.productId === sku) || subData.lineItems?.[0];
+    if (matchedLineItem?.productId && matchedLineItem.productId !== sku) {
+      return res.status(400).json({ error: "Le produit retourné par Google Play ne correspond pas au SKU demandé." });
+    }
+
+    // Acknowledge pending subscription purchase within 3 days so Google Play doesn't auto-refund
+    if (subData.acknowledgementState === "ACKNOWLEDGEMENT_STATE_PENDING") {
+      const ackUrl = `https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${encodeURIComponent(
+        packageName
+      )}/purchases/subscriptions/${encodeURIComponent(sku)}/tokens/${encodeURIComponent(
+        purchaseToken
+      )}:acknowledge`;
+      await fetch(ackUrl, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ developerPayload: userId }),
+      }).catch((err) => console.warn("Google Play acknowledge warning:", err));
+    }
+
+    const mapping = GOOGLE_PLAY_SKU_MAP[sku];
+    const plan = SUBSCRIPTION_PLANS.find((p) => p.id === mapping.tier);
+    const now = new Date();
+    const fallbackRenewal = new Date();
+    if (mapping.billingCycle === "annual") {
+      fallbackRenewal.setFullYear(fallbackRenewal.getFullYear() + 1);
+    } else {
+      fallbackRenewal.setMonth(fallbackRenewal.getMonth() + 1);
+    }
+
+    const renewalDate = matchedLineItem?.expiryTime
+      ? matchedLineItem.expiryTime.split("T")[0]
+      : fallbackRenewal.toISOString().split("T")[0];
+    const autoRenew = matchedLineItem?.autoRenewingPlan?.autoRenewEnabled ?? true;
+    const pricePaid =
+      plan ? (mapping.billingCycle === "annual" ? plan.annualPrice : plan.monthlyPrice) : 4.99;
+
+    usersStore[userIndex].subscription = {
+      tier: mapping.tier,
+      billingCycle: mapping.billingCycle,
+      status: autoRenew ? "active" : "canceled",
+      startDate: now.toISOString().split("T")[0],
+      renewalDate,
+      pricePaid,
+      autoRenew,
+      paymentMethod: {
+        type: "google_play",
+        brand: "Google Play",
+        sku,
+      },
+    };
+
+    return res.json({
+      success: true,
+      verified: true,
+      message: `Abonnement ${plan?.name || "Club"} activé et vérifié via Google Play !`,
+      user: sanitizeUser(usersStore[userIndex]),
+    });
+  } catch (error: any) {
+    console.error("Google Play verify error:", error);
+    return res.status(500).json({
+      error: "Impossible de vérifier l'achat Google Play pour le moment.",
+    });
   }
 });
 

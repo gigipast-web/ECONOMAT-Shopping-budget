@@ -329,6 +329,33 @@ function EconomatAppContent() {
     showToast('Votre abonnement a été résilié. Vous conservez vos accès jusqu’à la fin du cycle.');
   };
 
+  const handleVerifyGooglePlayPurchase = async (sku: string, purchaseToken: string) => {
+    if (!currentUser) {
+      handleOpenAuthModal('register');
+      throw new Error('Veuillez vous connecter avant de valider un achat Google Play.');
+    }
+
+    const res = await fetch('/api/billing/google-play/verify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        userId: currentUser.id,
+        sku,
+        purchaseToken,
+      }),
+    });
+
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.error || 'Vérification Google Play impossible.');
+    }
+
+    if (data.user) {
+      setCurrentUser(data.user);
+    }
+    showToast(data.message || 'Abonnement Google Play vérifié et activé !');
+  };
+
   // Handlers for Pantry
   const handleAddPantryItem = (item: Omit<PantryItem, 'id' | 'lastUpdated'>) => {
     const newItem: PantryItem = {
@@ -552,6 +579,8 @@ function EconomatAppContent() {
             onOpenAuthModal={(mode, tier) => handleOpenAuthModal(mode, tier)}
             onUpdateSubscription={handleUpdateSubscription}
             onCancelSubscription={handleCancelSubscription}
+            onVerifyGooglePlayPurchase={handleVerifyGooglePlayPurchase}
+            onNotify={(msg) => showToast(msg)}
           />
         )}
       </main>

@@ -279,10 +279,11 @@ export interface UserSubscription {
   pricePaid: number;
   autoRenew: boolean;
   paymentMethod?: {
-    type: 'card' | 'apple_pay' | 'sepa';
+    type: 'card' | 'apple_pay' | 'sepa' | 'google_play';
     last4?: string;
     brand?: string;
     expiry?: string;
+    sku?: string;
   };
 }
 
