@@ -204,6 +204,7 @@ app.post("/api/menu/generate-budget", async (req, res) => {
       includeDessert = false,
       preferences = "Pas de contrainte particulière",
       pantryItems = [],
+      previousMealTitles = [],
       language = "fr",
       currencySymbol = "€",
     } = req.body;
@@ -227,7 +228,7 @@ app.post("/api/menu/generate-budget", async (req, res) => {
       mealPeriod === "lunch"
         ? `${mealCount} LUNCH meals only (light, quick, easy to reheat or pack, labeled with weekday + lunch in ${targetLanguage})`
         : mealPeriod === "both"
-          ? `${totalMealsToPlan} total meals across ${mealCount} days: each day has BOTH a LUNCH and a DINNER (labeled in ${targetLanguage}), smartly reusing dinner leftovers for lunch`
+          ? `${totalMealsToPlan} total meals across ${mealCount} days: each day has BOTH a LUNCH and a DINNER (labeled in ${targetLanguage}), with distinct dishes for every meal slot`
           : `${mealCount} DINNERS (evening meals, labeled with weekday + dinner in ${targetLanguage})`;
 
     const requestedExtras = [
@@ -240,6 +241,11 @@ app.post("/api/menu/generate-budget", async (req, res) => {
       requestedExtras.length > 0
         ? `- Optional courses to include WITH each meal: ${requestedExtras.join("; ")}. Keep total cost strictly within ${budget} ${currencySymbol}, add their ingredients to keyIngredients, and highlight shared starter/cheese/dessert ingredients in sharedIngredientsTips.`
         : "- Meal structure: Main course only (leave starter, cheese, and dessert omitted or empty).";
+
+    const avoidPreviousInstruction =
+      Array.isArray(previousMealTitles) && previousMealTitles.length > 0
+        ? `\n5. FRESH ALTERNATIVES: The user already saw these dishes recently (${previousMealTitles.slice(0, 14).join(", ")}). Propose NEW, DIFFERENT recipes instead of repeating them.`
+        : "";
 
     const ai = getGemini();
     const prompt = `You are the budget meal planning assistant for Économat.
@@ -254,9 +260,9 @@ ${coursesInstruction}
 
 Goals:
 1. Propose tasty, balanced, family-friendly meals adapted to the user's region/language.
-2. Overlap shared ingredients (e.g., 1 bag of onions, shared cheese platter, flour/eggs/apples for desserts) across multiple meals to cut waste and cost.
-3. Deduct what is already available in the pantry.
-4. Estimate realistic checkout totals in ${currencySymbol} within the ${budget} ${currencySymbol} budget.`;
+2. STRICT VARIETY & ZERO REPETITION: Every single meal slot (${totalMealsToPlan} slots) MUST have a completely different main dish title. Vary bases and cooking styles across the week (pasta, rice, gratins, savory tarts/quiches, stir-fries, stews/lentils, poultry, eggs/vegetarian, etc.) and rotate starters and desserts so no two consecutive meals repeat.${avoidPreviousInstruction}
+3. Overlap shared staple ingredients (e.g., 1 bag of onions, carrots, potatoes, cream, eggs, flour, apples, shared cheese platter) across different recipes to cut waste and cost.
+4. Deduct what is already available in the pantry and estimate realistic checkout totals in ${currencySymbol} within the ${budget} ${currencySymbol} budget.`;
 
     const response = await ai.models.generateContent({
       model: "gemini-3.8-flash",

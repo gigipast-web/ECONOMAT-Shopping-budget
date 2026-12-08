@@ -29,6 +29,15 @@ import {
 } from './PrintShoppingListModal';
 import { useI18n } from '../i18n/I18nContext';
 import heroBotanicalVeggies from '../assets/images/hero_botanical_veggies_1796327249719.jpg';
+import pouletRotiImg from '../assets/images/poulet_roti_1796323635973.jpg';
+import spaghettiBoloImg from '../assets/images/spaghetti_bolognaise_1796323636515.jpg';
+import gratinDauphinoisImg from '../assets/images/gratin_dauphinois_1796323637976.jpg';
+import pouletCurryImg from '../assets/images/poulet_curry_riz_1796323637497.jpg';
+import chiliConCarneImg from '../assets/images/chili_con_carne_1796323638162.jpg';
+import omelettePaysanneImg from '../assets/images/omelette_paysanne_1796323637831.jpg';
+import veloutePotageImg from '../assets/images/veloute_potage_maison_1796760216738.jpg';
+import saladeFraicheurImg from '../assets/images/salade_fraicheur_maison_1796760216850.jpg';
+import quicheLorraineImg from '../assets/images/quiche_lorraine_salade_1796760218803.jpg';
 
 interface BudgetMenuGeneratorProps {
   pantryItems: PantryItem[];
@@ -99,6 +108,10 @@ export const BudgetMenuGenerator: React.FC<BudgetMenuGeneratorProps> = ({
         ? pantryItems.map((p) => `${p.name} (${p.quantity} ${p.unit})`)
         : [];
 
+      const previousMealTitles = Array.isArray(generatedPlan?.meals)
+        ? generatedPlan.meals.map((m: any) => m.title).filter(Boolean)
+        : [];
+
       const res = await fetch('/api/menu/generate-budget', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -112,6 +125,7 @@ export const BudgetMenuGenerator: React.FC<BudgetMenuGeneratorProps> = ({
           includeDessert,
           preferences,
           pantryItems: pantryNames,
+          previousMealTitles,
           language,
           currencySymbol,
         }),
@@ -127,7 +141,7 @@ export const BudgetMenuGenerator: React.FC<BudgetMenuGeneratorProps> = ({
       }
       throw new Error('Fallback to local intelligent menu generator');
     } catch (_err) {
-      // Local intelligent calculation fallback
+      // Local intelligent calculation fallback with zero-repetition rotation
       setTimeout(() => {
         const days = [
           t('day.mon'),
@@ -138,15 +152,101 @@ export const BudgetMenuGenerator: React.FC<BudgetMenuGeneratorProps> = ({
           t('day.sat'),
           t('day.sun'),
         ];
-        const mainOnlyRecipes = allRecipes.filter(
+
+        const shuffleList = <T,>(items: T[]): T[] => {
+          const copy = [...items];
+          for (let idx = copy.length - 1; idx > 0; idx--) {
+            const swapIdx = Math.floor(Math.random() * (idx + 1));
+            [copy[idx], copy[swapIdx]] = [copy[swapIdx], copy[idx]];
+          }
+          return copy;
+        };
+
+        const prefLower = preferences.toLowerCase();
+        const avoidFish =
+          prefLower.includes('pas de poisson') ||
+          prefLower.includes('sans poisson') ||
+          prefLower.includes('no fish');
+        const vegetarianOnly =
+          prefLower.includes('végétarien') ||
+          prefLower.includes('vegetarien') ||
+          prefLower.includes('sans viande') ||
+          prefLower.includes('vegetarian');
+
+        const matchesDiet = (recipe: Recipe) => {
+          const keys = recipe.ingredients.map((ing) => ing.normalizedKey);
+          const hasFish = keys.some((k) => k === 'filet_colin' || k === 'thon_boite');
+          const hasMeat = keys.some((k) =>
+            ['poulet_entier', 'blancs_poulet', 'viande_hachee', 'lardons_fumes', 'saucisses_toulouse'].includes(k)
+          );
+          if (avoidFish && hasFish) return false;
+          if (vegetarianOnly && (hasFish || hasMeat)) return false;
+          return true;
+        };
+
+        const rawMainOnly = allRecipes.filter(
           (r) => !['starter', 'cheese', 'dessert'].includes(r.category)
         );
-        const mainPool = mainOnlyRecipes.length > 0 ? mainOnlyRecipes : allRecipes;
-        const quickLunchPool = [...mainPool].sort((a, b) => a.cookTimeMinutes - b.cookTimeMinutes);
-        const dinnerPool = [...mainPool];
-        const starterPool = allRecipes.filter((r) => r.category === 'starter');
-        const cheesePool = allRecipes.filter((r) => r.category === 'cheese');
-        const dessertPool = allRecipes.filter((r) => r.category === 'dessert');
+        const dietFilteredMains = rawMainOnly.filter(matchesDiet);
+        const mainPool =
+          dietFilteredMains.length >= 4
+            ? dietFilteredMains
+            : rawMainOnly.length > 0
+              ? rawMainOnly
+              : allRecipes;
+
+        const prevTitles = new Set<string>(
+          Array.isArray(generatedPlan?.meals)
+            ? generatedPlan.meals.map((m: any) => String(m.title || '').toLowerCase())
+            : []
+        );
+
+        const freshMains = shuffleList(
+          mainPool.filter((r) => !prevTitles.has(r.title.toLowerCase()))
+        );
+        const priorMains = shuffleList(
+          mainPool.filter((r) => prevTitles.has(r.title.toLowerCase()))
+        );
+        const orderedMains = [...freshMains, ...priorMains];
+
+        // Split distinct pools so lunch (quicker dishes) and dinner never collide
+        const totalNeeded = mealPeriod === 'both' ? mealCount * 2 : mealCount;
+        const distinctQueue = [...orderedMains];
+        while (distinctQueue.length < totalNeeded && orderedMains.length > 0) {
+          distinctQueue.push(...shuffleList(orderedMains));
+        }
+
+        const quickCandidates = distinctQueue.filter((r) => r.cookTimeMinutes <= 30);
+        const heartyCandidates = distinctQueue.filter((r) => r.cookTimeMinutes > 30);
+
+        const usedMainIds = new Set<string>();
+        const pickDistinctMain = (preferQuick: boolean): Recipe | undefined => {
+          const primaryList = preferQuick ? quickCandidates : heartyCandidates;
+          const secondaryList = distinctQueue;
+
+          const unusedPrimary = primaryList.find((r) => !usedMainIds.has(r.id));
+          if (unusedPrimary) {
+            usedMainIds.add(unusedPrimary.id);
+            return unusedPrimary;
+          }
+          const unusedAny = secondaryList.find((r) => !usedMainIds.has(r.id));
+          if (unusedAny) {
+            usedMainIds.add(unusedAny.id);
+            return unusedAny;
+          }
+          // Only wrap around once every available main recipe has been used
+          usedMainIds.clear();
+          const fallbackPick = secondaryList[0];
+          if (fallbackPick) usedMainIds.add(fallbackPick.id);
+          return fallbackPick;
+        };
+
+        const starterBase = allRecipes.filter((r) => r.category === 'starter' && (!avoidFish || matchesDiet(r)));
+        const starterPool = shuffleList(
+          starterBase.length > 0 ? starterBase : allRecipes.filter((r) => r.category === 'starter')
+        );
+        const cheesePool = shuffleList(allRecipes.filter((r) => r.category === 'cheese'));
+        const dessertPool = shuffleList(allRecipes.filter((r) => r.category === 'dessert'));
 
         const buildCourseExtras = (courseIndex: number) => {
           const starterRecipe =
@@ -182,7 +282,7 @@ export const BudgetMenuGenerator: React.FC<BudgetMenuGeneratorProps> = ({
         for (let i = 0; i < mealCount; i++) {
           const dayLabel = days[i] || `#${i + 1}`;
           if (mealPeriod === 'lunch' || mealPeriod === 'both') {
-            const lunchRecipe = quickLunchPool[i % quickLunchPool.length];
+            const lunchRecipe = pickDistinctMain(true);
             if (lunchRecipe) {
               const extras = buildCourseExtras(mealCounter++);
               const combinedIngredients = Array.from(
@@ -210,8 +310,7 @@ export const BudgetMenuGenerator: React.FC<BudgetMenuGeneratorProps> = ({
             }
           }
           if (mealPeriod === 'dinner' || mealPeriod === 'both') {
-            const dinnerIndex = mealPeriod === 'both' ? (i + 1) % dinnerPool.length : i % dinnerPool.length;
-            const dinnerRecipe = dinnerPool[dinnerIndex];
+            const dinnerRecipe = pickDistinctMain(false);
             if (dinnerRecipe) {
               const extras = buildCourseExtras(mealCounter++);
               const combinedIngredients = Array.from(
@@ -326,6 +425,22 @@ export const BudgetMenuGenerator: React.FC<BudgetMenuGeneratorProps> = ({
       );
     }
     return undefined;
+  };
+
+  const getMealImageUrl = (meal: any): string => {
+    const matched = findRecipeByIdOrTitle(meal.recipeId, meal.title);
+    if (matched?.imageUrl) return matched.imageUrl;
+
+    const text = `${meal.title || ''} ${meal.description || ''}`.toLowerCase();
+    if (text.includes('quiche') || text.includes('tarte')) return quicheLorraineImg;
+    if (text.includes('soupe') || text.includes('velout') || text.includes('potage')) return veloutePotageImg;
+    if (text.includes('salade') || text.includes('bol') || text.includes('bowl')) return saladeFraicheurImg;
+    if (text.includes('spaghetti') || text.includes('pâte') || text.includes('pates') || text.includes('pasta') || text.includes('carbonara') || text.includes('bologn')) return spaghettiBoloImg;
+    if (text.includes('gratin') || text.includes('parmentier') || text.includes('purée')) return gratinDauphinoisImg;
+    if (text.includes('curry') || text.includes('colin') || text.includes('risotto') || text.includes('riz')) return pouletCurryImg;
+    if (text.includes('chili') || text.includes('lentille') || text.includes('saucisse') || text.includes('haricot') || text.includes('courgette')) return chiliConCarneImg;
+    if (text.includes('omelette') || text.includes('œuf') || text.includes('oeuf') || text.includes('poêlée')) return omelettePaysanneImg;
+    return pouletRotiImg;
   };
 
   const handleApply = () => {
@@ -848,24 +963,34 @@ export const BudgetMenuGenerator: React.FC<BudgetMenuGeneratorProps> = ({
                   {generatedPlan.meals.map((meal: any, idx: number) => (
                     <div
                       key={idx}
-                      className="bg-white rounded-xl p-4 border border-stone-200 hover:border-emerald-300 transition shadow-xs flex flex-col justify-between"
+                      className="bg-white rounded-xl border border-stone-200 hover:border-emerald-300 transition shadow-xs flex flex-col justify-between overflow-hidden"
                     >
                       <div>
-                        <div className="flex items-center justify-between text-xs mb-1">
-                          <span className="font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded">
-                            {meal.day}
-                          </span>
-                          <span className="text-stone-400 flex items-center gap-1 text-[11px]">
-                            <Clock className="w-3 h-3" />
-                            {meal.cookTimeMinutes || 25} min
-                          </span>
+                        <div className="relative h-36 w-full overflow-hidden bg-stone-100">
+                          <img
+                            src={getMealImageUrl(meal)}
+                            alt={meal.title}
+                            className="w-full h-full object-cover"
+                            referrerPolicy="no-referrer"
+                          />
+                          <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-black/10 to-transparent" />
+                          <div className="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between text-xs">
+                            <span className="font-bold text-emerald-900 bg-white/95 backdrop-blur-xs px-2 py-0.5 rounded-md shadow-xs">
+                              {meal.day}
+                            </span>
+                            <span className="bg-black/60 text-white flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-md">
+                              <Clock className="w-3 h-3" />
+                              {meal.cookTimeMinutes || 25} min
+                            </span>
+                          </div>
                         </div>
-                        <h4 className="font-bold text-sm text-stone-900 mt-1">
-                          {meal.title}
-                        </h4>
-                        <p className="text-xs text-stone-500 line-clamp-2 mt-0.5">
-                          {meal.description}
-                        </p>
+                        <div className="p-4 pb-0">
+                          <h4 className="font-bold text-sm text-stone-900">
+                            {meal.title}
+                          </h4>
+                          <p className="text-xs text-stone-500 line-clamp-2 mt-0.5">
+                            {meal.description}
+                          </p>
 
                         {(meal.starter || meal.cheese || meal.dessert) && (
                           <div className="mt-2.5 space-y-1 text-[11px] bg-stone-50/80 border border-stone-200/80 rounded-lg p-2">
@@ -898,9 +1023,10 @@ export const BudgetMenuGenerator: React.FC<BudgetMenuGeneratorProps> = ({
                             )}
                           </div>
                         )}
+                        </div>
                       </div>
 
-                      <div className="mt-3 pt-2.5 border-t border-stone-100 flex flex-wrap gap-1">
+                      <div className="mx-4 mb-4 mt-3 pt-2.5 border-t border-stone-100 flex flex-wrap gap-1">
                         {meal.keyIngredients?.map((ing: string, iIdx: number) => (
                           <span
                             key={iIdx}

@@ -78,13 +78,16 @@ function EconomatAppContent() {
     if (!saved) return INITIAL_RECIPES;
     try {
       const parsed: Recipe[] = JSON.parse(saved);
-      return parsed.map((rec) => {
+      const synced = parsed.map((rec) => {
         const freshMatch = INITIAL_RECIPES.find((init) => init.id === rec.id);
         if (freshMatch) {
           return { ...rec, imageUrl: freshMatch.imageUrl };
         }
         return rec;
       });
+      const existingIds = new Set(synced.map((r) => r.id));
+      const missingDefaults = INITIAL_RECIPES.filter((init) => !existingIds.has(init.id));
+      return [...synced, ...missingDefaults];
     } catch {
       return INITIAL_RECIPES;
     }
