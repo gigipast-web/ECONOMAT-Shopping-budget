@@ -138,6 +138,8 @@ function extractCityFromAddress(address: string, fallback: string): string {
 export function useNearbyStores() {
   const placesLib = useMapsLibrary('places');
   const geometryLib = useMapsLibrary('geometry');
+  const placesLibRef = useRef(placesLib);
+  placesLibRef.current = placesLib;
 
   const [isDetecting, setIsDetecting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -285,20 +287,38 @@ export function useNearbyStores() {
         return null;
       }
 
-      if (!placesLib) {
-        setError(
-          'Service Google Places en cours de chargement ou clé API absente. Réessayez dans un instant.'
-        );
-        return null;
-      }
-
       inFlightKeyRef.current = requestKey;
       setIsDetecting(true);
       setError(null);
 
+      // If API key is configured and Places library is still initializing, wait briefly
+      let activePlacesLib = placesLibRef.current;
+      if (!activePlacesLib && import.meta.env.VITE_GOOGLE_MAPS_API_KEY) {
+        for (let attempt = 0; attempt < 10; attempt += 1) {
+          await new Promise((r) => setTimeout(r, 250));
+          if (placesLibRef.current) {
+            activePlacesLib = placesLibRef.current;
+            break;
+          }
+        }
+      }
+
       const fallbackPostal = meta?.postalCode || getCountryConfig(countryCode).presets[0]?.code || '75015';
-      const fallbackCity = meta?.city || 'Autour de vous';
+      const fallbackCity = meta?.city || getCountryConfig(countryCode).presets[0]?.label || 'Autour de vous';
       const countryCfg = getCountryConfig(countryCode);
+
+      if (!activePlacesLib) {
+        inFlightKeyRef.current = null;
+        setIsDetecting(false);
+        return {
+          center: { lat, lng },
+          postalCode: fallbackPostal,
+          city: fallbackCity,
+          countryCode,
+          allDetectedStores: [],
+          brandBestStores: buildBrandBestStores([], fallbackPostal, fallbackCity, countryCode),
+        };
+      }
 
       try {
         const fields = [
@@ -314,7 +334,7 @@ export function useNearbyStores() {
           'primaryType',
         ];
 
-        const nearbyRes = await placesLib.Place.searchNearby({
+        const nearbyRes = await activePlacesLib.Place.searchNearby({
           fields,
           locationRestriction: {
             center: { lat, lng },
@@ -322,7 +342,7 @@ export function useNearbyStores() {
           },
           includedTypes: ['supermarket', 'grocery_store'],
           maxResultCount: 20,
-          rankPreference: placesLib.SearchNearbyRankPreference.DISTANCE,
+          rankPreference: activePlacesLib.SearchNearbyRankPreference.DISTANCE,
           language: countryCfg.language || 'fr',
           region: countryCode,
           internalUsageAttributionIds: ['gmp_mcp_codeassist_v1_aistudio'],
@@ -341,7 +361,7 @@ export function useNearbyStores() {
         if (matchedBrandsCount < 3) {
           try {
             const chainQuery = countryCfg.popularChains.slice(0, 5).join(' ');
-            const textRes = await placesLib.Place.searchByText({
+            const textRes = await activePlacesLib.Place.searchByText({
               fields,
               textQuery: `${chainQuery} supermarket ${fallbackCity}`,
               includedType: 'supermarket',
