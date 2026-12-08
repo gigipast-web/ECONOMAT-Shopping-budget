@@ -42,7 +42,12 @@ export const RecipeList: React.FC<RecipeListProps> = ({
     const matchesSearch =
       r.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
       r.ingredients.some((i) => i.name.toLowerCase().includes(searchQuery.toLowerCase()));
-    const matchesCategory = categoryFilter === 'all' || r.category === categoryFilter;
+    const matchesCategory =
+      categoryFilter === 'all'
+        ? true
+        : categoryFilter === 'main'
+          ? !['starter', 'dessert', 'cheese'].includes(r.category)
+          : r.category === categoryFilter;
     return matchesSearch && matchesCategory;
   });
 
@@ -77,9 +82,10 @@ export const RecipeList: React.FC<RecipeListProps> = ({
         <div className="flex items-center gap-1.5 overflow-x-auto w-full sm:w-auto">
           {[
             { id: 'all', label: t('common.all') },
-            { id: 'main', label: 'Mains' },
-            { id: 'starter', label: 'Starters' },
-            { id: 'dessert', label: 'Desserts' },
+            { id: 'main', label: t('recipes.catMain') },
+            { id: 'starter', label: t('recipes.catStarter') },
+            { id: 'cheese', label: t('recipes.catCheese') },
+            { id: 'dessert', label: t('recipes.catDessert') },
           ].map((cat) => (
             <button
               key={cat.id}

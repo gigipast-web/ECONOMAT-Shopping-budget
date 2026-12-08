@@ -17,6 +17,8 @@ import {
   Sun,
   Moon,
   Utensils,
+  Salad,
+  CakeSlice,
 } from 'lucide-react';
 import { PantryItem, Recipe, UserEnergySettings } from '../types';
 import { aggregateIngredients } from '../utils/calculator';
@@ -45,6 +47,9 @@ export const BudgetMenuGenerator: React.FC<BudgetMenuGeneratorProps> = ({
   const [servings, setServings] = useState<number>(4);
   const [mealCount, setMealCount] = useState<number>(5);
   const [mealPeriod, setMealPeriod] = useState<'dinner' | 'lunch' | 'both'>('dinner');
+  const [includeStarter, setIncludeStarter] = useState<boolean>(false);
+  const [includeCheese, setIncludeCheese] = useState<boolean>(false);
+  const [includeDessert, setIncludeDessert] = useState<boolean>(false);
   const [preferences, setPreferences] = useState<string>(
     'Cuisine familiale, pas de poisson, plats réconfortants et rapides en semaine'
   );
@@ -53,6 +58,24 @@ export const BudgetMenuGenerator: React.FC<BudgetMenuGeneratorProps> = ({
   const [generatedPlan, setGeneratedPlan] = useState<any | null>(null);
   const [appliedSuccess, setAppliedSuccess] = useState<boolean>(false);
   const [isPrintModalOpen, setIsPrintModalOpen] = useState<boolean>(false);
+
+  const CheeseIcon = ({ className = 'w-3.5 h-3.5' }: { className?: string }) => (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <path d="M3 14.5 14.5 4.5a2 2 0 0 1 2.7.2L21 9.5v8.5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-3.5Z" />
+      <path d="M3 14.5h18" />
+      <circle cx="9.5" cy="17" r="1" />
+      <circle cx="15" cy="17.5" r="1.2" />
+    </svg>
+  );
 
   // Quick preset buttons
   const applyPreset = (
@@ -84,6 +107,9 @@ export const BudgetMenuGenerator: React.FC<BudgetMenuGeneratorProps> = ({
           servings,
           mealCount,
           mealPeriod,
+          includeStarter,
+          includeCheese,
+          includeDessert,
           preferences,
           pantryItems: pantryNames,
           language,
@@ -112,22 +138,73 @@ export const BudgetMenuGenerator: React.FC<BudgetMenuGeneratorProps> = ({
           t('day.sat'),
           t('day.sun'),
         ];
-        const quickLunchPool = [...allRecipes].sort((a, b) => a.cookTimeMinutes - b.cookTimeMinutes);
-        const dinnerPool = [...allRecipes];
+        const mainOnlyRecipes = allRecipes.filter(
+          (r) => !['starter', 'cheese', 'dessert'].includes(r.category)
+        );
+        const mainPool = mainOnlyRecipes.length > 0 ? mainOnlyRecipes : allRecipes;
+        const quickLunchPool = [...mainPool].sort((a, b) => a.cookTimeMinutes - b.cookTimeMinutes);
+        const dinnerPool = [...mainPool];
+        const starterPool = allRecipes.filter((r) => r.category === 'starter');
+        const cheesePool = allRecipes.filter((r) => r.category === 'cheese');
+        const dessertPool = allRecipes.filter((r) => r.category === 'dessert');
+
+        const buildCourseExtras = (courseIndex: number) => {
+          const starterRecipe =
+            includeStarter && starterPool.length > 0
+              ? starterPool[courseIndex % starterPool.length]
+              : undefined;
+          const cheeseRecipe =
+            includeCheese && cheesePool.length > 0
+              ? cheesePool[courseIndex % cheesePool.length]
+              : undefined;
+          const dessertRecipe =
+            includeDessert && dessertPool.length > 0
+              ? dessertPool[courseIndex % dessertPool.length]
+              : undefined;
+
+          return {
+            starter: starterRecipe ? starterRecipe.title : undefined,
+            starterRecipeId: starterRecipe?.id,
+            cheese: cheeseRecipe ? cheeseRecipe.title : undefined,
+            cheeseRecipeId: cheeseRecipe?.id,
+            dessert: dessertRecipe ? dessertRecipe.title : undefined,
+            dessertRecipeId: dessertRecipe?.id,
+            extraIngredients: [
+              ...(starterRecipe ? starterRecipe.ingredients.map((ing) => ing.name).slice(0, 2) : []),
+              ...(cheeseRecipe ? cheeseRecipe.ingredients.map((ing) => ing.name).slice(0, 1) : []),
+              ...(dessertRecipe ? dessertRecipe.ingredients.map((ing) => ing.name).slice(0, 2) : []),
+            ],
+          };
+        };
 
         const plannedMeals: any[] = [];
+        let mealCounter = 0;
         for (let i = 0; i < mealCount; i++) {
           const dayLabel = days[i] || `#${i + 1}`;
           if (mealPeriod === 'lunch' || mealPeriod === 'both') {
             const lunchRecipe = quickLunchPool[i % quickLunchPool.length];
             if (lunchRecipe) {
+              const extras = buildCourseExtras(mealCounter++);
+              const combinedIngredients = Array.from(
+                new Set([
+                  ...lunchRecipe.ingredients.map((ing) => ing.name).slice(0, 4),
+                  ...extras.extraIngredients,
+                ])
+              ).slice(0, 6);
+
               plannedMeals.push({
                 day: `${dayLabel} — ${t('day.lunch')}`,
                 title: lunchRecipe.title,
+                starter: extras.starter,
+                starterRecipeId: extras.starterRecipeId,
+                cheese: extras.cheese,
+                cheeseRecipeId: extras.cheeseRecipeId,
+                dessert: extras.dessert,
+                dessertRecipeId: extras.dessertRecipeId,
                 description: lunchRecipe.description,
                 cookTimeMinutes: lunchRecipe.cookTimeMinutes,
                 cookingMethod: lunchRecipe.cookingMethod,
-                keyIngredients: lunchRecipe.ingredients.map((ing) => ing.name).slice(0, 4),
+                keyIngredients: combinedIngredients,
                 recipeId: lunchRecipe.id,
               });
             }
@@ -136,13 +213,27 @@ export const BudgetMenuGenerator: React.FC<BudgetMenuGeneratorProps> = ({
             const dinnerIndex = mealPeriod === 'both' ? (i + 1) % dinnerPool.length : i % dinnerPool.length;
             const dinnerRecipe = dinnerPool[dinnerIndex];
             if (dinnerRecipe) {
+              const extras = buildCourseExtras(mealCounter++);
+              const combinedIngredients = Array.from(
+                new Set([
+                  ...dinnerRecipe.ingredients.map((ing) => ing.name).slice(0, 4),
+                  ...extras.extraIngredients,
+                ])
+              ).slice(0, 6);
+
               plannedMeals.push({
                 day: `${dayLabel} — ${t('day.dinner')}`,
                 title: dinnerRecipe.title,
+                starter: extras.starter,
+                starterRecipeId: extras.starterRecipeId,
+                cheese: extras.cheese,
+                cheeseRecipeId: extras.cheeseRecipeId,
+                dessert: extras.dessert,
+                dessertRecipeId: extras.dessertRecipeId,
                 description: dinnerRecipe.description,
                 cookTimeMinutes: dinnerRecipe.cookTimeMinutes,
                 cookingMethod: dinnerRecipe.cookingMethod,
-                keyIngredients: dinnerRecipe.ingredients.map((ing) => ing.name).slice(0, 4),
+                keyIngredients: combinedIngredients,
                 recipeId: dinnerRecipe.id,
               });
             }
@@ -156,25 +247,62 @@ export const BudgetMenuGenerator: React.FC<BudgetMenuGeneratorProps> = ({
               ? `${mealCount * 2} repas (midis et soirs sur ${mealCount} jours)`
               : `${mealCount} dîners`;
 
+        const selectedCoursesSummary = [
+          includeStarter ? t('planner.optStarter').toLowerCase() : null,
+          includeCheese ? t('planner.optCheese').toLowerCase() : null,
+          includeDessert ? t('planner.optDessert').toLowerCase() : null,
+        ].filter(Boolean);
+
+        const coursesSummarySuffix =
+          selectedCoursesSummary.length > 0
+            ? ` (+ ${selectedCoursesSummary.join(', ')})`
+            : '';
+
+        const sharedTips = [
+          'Oignons jaunes : utilisés dans plusieurs plats -> Un seul filet de 1 kg acheté (1,15 €) au lieu d’achats répétés.',
+          'Riz et Pâtes : Déjà présents dans votre placard -> 0,00 € à dépenser.',
+          mealPeriod === 'both'
+            ? 'Les portions cuisinées le soir complètent intelligemment vos déjeuners du lendemain pour zéro gâchis.'
+            : 'Légumes croisés (carottes & courgettes) partagés sur la semaine pour zéro gâchis.',
+        ];
+        if (includeStarter) {
+          sharedTips.push(
+            'Entrées économiques : un seul sachet de carottes (1 kg) sert aussi bien pour les crudités râpées que pour le velouté.'
+          );
+        }
+        if (includeCheese) {
+          sharedTips.push(
+            'Plateau de fromages partagé : un assortiment familial unique couvre toute la semaine à moindre coût par portion.'
+          );
+        }
+        if (includeDessert) {
+          sharedTips.push(
+            'Desserts maison : farine, œufs, lait et pommes sont mutualisés entre crêpes et gâteau au yaourt pour quelques centimes la part.'
+          );
+        }
+
+        const extrasBudgetBoost =
+          (includeStarter ? 0.08 : 0) +
+          (includeCheese ? 0.09 : 0) +
+          (includeDessert ? 0.09 : 0);
+
+        const capRatio = (baseRatio: number) =>
+          Math.min(0.97, baseRatio + extrasBudgetBoost);
+
         const fallbackPlan = {
-          summary: `Menu optimisé pour ${servings} personnes (${periodSummaryText}) avec un budget maîtrisé sous les ${budget} €.`,
+          summary: `Menu optimisé pour ${servings} personnes (${periodSummaryText}${coursesSummarySuffix}) avec un budget maîtrisé sous les ${budget} ${currencySymbol}.`,
           meals: plannedMeals,
-          sharedIngredientsTips: [
-            'Oignons jaunes : utilisés dans plusieurs plats -> Un seul filet de 1 kg acheté (1,15 €) au lieu d’achats répétés.',
-            'Riz et Pâtes : Déjà présents dans votre placard -> 0,00 € à dépenser.',
-            mealPeriod === 'both'
-              ? 'Les portions cuisinées le soir complètent intelligemment vos déjeuners du lendemain pour zéro gâchis.'
-              : 'Légumes croisés (carottes & courgettes) partagés sur la semaine pour zéro gâchis.',
-          ],
+          sharedIngredientsTips: sharedTips,
           antiWasteAdvice:
-            'Le reste de crème fraîche servira pour l’omelette ou le gratin. Les fanes de carottes peuvent être intégrées en bouillon.',
+            'Le reste de crème fraîche servira pour l’omelette ou le gratin. Les fanes de carottes peuvent être intégrées en bouillon et les pommes restantes en compote.',
           estimatedBudget: {
-            lidl: Math.round(budget * 0.64 * 100) / 100,
-            leclerc: Math.round(budget * 0.68 * 100) / 100,
-            aldi: Math.round(budget * 0.69 * 100) / 100,
-            intermarche: Math.round(budget * 0.74 * 100) / 100,
-            carrefour: Math.round(budget * 0.79 * 100) / 100,
-            cookingEnergyEstimated: mealPeriod === 'both' ? 3.45 : 2.14,
+            lidl: Math.round(budget * capRatio(0.64) * 100) / 100,
+            leclerc: Math.round(budget * capRatio(0.68) * 100) / 100,
+            aldi: Math.round(budget * capRatio(0.69) * 100) / 100,
+            intermarche: Math.round(budget * capRatio(0.74) * 100) / 100,
+            carrefour: Math.round(budget * capRatio(0.79) * 100) / 100,
+            cookingEnergyEstimated:
+              (mealPeriod === 'both' ? 3.45 : 2.14) + (includeDessert ? 0.42 : 0),
           },
         };
 
@@ -184,22 +312,48 @@ export const BudgetMenuGenerator: React.FC<BudgetMenuGeneratorProps> = ({
     }
   };
 
+  const findRecipeByIdOrTitle = (recipeId?: string, title?: string): Recipe | undefined => {
+    if (recipeId) {
+      const byId = allRecipes.find((r) => r.id === recipeId);
+      if (byId) return byId;
+    }
+    if (title && title.trim().length > 0) {
+      const lower = title.toLowerCase();
+      return allRecipes.find(
+        (r) =>
+          r.title.toLowerCase().includes(lower) ||
+          lower.includes(r.title.toLowerCase())
+      );
+    }
+    return undefined;
+  };
+
   const handleApply = () => {
     if (!generatedPlan) return;
-    // Collect recipe IDs
+    // Collect recipe IDs (main + optional starter/cheese/dessert)
     const matchedIds: string[] = [];
-    generatedPlan.meals.forEach((m: any) => {
-      const match = allRecipes.find(
-        (r) =>
-          r.id === m.recipeId ||
-          r.title.toLowerCase().includes(m.title.toLowerCase()) ||
-          m.title.toLowerCase().includes(r.title.toLowerCase())
-      );
-      if (match) {
-        matchedIds.push(match.id);
-      } else if (allRecipes[0]) {
-        matchedIds.push(allRecipes[0].id);
+    const pushUnique = (id: string) => {
+      if (!matchedIds.includes(id)) {
+        matchedIds.push(id);
       }
+    };
+
+    generatedPlan.meals.forEach((m: any) => {
+      const mainMatch = findRecipeByIdOrTitle(m.recipeId, m.title);
+      if (mainMatch) {
+        pushUnique(mainMatch.id);
+      } else if (allRecipes[0]) {
+        pushUnique(allRecipes[0].id);
+      }
+
+      const starterMatch = findRecipeByIdOrTitle(m.starterRecipeId, m.starter);
+      if (starterMatch) pushUnique(starterMatch.id);
+
+      const cheeseMatch = findRecipeByIdOrTitle(m.cheeseRecipeId, m.cheese);
+      if (cheeseMatch) pushUnique(cheeseMatch.id);
+
+      const dessertMatch = findRecipeByIdOrTitle(m.dessertRecipeId, m.dessert);
+      if (dessertMatch) pushUnique(dessertMatch.id);
     });
 
     onApplyMenuToPlanner(matchedIds.length > 0 ? matchedIds : allRecipes.slice(0, mealCount).map((r) => r.id));
@@ -395,6 +549,55 @@ export const BudgetMenuGenerator: React.FC<BudgetMenuGeneratorProps> = ({
                   {count} d
                 </button>
               ))}
+            </div>
+          </div>
+
+          {/* Optional Meal Courses (Starter / Cheese / Dessert) */}
+          <div>
+            <label className="text-xs font-semibold text-stone-700 uppercase tracking-wider flex items-center gap-1.5 mb-1.5">
+              <Layers className="w-4 h-4 text-emerald-600" />
+              {t('planner.coursesLabel')}
+            </label>
+            <div className="grid grid-cols-3 gap-2">
+              <button
+                type="button"
+                onClick={() => setIncludeStarter((prev) => !prev)}
+                aria-pressed={includeStarter}
+                className={`py-2 px-2 text-xs font-bold rounded-xl border transition flex items-center justify-center gap-1.5 cursor-pointer ${
+                  includeStarter
+                    ? 'border-emerald-600 bg-emerald-50 text-emerald-800 shadow-xs'
+                    : 'border-stone-200 text-stone-600 hover:bg-stone-50'
+                }`}
+              >
+                <Salad className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">{t('planner.optStarter')}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setIncludeCheese((prev) => !prev)}
+                aria-pressed={includeCheese}
+                className={`py-2 px-2 text-xs font-bold rounded-xl border transition flex items-center justify-center gap-1.5 cursor-pointer ${
+                  includeCheese
+                    ? 'border-amber-500 bg-amber-50 text-amber-800 shadow-xs'
+                    : 'border-stone-200 text-stone-600 hover:bg-stone-50'
+                }`}
+              >
+                <CheeseIcon className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">{t('planner.optCheese')}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setIncludeDessert((prev) => !prev)}
+                aria-pressed={includeDessert}
+                className={`py-2 px-2 text-xs font-bold rounded-xl border transition flex items-center justify-center gap-1.5 cursor-pointer ${
+                  includeDessert
+                    ? 'border-rose-500 bg-rose-50 text-rose-800 shadow-xs'
+                    : 'border-stone-200 text-stone-600 hover:bg-stone-50'
+                }`}
+              >
+                <CakeSlice className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">{t('planner.optDessert')}</span>
+              </button>
             </div>
           </div>
 
@@ -663,6 +866,38 @@ export const BudgetMenuGenerator: React.FC<BudgetMenuGeneratorProps> = ({
                         <p className="text-xs text-stone-500 line-clamp-2 mt-0.5">
                           {meal.description}
                         </p>
+
+                        {(meal.starter || meal.cheese || meal.dessert) && (
+                          <div className="mt-2.5 space-y-1 text-[11px] bg-stone-50/80 border border-stone-200/80 rounded-lg p-2">
+                            {meal.starter && (
+                              <div className="flex items-start gap-1.5 text-stone-700">
+                                <Salad className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
+                                <span>
+                                  <strong className="text-emerald-800">{t('planner.courseStarter')} :</strong>{' '}
+                                  {meal.starter}
+                                </span>
+                              </div>
+                            )}
+                            {meal.cheese && (
+                              <div className="flex items-start gap-1.5 text-stone-700">
+                                <CheeseIcon className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
+                                <span>
+                                  <strong className="text-amber-800">{t('planner.courseCheese')} :</strong>{' '}
+                                  {meal.cheese}
+                                </span>
+                              </div>
+                            )}
+                            {meal.dessert && (
+                              <div className="flex items-start gap-1.5 text-stone-700">
+                                <CakeSlice className="w-3.5 h-3.5 text-rose-600 shrink-0 mt-0.5" />
+                                <span>
+                                  <strong className="text-rose-800">{t('planner.courseDessert')} :</strong>{' '}
+                                  {meal.dessert}
+                                </span>
+                              </div>
+                            )}
+                          </div>
+                        )}
                       </div>
 
                       <div className="mt-3 pt-2.5 border-t border-stone-100 flex flex-wrap gap-1">
@@ -688,20 +923,37 @@ export const BudgetMenuGenerator: React.FC<BudgetMenuGeneratorProps> = ({
         const matchedRecipes: Recipe[] = [];
         const extraIngredientNames: string[] = [];
 
+        const pushMatchedRecipe = (recipe?: Recipe) => {
+          if (recipe && !matchedRecipes.some((x) => x.id === recipe.id)) {
+            matchedRecipes.push(recipe);
+          }
+          return Boolean(recipe);
+        };
+
         generatedPlan.meals?.forEach((m: any) => {
-          const match = allRecipes.find(
-            (r) =>
-              r.id === m.recipeId ||
-              r.title.toLowerCase().includes(m.title?.toLowerCase() || '') ||
-              (m.title?.toLowerCase() || '').includes(r.title.toLowerCase())
+          const mainMatched = pushMatchedRecipe(
+            findRecipeByIdOrTitle(m.recipeId, m.title)
           );
-          if (match) {
-            if (!matchedRecipes.some((x) => x.id === match.id)) {
-              matchedRecipes.push(match);
-            }
-          } else if (Array.isArray(m.keyIngredients)) {
+          const starterMatched = m.starter
+            ? pushMatchedRecipe(findRecipeByIdOrTitle(m.starterRecipeId, m.starter))
+            : true;
+          const cheeseMatched = m.cheese
+            ? pushMatchedRecipe(findRecipeByIdOrTitle(m.cheeseRecipeId, m.cheese))
+            : true;
+          const dessertMatched = m.dessert
+            ? pushMatchedRecipe(findRecipeByIdOrTitle(m.dessertRecipeId, m.dessert))
+            : true;
+
+          if (
+            (!mainMatched || !starterMatched || !cheeseMatched || !dessertMatched) &&
+            Array.isArray(m.keyIngredients)
+          ) {
             m.keyIngredients.forEach((ing: string) => {
-              if (!extraIngredientNames.includes(ing)) {
+              const ingLower = ing.toLowerCase();
+              const coveredByMatched = matchedRecipes.some((r) =>
+                r.ingredients.some((ri) => ri.name.toLowerCase().includes(ingLower) || ingLower.includes(ri.name.toLowerCase()))
+              );
+              if (!coveredByMatched && !extraIngredientNames.includes(ing)) {
                 extraIngredientNames.push(ing);
               }
             });
@@ -766,7 +1018,14 @@ export const BudgetMenuGenerator: React.FC<BudgetMenuGeneratorProps> = ({
             subtitle={`${generatedPlan.meals?.length || mealCount} repas (${mealPeriod === 'lunch' ? 'midis' : mealPeriod === 'both' ? 'midis & soirs' : 'soirs'}) • ${servings} personnes • Budget cible ${budget} €`}
             meals={(generatedPlan.meals || []).map((m: any) => ({
               label: m.day,
-              title: m.title,
+              title: [
+                m.starter ? `${t('planner.courseStarter')}: ${m.starter}` : null,
+                m.title,
+                m.cheese ? `${t('planner.courseCheese')}: ${m.cheese}` : null,
+                m.dessert ? `${t('planner.courseDessert')}: ${m.dessert}` : null,
+              ]
+                .filter(Boolean)
+                .join(' • '),
               servings,
             }))}
             itemsToBuy={itemsToBuy}

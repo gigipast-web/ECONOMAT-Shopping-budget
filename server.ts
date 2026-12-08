@@ -199,6 +199,9 @@ app.post("/api/menu/generate-budget", async (req, res) => {
       servings = 4,
       mealCount = 5,
       mealPeriod = "dinner",
+      includeStarter = false,
+      includeCheese = false,
+      includeDessert = false,
       preferences = "Pas de contrainte particulière",
       pantryItems = [],
       language = "fr",
@@ -227,19 +230,31 @@ app.post("/api/menu/generate-budget", async (req, res) => {
           ? `${totalMealsToPlan} total meals across ${mealCount} days: each day has BOTH a LUNCH and a DINNER (labeled in ${targetLanguage}), smartly reusing dinner leftovers for lunch`
           : `${mealCount} DINNERS (evening meals, labeled with weekday + dinner in ${targetLanguage})`;
 
+    const requestedExtras = [
+      includeStarter ? "a simple budget-friendly STARTER (populate the `starter` field on each meal)" : null,
+      includeCheese ? "a CHEESE course (populate the `cheese` field on each meal using a shared family cheese selection across the week)" : null,
+      includeDessert ? "a homemade/budget DESSERT (populate the `dessert` field on each meal, prioritizing shared staples like flour, eggs, yogurt, apples)" : null,
+    ].filter(Boolean);
+
+    const coursesInstruction =
+      requestedExtras.length > 0
+        ? `- Optional courses to include WITH each meal: ${requestedExtras.join("; ")}. Keep total cost strictly within ${budget} ${currencySymbol}, add their ingredients to keyIngredients, and highlight shared starter/cheese/dessert ingredients in sharedIngredientsTips.`
+        : "- Meal structure: Main course only (leave starter, cheese, and dessert omitted or empty).";
+
     const ai = getGemini();
     const prompt = `You are the budget meal planning assistant for Économat.
-IMPORTANT: Write ALL text fields (summary, day labels, meal titles, descriptions, keyIngredients, sharedIngredientsTips, antiWasteAdvice) strictly in ${targetLanguage}.
+IMPORTANT: Write ALL text fields (summary, day labels, meal titles, starter, cheese, dessert, descriptions, keyIngredients, sharedIngredientsTips, antiWasteAdvice) strictly in ${targetLanguage}.
 Generate an optimized meal plan with:
 - Maximum target budget: ${budget} ${currencySymbol}
 - Household size: ${servings} people
 - Meal schedule: ${mealPeriodInstruction}
+${coursesInstruction}
 - Preferences / exclusions: ${preferences}
 - Pantry items already available: ${pantryItems.length > 0 ? pantryItems.join(", ") : "None yet (buy everything)"}
 
 Goals:
 1. Propose tasty, balanced, family-friendly meals adapted to the user's region/language.
-2. Overlap shared ingredients (e.g., 1 bag of onions used across multiple meals) to cut waste and cost.
+2. Overlap shared ingredients (e.g., 1 bag of onions, shared cheese platter, flour/eggs/apples for desserts) across multiple meals to cut waste and cost.
 3. Deduct what is already available in the pantry.
 4. Estimate realistic checkout totals in ${currencySymbol} within the ${budget} ${currencySymbol} budget.`;
 
@@ -259,6 +274,9 @@ Goals:
                 properties: {
                   day: { type: Type.STRING, description: "Lundi midi, Lundi soir, Mardi midi, etc." },
                   title: { type: Type.STRING },
+                  starter: { type: Type.STRING, description: "Optional starter dish if requested" },
+                  cheese: { type: Type.STRING, description: "Optional cheese course if requested" },
+                  dessert: { type: Type.STRING, description: "Optional homemade or budget dessert if requested" },
                   description: { type: Type.STRING },
                   cookTimeMinutes: { type: Type.INTEGER },
                   cookingMethod: { type: Type.STRING },
