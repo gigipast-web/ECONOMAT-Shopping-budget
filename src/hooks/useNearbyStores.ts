@@ -138,8 +138,11 @@ function extractCityFromAddress(address: string, fallback: string): string {
 export function useNearbyStores() {
   const placesLib = useMapsLibrary('places');
   const geometryLib = useMapsLibrary('geometry');
+  const geocodingLib = useMapsLibrary('geocoding');
   const placesLibRef = useRef(placesLib);
   placesLibRef.current = placesLib;
+  const geocodingLibRef = useRef(geocodingLib);
+  geocodingLibRef.current = geocodingLib;
 
   const [isDetecting, setIsDetecting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -367,7 +370,7 @@ export function useNearbyStores() {
               includedType: 'supermarket',
               locationBias: {
                 center: { lat, lng },
-                radius: Math.min(50000, Math.max(radiusMeters, 8000)),
+                radius: Math.min(50000, Math.max(radiusMeters, 20000)),
               },
               maxResultCount: 15,
               language: countryCfg.language || 'fr',
@@ -440,45 +443,104 @@ export function useNearbyStores() {
       setError(null);
 
       try {
-        const geoRes = await fetch(
-          `/api/geo/postal?codePostal=${encodeURIComponent(cleaned)}&country=${encodeURIComponent(
-            countryCode
-          )}`
-        );
-        if (!geoRes.ok) {
-          const errPayload = await geoRes.json().catch(() => ({}));
-          setError(errPayload.error || `Code postal ${cleaned} introuvable.`);
-          setIsDetecting(false);
-          return null;
-        }
-
-        const geoData = (await geoRes.json()) as {
+        let geoData: {
           postalCode: string;
           city: string;
           countryCode?: string;
           lat: number;
           lng: number;
-        };
+        } | null = null;
+        let serverErrorMsg: string | null = null;
+
+        try {
+          const geoRes = await fetch(
+            `/api/geo/postal?codePostal=${encodeURIComponent(cleaned)}&country=${encodeURIComponent(
+              countryCode
+            )}`
+          );
+          if (geoRes.ok) {
+            geoData = await geoRes.json();
+          } else {
+            const errPayload = await geoRes.json().catch(() => ({}));
+            if (errPayload?.error) {
+              serverErrorMsg = errPayload.error;
+            }
+          }
+        } catch {
+          // Will try client-side fallbacks below
+        }
+
+        // Client fallback 1: Direct official French geo API (CORS-enabled)
+        if (!geoData && countryCode === 'FR' && /^\d{5}$/.test(cleaned)) {
+          try {
+            const frRes = await fetch(
+              `https://geo.api.gouv.fr/communes?codePostal=${encodeURIComponent(
+                cleaned
+              )}&fields=nom,code,centre,population&format=json&geometry=centre`
+            );
+            if (frRes.ok) {
+              const communes = (await frRes.json()) as Array<{
+                nom?: string;
+                population?: number;
+                centre?: { coordinates?: [number, number] };
+              }>;
+              const sorted = Array.isArray(communes)
+                ? [...communes].sort((a, b) => (b.population || 0) - (a.population || 0))
+                : [];
+              const coords = sorted[0]?.centre?.coordinates;
+              if (coords && coords.length >= 2) {
+                geoData = {
+                  postalCode: cleaned,
+                  city: sorted[0]?.nom || cleaned,
+                  countryCode: 'FR',
+                  lng: coords[0],
+                  lat: coords[1],
+                };
+              }
+            }
+          } catch {
+            // Try Google Geocoder below
+          }
+        }
+
+        // Client fallback 2: Google Maps Geocoder
+        if (!geoData && geocodingLibRef.current?.Geocoder) {
+          try {
+            const geocoder = new geocodingLibRef.current.Geocoder();
+            const gResult = await geocoder.geocode({
+              componentRestrictions: {
+                country: countryCode,
+                postalCode: cleaned,
+              },
+            });
+            const first = gResult.results?.[0];
+            if (first?.geometry?.location) {
+              const locality = first.address_components?.find(
+                (c) =>
+                  c.types.includes('locality') ||
+                  c.types.includes('postal_town') ||
+                  c.types.includes('administrative_area_level_2')
+              );
+              geoData = {
+                postalCode: cleaned.toUpperCase(),
+                city: locality?.long_name || first.formatted_address?.split(',')[0] || cleaned,
+                countryCode,
+                lat: first.geometry.location.lat(),
+                lng: first.geometry.location.lng(),
+              };
+            }
+          } catch {
+            // Fall through to error message
+          }
+        }
+
+        if (!geoData) {
+          setError(serverErrorMsg || `Code postal ${cleaned} introuvable.`);
+          setIsDetecting(false);
+          return null;
+        }
 
         const resolvedCountry = geoData.countryCode || countryCode;
-
-        if (!placesLib) {
-          const fallbackBrands = buildBrandBestStores(
-            [],
-            geoData.postalCode,
-            geoData.city,
-            resolvedCountry
-          );
-          setIsDetecting(false);
-          return {
-            center: { lat: geoData.lat, lng: geoData.lng },
-            postalCode: geoData.postalCode,
-            city: geoData.city,
-            countryCode: resolvedCountry,
-            allDetectedStores: [],
-            brandBestStores: fallbackBrands,
-          };
-        }
 
         return await detectByCoordinates(geoData.lat, geoData.lng, radiusMeters, {
           postalCode: geoData.postalCode,
@@ -491,7 +553,7 @@ export function useNearbyStores() {
         return null;
       }
     },
-    [placesLib, detectByCoordinates, buildBrandBestStores]
+    [detectByCoordinates]
   );
 
   return {

@@ -992,37 +992,81 @@ app.get("/api/geo/postal", async (req, res) => {
       return res.status(400).json({ error: "Code postal / ZIP invalide." });
     }
 
-    // 1. France fast official API
+    // 1. France fast official API (sorted by population so main town is picked)
     if (country === "FR" && /^\d{5}$/.test(rawCode)) {
-      const geoUrl = new URL("https://geo.api.gouv.fr/communes");
-      geoUrl.searchParams.set("codePostal", rawCode);
-      geoUrl.searchParams.set("fields", "nom,code,centre");
-      geoUrl.searchParams.set("format", "json");
-      geoUrl.searchParams.set("geometry", "centre");
+      try {
+        const geoUrl = new URL("https://geo.api.gouv.fr/communes");
+        geoUrl.searchParams.set("codePostal", rawCode);
+        geoUrl.searchParams.set("fields", "nom,code,centre,population");
+        geoUrl.searchParams.set("format", "json");
+        geoUrl.searchParams.set("geometry", "centre");
 
-      const response = await fetch(geoUrl.toString(), {
-        signal: AbortSignal.timeout(4500),
-        headers: { Accept: "application/json", "User-Agent": "Economat-PWA/1.0" },
-      });
+        const response = await fetch(geoUrl.toString(), {
+          signal: AbortSignal.timeout(4500),
+          headers: { Accept: "application/json", "User-Agent": "Economat-PWA/1.0" },
+        });
 
-      if (response.ok) {
-        const communes = (await response.json()) as Array<{
-          nom?: string;
-          code?: string;
-          centre?: { coordinates?: [number, number] };
-        }>;
-        const primary = Array.isArray(communes) ? communes[0] : undefined;
-        const coords = primary?.centre?.coordinates;
-        if (coords && coords.length >= 2 && typeof coords[0] === "number" && typeof coords[1] === "number") {
-          return res.json({
-            postalCode: rawCode,
-            countryCode: "FR",
-            city: primary?.nom || rawCode,
-            communeCode: primary?.code || "",
-            lng: coords[0],
-            lat: coords[1],
-          });
+        if (response.ok) {
+          const communes = (await response.json()) as Array<{
+            nom?: string;
+            code?: string;
+            population?: number;
+            centre?: { coordinates?: [number, number] };
+          }>;
+          const sorted = Array.isArray(communes)
+            ? [...communes].sort((a, b) => (b.population || 0) - (a.population || 0))
+            : [];
+          const primary = sorted[0];
+          const coords = primary?.centre?.coordinates;
+          if (coords && coords.length >= 2 && typeof coords[0] === "number" && typeof coords[1] === "number") {
+            return res.json({
+              postalCode: rawCode,
+              countryCode: "FR",
+              city: primary?.nom || rawCode,
+              communeCode: primary?.code || "",
+              lng: coords[0],
+              lat: coords[1],
+            });
+          }
         }
+      } catch {
+        // Fallback to BAN / Zippopotam / Nominatim below
+      }
+
+      // 1b. French Base Adresse Nationale (BAN) fallback
+      try {
+        const banUrl = new URL("https://api-adresse.data.gouv.fr/search/");
+        banUrl.searchParams.set("q", rawCode);
+        banUrl.searchParams.set("postcode", rawCode);
+        banUrl.searchParams.set("type", "municipality");
+        banUrl.searchParams.set("limit", "1");
+
+        const banRes = await fetch(banUrl.toString(), {
+          signal: AbortSignal.timeout(4500),
+          headers: { Accept: "application/json", "User-Agent": "Economat-PWA/1.0" },
+        });
+        if (banRes.ok) {
+          const banJson = (await banRes.json()) as {
+            features?: Array<{
+              geometry?: { coordinates?: [number, number] };
+              properties?: { city?: string; label?: string; citycode?: string };
+            }>;
+          };
+          const feat = banJson.features?.[0];
+          const coords = feat?.geometry?.coordinates;
+          if (coords && coords.length >= 2) {
+            return res.json({
+              postalCode: rawCode,
+              countryCode: "FR",
+              city: feat?.properties?.city || feat?.properties?.label || rawCode,
+              communeCode: feat?.properties?.citycode || "",
+              lng: coords[0],
+              lat: coords[1],
+            });
+          }
+        }
+      } catch {
+        // Fallback to Zippopotam / Nominatim below
       }
     }
 
@@ -1061,34 +1105,38 @@ app.get("/api/geo/postal", async (req, res) => {
     }
 
     // 3. OpenStreetMap Nominatim fallback for all European & US postal codes
-    const nomUrl = new URL("https://nominatim.openstreetmap.org/search");
-    nomUrl.searchParams.set("postalcode", rawCode);
-    nomUrl.searchParams.set("countrycodes", country.toLowerCase());
-    nomUrl.searchParams.set("format", "json");
-    nomUrl.searchParams.set("limit", "1");
+    try {
+      const nomUrl = new URL("https://nominatim.openstreetmap.org/search");
+      nomUrl.searchParams.set("postalcode", rawCode);
+      nomUrl.searchParams.set("countrycodes", country.toLowerCase());
+      nomUrl.searchParams.set("format", "json");
+      nomUrl.searchParams.set("limit", "1");
 
-    const nomRes = await fetch(nomUrl.toString(), {
-      signal: AbortSignal.timeout(5000),
-      headers: { Accept: "application/json", "User-Agent": "Economat-PWA/1.0 (contact@economat.app)" },
-    });
+      const nomRes = await fetch(nomUrl.toString(), {
+        signal: AbortSignal.timeout(5000),
+        headers: { Accept: "application/json", "User-Agent": "Economat-PWA/1.0 (contact@economat.app)" },
+      });
 
-    if (nomRes.ok) {
-      const nomData = (await nomRes.json()) as Array<{
-        display_name?: string;
-        lat?: string;
-        lon?: string;
-      }>;
-      const first = Array.isArray(nomData) ? nomData[0] : undefined;
-      if (first && first.lat && first.lon) {
-        const cityPart = (first.display_name || rawCode).split(",")[0]?.trim() || rawCode;
-        return res.json({
-          postalCode: rawCode.toUpperCase(),
-          countryCode: country,
-          city: cityPart,
-          lat: parseFloat(first.lat),
-          lng: parseFloat(first.lon),
-        });
+      if (nomRes.ok) {
+        const nomData = (await nomRes.json()) as Array<{
+          display_name?: string;
+          lat?: string;
+          lon?: string;
+        }>;
+        const first = Array.isArray(nomData) ? nomData[0] : undefined;
+        if (first && first.lat && first.lon) {
+          const cityPart = (first.display_name || rawCode).split(",")[0]?.trim() || rawCode;
+          return res.json({
+            postalCode: rawCode.toUpperCase(),
+            countryCode: country,
+            city: cityPart,
+            lat: parseFloat(first.lat),
+            lng: parseFloat(first.lon),
+          });
+        }
       }
+    } catch {
+      // Fall through to 404 below
     }
 
     return res.status(404).json({
