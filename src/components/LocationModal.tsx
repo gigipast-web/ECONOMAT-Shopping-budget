@@ -2,7 +2,6 @@ import React, { useEffect, useState } from 'react';
 import {
   X,
   MapPin,
-  Check,
   Building2,
   CheckCircle2,
   Navigation,
@@ -82,12 +81,6 @@ export const LocationModal: React.FC<LocationModalProps> = ({
     }
     setLocalError(null);
     await onDetectPostalCode(cleaned, selectedCountry);
-  };
-
-  const handleSelectPreset = async (code: string) => {
-    setPostalInput(code);
-    setLocalError(null);
-    await onDetectPostalCode(code, selectedCountry);
   };
 
   const handleGpsClick = () => {
@@ -240,35 +233,6 @@ export const LocationModal: React.FC<LocationModalProps> = ({
             <span>{displayedError}</span>
           </div>
         )}
-
-        {/* Quick presets for selected country */}
-        <div>
-          <span className="text-[11px] font-bold text-stone-400 uppercase tracking-wider block mb-2">
-            {t('loc.presetsLabel', { country: `${countryCfg.flag} ${getCountryName(selectedCountry)}` })}
-          </span>
-          <div className="grid grid-cols-2 gap-2">
-            {countryCfg.presets.map((p) => (
-              <button
-                key={p.code}
-                type="button"
-                disabled={isDetecting}
-                onClick={() => handleSelectPreset(p.code)}
-                className={`p-2 rounded-xl text-xs text-left border transition flex items-center justify-between ${
-                  currentPostalCode === p.code && currentCountryCode === selectedCountry
-                    ? 'border-emerald-500 bg-emerald-50 text-emerald-900 font-bold'
-                    : 'border-stone-200 hover:bg-stone-50 text-stone-700'
-                }`}
-              >
-                <span>
-                  {p.label} ({p.code})
-                </span>
-                {currentPostalCode === p.code && currentCountryCode === selectedCountry && (
-                  <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                )}
-              </button>
-            ))}
-          </div>
-        </div>
 
         {/* Stores identified in current zone */}
         <div className="space-y-2 pt-2 border-t border-stone-100">
