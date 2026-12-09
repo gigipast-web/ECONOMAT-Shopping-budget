@@ -9,6 +9,7 @@ import dotenv from "dotenv";
 dotenv.config();
 
 const app = express();
+app.set("trust proxy", true);
 const PORT = 3000;
 
 // Body parsers with generous limits for image upload (photo recipe OCR)
@@ -1151,6 +1152,182 @@ app.get("/api/geo/postal", async (req, res) => {
   } catch (error) {
     console.error("Geo postal lookup error:", error);
     return res.status(500).json({ error: "Impossible de résoudre ce code postal." });
+  }
+});
+
+// 8b. Reverse geocoding from coordinates (GPS -> postalCode + city + countryCode)
+app.get("/api/geo/reverse", async (req, res) => {
+  try {
+    const lat = Number(req.query.lat);
+    const lng = Number(req.query.lng);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
+      return res.status(400).json({ error: "Coordonnées géographiques invalides." });
+    }
+
+    // 1. Official French BAN reverse geocoding
+    try {
+      const banUrl = `https://api-adresse.data.gouv.fr/reverse/?lon=${encodeURIComponent(String(lng))}&lat=${encodeURIComponent(String(lat))}`;
+      const banRes = await fetch(banUrl, {
+        signal: AbortSignal.timeout(3500),
+        headers: { Accept: "application/json", "User-Agent": "Economat-PWA/1.0" },
+      });
+      if (banRes.ok) {
+        const banJson = (await banRes.json()) as {
+          features?: Array<{
+            properties?: { postcode?: string; city?: string; label?: string };
+          }>;
+        };
+        const props = banJson.features?.[0]?.properties;
+        if (props?.postcode && props?.city) {
+          return res.json({
+            postalCode: props.postcode,
+            city: props.city,
+            countryCode: "FR",
+            lat,
+            lng,
+          });
+        }
+      }
+    } catch {
+      // Fallback to Nominatim below
+    }
+
+    // 2. OpenStreetMap Nominatim global reverse geocoding
+    try {
+      const nomUrl = new URL("https://nominatim.openstreetmap.org/reverse");
+      nomUrl.searchParams.set("lat", String(lat));
+      nomUrl.searchParams.set("lon", String(lng));
+      nomUrl.searchParams.set("format", "json");
+      nomUrl.searchParams.set("addressdetails", "1");
+
+      const nomRes = await fetch(nomUrl.toString(), {
+        signal: AbortSignal.timeout(4500),
+        headers: { Accept: "application/json", "User-Agent": "Economat-PWA/1.0 (contact@economat.app)" },
+      });
+      if (nomRes.ok) {
+        const nomJson = (await nomRes.json()) as {
+          address?: {
+            postcode?: string;
+            city?: string;
+            town?: string;
+            village?: string;
+            municipality?: string;
+            county?: string;
+            country_code?: string;
+          };
+        };
+        const addr = nomJson.address;
+        if (addr) {
+          const resolvedCity =
+            addr.city || addr.town || addr.village || addr.municipality || addr.county || "";
+          const resolvedPostal = addr.postcode || "";
+          const resolvedCountry = (addr.country_code || "FR").toUpperCase();
+          if (resolvedCity || resolvedPostal) {
+            return res.json({
+              postalCode: resolvedPostal,
+              city: resolvedCity || resolvedPostal,
+              countryCode: resolvedCountry,
+              lat,
+              lng,
+            });
+          }
+        }
+      }
+    } catch {
+      // Return 404 below
+    }
+
+    return res.status(404).json({ error: "Impossible de déterminer la ville pour ces coordonnées." });
+  } catch (error) {
+    console.error("Geo reverse lookup error:", error);
+    return res.status(500).json({ error: "Erreur lors du géocodage inverse." });
+  }
+});
+
+// 8c. Approximate IP geolocation fallback (when browser/iframe GPS is blocked or unavailable)
+app.get("/api/geo/ip", async (req, res) => {
+  try {
+    const forwardedHeader = req.headers["x-forwarded-for"];
+    const rawForwarded = Array.isArray(forwardedHeader)
+      ? forwardedHeader[0]
+      : typeof forwardedHeader === "string"
+        ? forwardedHeader.split(",")[0]?.trim()
+        : "";
+    const candidateIp = (rawForwarded || req.ip || "").replace(/^::ffff:/, "").trim();
+    const isPrivateOrLocal =
+      !candidateIp ||
+      candidateIp === "127.0.0.1" ||
+      candidateIp === "::1" ||
+      candidateIp.startsWith("10.") ||
+      candidateIp.startsWith("192.168.") ||
+      /^172\.(1[6-9]|2\d|3[01])\./.test(candidateIp);
+
+    const ipPath = isPrivateOrLocal ? "" : encodeURIComponent(candidateIp);
+
+    try {
+      const ipWhoRes = await fetch(`https://ipwho.is/${ipPath}`, {
+        signal: AbortSignal.timeout(4000),
+        headers: { Accept: "application/json", "User-Agent": "Economat-PWA/1.0" },
+      });
+      if (ipWhoRes.ok) {
+        const data = (await ipWhoRes.json()) as {
+          success?: boolean;
+          latitude?: number;
+          longitude?: number;
+          city?: string;
+          postal?: string;
+          country_code?: string;
+        };
+        if (data.success !== false && typeof data.latitude === "number" && typeof data.longitude === "number") {
+          return res.json({
+            lat: data.latitude,
+            lng: data.longitude,
+            city: data.city || "",
+            postalCode: data.postal || "",
+            countryCode: (data.country_code || "FR").toUpperCase(),
+            source: "ip",
+          });
+        }
+      }
+    } catch {
+      // Fallback to ipapi.co below
+    }
+
+    try {
+      const ipApiUrl = isPrivateOrLocal
+        ? "https://ipapi.co/json/"
+        : `https://ipapi.co/${encodeURIComponent(candidateIp)}/json/`;
+      const ipApiRes = await fetch(ipApiUrl, {
+        signal: AbortSignal.timeout(4000),
+        headers: { Accept: "application/json", "User-Agent": "Economat-PWA/1.0" },
+      });
+      if (ipApiRes.ok) {
+        const data = (await ipApiRes.json()) as {
+          latitude?: number;
+          longitude?: number;
+          city?: string;
+          postal?: string;
+          country_code?: string;
+        };
+        if (typeof data.latitude === "number" && typeof data.longitude === "number") {
+          return res.json({
+            lat: data.latitude,
+            lng: data.longitude,
+            city: data.city || "",
+            postalCode: data.postal || "",
+            countryCode: (data.country_code || "FR").toUpperCase(),
+            source: "ip",
+          });
+        }
+      }
+    } catch {
+      // Fall through
+    }
+
+    return res.status(503).json({ error: "Géolocalisation IP indisponible." });
+  } catch (error) {
+    console.error("Geo IP lookup error:", error);
+    return res.status(500).json({ error: "Impossible de détecter la position par IP." });
   }
 });
 

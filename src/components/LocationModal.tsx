@@ -16,17 +16,30 @@ import { StoreInfo } from '../types';
 import { CountryCode, SUPPORTED_COUNTRIES, getCountryConfig } from '../data/countries';
 import { useI18n } from '../i18n/I18nContext';
 import { AppLanguage, SUPPORTED_LANGUAGES } from '../i18n/translations';
+import { detectUserCoordinates } from '../utils/geolocation';
 
 interface LocationModalProps {
   currentCountryCode: CountryCode;
   currentPostalCode: string;
   currentCity: string;
+  radiusMeters: number;
   stores: StoreInfo[];
   isDetecting?: boolean;
   detectionError?: string | null;
   onClose: () => void;
-  onDetectPostalCode: (newCode: string, countryCode?: CountryCode) => Promise<void>;
-  onDetectGps: (lat: number, lng: number, countryCode?: CountryCode) => Promise<void>;
+  onRadiusChange?: (
+    radiusMeters: number,
+    overridePostalCode?: string,
+    overrideCountry?: CountryCode
+  ) => Promise<void> | void;
+  onDetectPostalCode: (newCode: string, countryCode?: CountryCode, radiusMeters?: number) => Promise<void>;
+  onDetectGps: (
+    lat: number,
+    lng: number,
+    countryCode?: CountryCode,
+    meta?: { postalCode?: string; city?: string; countryCode?: string },
+    radiusMeters?: number
+  ) => Promise<void>;
   onSelectCountry?: (code: CountryCode) => void;
   onOpenStoresMap?: () => void;
 }
@@ -35,10 +48,12 @@ export const LocationModal: React.FC<LocationModalProps> = ({
   currentCountryCode,
   currentPostalCode,
   currentCity,
+  radiusMeters,
   stores,
   isDetecting = false,
   detectionError,
   onClose,
+  onRadiusChange,
   onDetectPostalCode,
   onDetectGps,
   onSelectCountry,
@@ -48,6 +63,7 @@ export const LocationModal: React.FC<LocationModalProps> = ({
   const [postalInput, setPostalInput] = useState(currentPostalCode);
   const [gpsLoading, setGpsLoading] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
+  const [gpsNotice, setGpsNotice] = useState<{ type: 'info' | 'success'; text: string } | null>(null);
   const { language, setLanguage, t, getCountryName } = useI18n();
 
   const countryCfg = getCountryConfig(selectedCountry);
@@ -83,28 +99,46 @@ export const LocationModal: React.FC<LocationModalProps> = ({
     await onDetectPostalCode(cleaned, selectedCountry);
   };
 
-  const handleGpsClick = () => {
-    if (!navigator.geolocation) {
-      setLocalError('La géolocalisation n’est pas prise en charge par ce navigateur.');
-      return;
-    }
+  const handleGpsClick = async () => {
     setGpsLoading(true);
     setLocalError(null);
-    navigator.geolocation.getCurrentPosition(
-      async (pos) => {
-        setGpsLoading(false);
-        await onDetectGps(pos.coords.latitude, pos.coords.longitude, selectedCountry);
-      },
-      (err) => {
-        setGpsLoading(false);
-        if (err.code === err.PERMISSION_DENIED) {
-          setLocalError('Autorisation GPS refusée. Saisissez votre code postal / ZIP ci-dessous.');
-        } else {
-          setLocalError('Position GPS indisponible. Saisissez votre code postal / ZIP ci-dessous.');
-        }
-      },
-      { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 }
-    );
+    setGpsNotice(null);
+    try {
+      const located = await detectUserCoordinates();
+      const targetCountry =
+        located.countryCode && SUPPORTED_COUNTRIES.some((c) => c.code === located.countryCode)
+          ? (located.countryCode as CountryCode)
+          : selectedCountry;
+      if (targetCountry !== selectedCountry) {
+        setSelectedCountry(targetCountry);
+      }
+      await onDetectGps(located.lat, located.lng, targetCountry, {
+        postalCode: located.postalCode,
+        city: located.city,
+        countryCode: targetCountry,
+      });
+      if (located.source === 'ip') {
+        setGpsNotice({
+          type: 'info',
+          text: located.city
+            ? `Position approximative détectée via votre connexion (${located.city}${located.postalCode ? ` ${located.postalCode}` : ''}). Affinez avec votre code postal si besoin.`
+            : 'Position approximative détectée via votre connexion. Affinez avec votre code postal si besoin.',
+        });
+      } else {
+        setGpsNotice({
+          type: 'success',
+          text: 'Position GPS détectée avec succès.',
+        });
+      }
+    } catch (err) {
+      setLocalError(
+        err instanceof Error
+          ? err.message
+          : 'Position GPS indisponible. Saisissez votre code postal / ZIP ci-dessous.'
+      );
+    } finally {
+      setGpsLoading(false);
+    }
   };
 
   const displayedError = localError || detectionError;
@@ -199,11 +233,16 @@ export const LocationModal: React.FC<LocationModalProps> = ({
           <span>{gpsLoading || isDetecting ? t('loc.gpsLoading') : t('loc.gpsBtn')}</span>
         </button>
 
-        {/* Postal / ZIP code input form */}
+        {/* Postal / ZIP code + radius input form */}
         <form onSubmit={handleSave} className="space-y-2.5">
-          <label className="text-xs font-semibold text-stone-700 block">
-            {countryCfg.postalLabel} ({getCountryName(selectedCountry)}) :
-          </label>
+          <div className="flex items-center justify-between gap-2">
+            <label className="text-xs font-semibold text-stone-700 block">
+              {countryCfg.postalLabel} ({getCountryName(selectedCountry)}) :
+            </label>
+            <span className="text-[11px] font-semibold text-emerald-700">
+              Rayon : {Math.round(radiusMeters / 1000)} km
+            </span>
+          </div>
           <div className="flex gap-2">
             <div className="relative flex-1">
               <Navigation className="w-4 h-4 text-stone-400 absolute left-3 top-2.5" />
@@ -216,6 +255,27 @@ export const LocationModal: React.FC<LocationModalProps> = ({
                 className="w-full pl-9 pr-3 py-2 text-xs font-bold rounded-xl border border-stone-200 bg-stone-50 focus:bg-white focus:outline-none"
               />
             </div>
+            <select
+              value={radiusMeters}
+              disabled={isDetecting}
+              onChange={(e) => {
+                const nextRadius = Number(e.target.value);
+                const typedPostal = postalInput.trim();
+                if (typedPostal && typedPostal !== currentPostalCode) {
+                  onRadiusChange?.(nextRadius, typedPostal, selectedCountry);
+                } else {
+                  onRadiusChange?.(nextRadius);
+                }
+              }}
+              aria-label="Rayon de recherche"
+              className="px-2.5 py-2 text-xs font-bold rounded-xl border border-stone-200 bg-stone-50 text-stone-800 focus:outline-none"
+            >
+              <option value={2000}>2 km</option>
+              <option value={5000}>5 km</option>
+              <option value={10000}>10 km</option>
+              <option value={20000}>20 km</option>
+              <option value={30000}>30 km</option>
+            </select>
             <button
               type="submit"
               disabled={isDetecting}
@@ -226,6 +286,19 @@ export const LocationModal: React.FC<LocationModalProps> = ({
             </button>
           </div>
         </form>
+
+        {gpsNotice && !displayedError && (
+          <div
+            className={`p-2.5 rounded-xl border text-xs flex items-center gap-2 ${
+              gpsNotice.type === 'info'
+                ? 'bg-amber-50 border-amber-200 text-amber-900'
+                : 'bg-emerald-50 border-emerald-200 text-emerald-800'
+            }`}
+          >
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+            <span>{gpsNotice.text}</span>
+          </div>
+        )}
 
         {displayedError && (
           <div className="p-2.5 rounded-xl bg-red-50 border border-red-200 text-red-800 text-xs flex items-center gap-2">
@@ -238,7 +311,7 @@ export const LocationModal: React.FC<LocationModalProps> = ({
         <div className="space-y-2 pt-2 border-t border-stone-100">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-bold text-stone-500 uppercase tracking-wider">
-              {t('map.detectedStores', { count: stores.length })} ({currentPostalCode})
+              {t('map.detectedStores', { count: stores.length })} ({currentPostalCode} • {Math.round(radiusMeters / 1000)} km)
             </span>
             {onOpenStoresMap && (
               <button

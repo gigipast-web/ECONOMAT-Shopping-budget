@@ -2,7 +2,7 @@ import { useCallback, useRef, useState } from 'react';
 import { useMapsLibrary } from '@vis.gl/react-google-maps';
 import { StoreBrand, StoreInfo } from '../types';
 import { DEFAULT_STORES } from '../data/initialData';
-import { getCountryConfig } from '../data/countries';
+import { SUPPORTED_COUNTRIES, getCountryConfig } from '../data/countries';
 
 export interface LatLngPoint {
   lat: number;
@@ -60,6 +60,12 @@ function matchStoreBrand(name: string, countryCode: string): StoreBrand | null {
   if (lower.includes('continente')) return 'Continente';
   if (lower.includes('pingo doce')) return 'Pingo Doce';
   if (lower.includes('auchan')) return 'Auchan';
+  if (lower.includes('super u') || lower.includes('hyper u') || lower.includes('système u') || lower.includes('systeme u') || lower.includes('u express')) return 'Système U';
+  if (lower.includes('netto')) return 'Netto';
+  if (lower.includes('grand frais')) return 'Grand Frais';
+  if (lower.includes('monoprix')) return 'Monoprix';
+  if (lower.includes('biocoop')) return 'Biocoop';
+  if (lower.includes('casino')) return 'Casino';
   if (lower.includes('cactus')) return 'Cactus';
   if (lower.includes('billa')) return 'BILLA';
   if (lower.includes('spar')) return 'SPAR';
@@ -133,6 +139,52 @@ function extractPostalFromAddress(address: string, fallback: string): string {
 function extractCityFromAddress(address: string, fallback: string): string {
   const match = address.match(/\b\d{4,5}\s+([^,]+)/);
   return match && match[1] ? match[1].trim() : fallback;
+}
+
+async function reverseGeocodeCoordinates(
+  lat: number,
+  lng: number
+): Promise<{ postalCode?: string; city?: string; countryCode?: string } | null> {
+  // 1. Server-side reverse geocoder (api-adresse.data.gouv.fr + Nominatim fallback)
+  try {
+    const res = await fetch(
+      `/api/geo/reverse?lat=${encodeURIComponent(String(lat))}&lng=${encodeURIComponent(String(lng))}`
+    );
+    if (res.ok) {
+      const data = await res.json();
+      if (data && (data.city || data.postalCode)) {
+        return {
+          postalCode: data.postalCode || undefined,
+          city: data.city || undefined,
+          countryCode: data.countryCode ? String(data.countryCode).toUpperCase() : undefined,
+        };
+      }
+    }
+  } catch {
+    // Try direct browser CORS fallback below
+  }
+
+  // 2. Direct browser CORS reverse geocode for France (BAN)
+  try {
+    const banRes = await fetch(
+      `https://api-adresse.data.gouv.fr/reverse/?lon=${encodeURIComponent(String(lng))}&lat=${encodeURIComponent(String(lat))}`
+    );
+    if (banRes.ok) {
+      const banData = await banRes.json();
+      const props = banData?.features?.[0]?.properties;
+      if (props && (props.city || props.postcode)) {
+        return {
+          postalCode: props.postcode || undefined,
+          city: props.city || props.label || undefined,
+          countryCode: 'FR',
+        };
+      }
+    }
+  } catch {
+    // Ignore fallback failure
+  }
+
+  return null;
 }
 
 export function useNearbyStores() {
@@ -226,8 +278,10 @@ export function useNearbyStores() {
       detected: StoreInfo[],
       postalCode: string,
       city: string,
-      countryCode = 'FR'
+      countryCode = 'FR',
+      radiusMeters = 20000
     ): StoreInfo[] => {
+      const radiusKmLabel = Math.max(2, Math.round(radiusMeters / 1000));
       if (countryCode === 'FR') {
         return FRANCE_TARGET_BRANDS.map((brand) => {
           const bestMatch = detected.find((s) => s.brand === brand);
@@ -238,7 +292,7 @@ export function useNearbyStores() {
             ...baseFallback,
             postalCode,
             city,
-            address: `${baseFallback.address} — secteur ${city}`,
+            address: `${baseFallback.address} — secteur ${city} (${radiusKmLabel} km)`,
             source: 'default',
           };
         });
@@ -268,7 +322,7 @@ export function useNearbyStores() {
         type: 'Supermarché',
         postalCode,
         city,
-        address: `Secteur ${city} (${postalCode})`,
+        address: `Secteur ${city} (${postalCode}) — rayon ${radiusKmLabel} km`,
         distanceKm: Math.round((1.2 + idx * 0.7) * 10) / 10,
         hasDrive: idx % 2 === 0,
         source: 'default',
@@ -281,11 +335,11 @@ export function useNearbyStores() {
     async (
       lat: number,
       lng: number,
-      radiusMeters = 5000,
+      radiusMeters = 20000,
       meta?: { postalCode?: string; city?: string; countryCode?: string }
     ): Promise<DetectionResult | null> => {
-      const countryCode = (meta?.countryCode || 'FR').toUpperCase();
-      const requestKey = `coord:${countryCode}:${lat.toFixed(4)}:${lng.toFixed(4)}:${radiusMeters}`;
+      const initialCountryCode = (meta?.countryCode || 'FR').toUpperCase();
+      const requestKey = `coord:${initialCountryCode}:${lat.toFixed(4)}:${lng.toFixed(4)}:${radiusMeters}`;
       if (inFlightKeyRef.current === requestKey) {
         return null;
       }
@@ -294,36 +348,56 @@ export function useNearbyStores() {
       setIsDetecting(true);
       setError(null);
 
-      // If API key is configured and Places library is still initializing, wait briefly
-      let activePlacesLib = placesLibRef.current;
-      if (!activePlacesLib && import.meta.env.VITE_GOOGLE_MAPS_API_KEY) {
-        for (let attempt = 0; attempt < 10; attempt += 1) {
-          await new Promise((r) => setTimeout(r, 250));
-          if (placesLibRef.current) {
-            activePlacesLib = placesLibRef.current;
-            break;
-          }
-        }
-      }
-
-      const fallbackPostal = meta?.postalCode || getCountryConfig(countryCode).presets[0]?.code || '75015';
-      const fallbackCity = meta?.city || getCountryConfig(countryCode).presets[0]?.label || 'Autour de vous';
-      const countryCfg = getCountryConfig(countryCode);
-
-      if (!activePlacesLib) {
-        inFlightKeyRef.current = null;
-        setIsDetecting(false);
-        return {
-          center: { lat, lng },
-          postalCode: fallbackPostal,
-          city: fallbackCity,
-          countryCode,
-          allDetectedStores: [],
-          brandBestStores: buildBrandBestStores([], fallbackPostal, fallbackCity, countryCode),
-        };
-      }
-
       try {
+        const needsReverseGeo = !meta?.postalCode || !meta?.city;
+        const [reverseGeo, activePlacesLib] = await Promise.all([
+          needsReverseGeo ? reverseGeocodeCoordinates(lat, lng) : Promise.resolve(null),
+          (async () => {
+            let lib = placesLibRef.current;
+            if (!lib && import.meta.env.VITE_GOOGLE_MAPS_API_KEY) {
+              for (let attempt = 0; attempt < 10; attempt += 1) {
+                await new Promise((r) => setTimeout(r, 250));
+                if (placesLibRef.current) {
+                  lib = placesLibRef.current;
+                  break;
+                }
+              }
+            }
+            return lib;
+          })(),
+        ]);
+
+        const reverseCountry = reverseGeo?.countryCode?.toUpperCase();
+        const isSupportedReverseCountry = Boolean(
+          reverseCountry && SUPPORTED_COUNTRIES.some((c) => c.code === reverseCountry)
+        );
+        const countryCode = isSupportedReverseCountry
+          ? (reverseCountry as string)
+          : initialCountryCode;
+
+        const countryCfg = getCountryConfig(countryCode);
+        const fallbackPostal =
+          meta?.postalCode || reverseGeo?.postalCode || countryCfg.presets[0]?.code || '75015';
+        const fallbackCity =
+          meta?.city || reverseGeo?.city || countryCfg.presets[0]?.label || 'Autour de vous';
+
+        if (!activePlacesLib) {
+          return {
+            center: { lat, lng },
+            postalCode: fallbackPostal,
+            city: fallbackCity,
+            countryCode,
+            allDetectedStores: [],
+            brandBestStores: buildBrandBestStores(
+              [],
+              fallbackPostal,
+              fallbackCity,
+              countryCode,
+              radiusMeters
+            ),
+          };
+        }
+
         const fields = [
           'id',
           'displayName',
@@ -337,11 +411,13 @@ export function useNearbyStores() {
           'primaryType',
         ];
 
+        const cappedRadius = Math.min(50000, Math.max(1000, radiusMeters));
+
         const nearbyRes = await activePlacesLib.Place.searchNearby({
           fields,
           locationRestriction: {
             center: { lat, lng },
-            radius: radiusMeters,
+            radius: cappedRadius,
           },
           includedTypes: ['supermarket', 'grocery_store'],
           maxResultCount: 20,
@@ -361,18 +437,19 @@ export function useNearbyStores() {
         );
 
         const matchedBrandsCount = new Set(mappedStores.map((s) => s.brand)).size;
-        if (matchedBrandsCount < 3) {
+        if (matchedBrandsCount < 4 || (cappedRadius >= 15000 && mappedStores.length < 15)) {
           try {
             const chainQuery = countryCfg.popularChains.slice(0, 5).join(' ');
+            const queryTerm = countryCode === 'FR' ? 'supermarché hypermarché' : 'supermarket';
             const textRes = await activePlacesLib.Place.searchByText({
               fields,
-              textQuery: `${chainQuery} supermarket ${fallbackCity}`,
+              textQuery: `${chainQuery} ${queryTerm} ${fallbackCity}`,
               includedType: 'supermarket',
               locationBias: {
                 center: { lat, lng },
-                radius: Math.min(50000, Math.max(radiusMeters, 20000)),
+                radius: Math.min(50000, Math.max(cappedRadius, 20000)),
               },
-              maxResultCount: 15,
+              maxResultCount: 20,
               language: countryCfg.language || 'fr',
               region: countryCode,
               internalUsageAttributionIds: ['gmp_mcp_codeassist_v1_aistudio'],
@@ -392,16 +469,28 @@ export function useNearbyStores() {
           }
         }
 
-        const resolvedPostal = mappedStores[0]?.postalCode || fallbackPostal;
-        const resolvedCity = meta?.city || mappedStores[0]?.city || fallbackCity;
+        const maxRadiusKm = (cappedRadius / 1000) * 1.12;
+        const withinRadius = mappedStores.filter((s) => s.distanceKm <= maxRadiusKm);
+        const finalStores = withinRadius.length > 0 ? withinRadius : mappedStores;
+
+        const resolvedPostal =
+          meta?.postalCode || reverseGeo?.postalCode || finalStores[0]?.postalCode || fallbackPostal;
+        const resolvedCity =
+          meta?.city || reverseGeo?.city || finalStores[0]?.city || fallbackCity;
 
         return {
           center: { lat, lng },
           postalCode: resolvedPostal,
           city: resolvedCity,
           countryCode,
-          allDetectedStores: mappedStores,
-          brandBestStores: buildBrandBestStores(mappedStores, resolvedPostal, resolvedCity, countryCode),
+          allDetectedStores: finalStores,
+          brandBestStores: buildBrandBestStores(
+            finalStores,
+            resolvedPostal,
+            resolvedCity,
+            countryCode,
+            cappedRadius
+          ),
         };
       } catch (err) {
         if (isQuotaError(err)) {
@@ -418,13 +507,13 @@ export function useNearbyStores() {
         setIsDetecting(false);
       }
     },
-    [placesLib, mapPlacesToStores, buildBrandBestStores]
+    [mapPlacesToStores, buildBrandBestStores]
   );
 
   const detectByPostalCode = useCallback(
     async (
       postalCodeInput: string,
-      radiusMeters = 5000,
+      radiusMeters = 20000,
       countryCodeInput = 'FR'
     ): Promise<DetectionResult | null> => {
       const cleaned = postalCodeInput.trim();

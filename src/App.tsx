@@ -47,6 +47,7 @@ function EconomatAppContent() {
   const [postalCode, setPostalCode] = useState<string>('75015');
   const [detectedCity, setDetectedCity] = useState<string>('Paris 15e');
   const [mapCenter, setMapCenter] = useState<LatLngPoint>({ lat: 48.8422, lng: 2.2997 });
+  const [searchRadiusMeters, setSearchRadiusMeters] = useState<number>(20000);
   const [weeklyBudget, setWeeklyBudget] = useState<number>(60);
   const [stores, setStores] = useState<StoreInfo[]>(INITIAL_STORES);
   const [allDetectedStores, setAllDetectedStores] = useState<StoreInfo[]>([]);
@@ -158,7 +159,7 @@ function EconomatAppContent() {
 
   const handleDetectPostalCode = async (
     newCode: string,
-    radiusMeters = 5000,
+    radiusMeters = searchRadiusMeters,
     targetCountry?: CountryCode
   ) => {
     const activeCountry = targetCountry || countryCode;
@@ -187,11 +188,16 @@ function EconomatAppContent() {
   const handleDetectGps = async (
     lat: number,
     lng: number,
-    radiusMeters = 5000,
-    targetCountry?: CountryCode
+    radiusMeters = searchRadiusMeters,
+    targetCountry?: CountryCode,
+    meta?: { postalCode?: string; city?: string; countryCode?: string }
   ) => {
     const activeCountry = targetCountry || countryCode;
-    const res = await detectByCoordinates(lat, lng, radiusMeters, { countryCode: activeCountry });
+    const res = await detectByCoordinates(lat, lng, radiusMeters, {
+      countryCode: meta?.countryCode || activeCountry,
+      postalCode: meta?.postalCode,
+      city: meta?.city,
+    });
     if (!res) return;
     const resolvedCountry = (res.countryCode as CountryCode) || activeCountry;
     if (resolvedCountry !== countryCode) {
@@ -209,6 +215,23 @@ function EconomatAppContent() {
         ? `${countryFlag} ${res.allDetectedStores.length} — ${res.city}`
         : `${countryFlag} ${res.city} (${res.postalCode})`
     );
+  };
+
+  const handleRadiusChange = async (
+    nextRadiusMeters: number,
+    overridePostalCode?: string,
+    overrideCountry?: CountryCode
+  ) => {
+    setSearchRadiusMeters(nextRadiusMeters);
+    if (overridePostalCode && overridePostalCode.trim()) {
+      await handleDetectPostalCode(overridePostalCode.trim(), nextRadiusMeters, overrideCountry || countryCode);
+      return;
+    }
+    await handleDetectGps(mapCenter.lat, mapCenter.lng, nextRadiusMeters, countryCode, {
+      postalCode,
+      city: detectedCity,
+      countryCode,
+    });
   };
 
   // Auth & Subscription Handlers
@@ -532,11 +555,13 @@ function EconomatAppContent() {
             postalCode={postalCode}
             city={detectedCity}
             center={mapCenter}
+            radiusMeters={searchRadiusMeters}
             allDetectedStores={allDetectedStores}
             brandBestStores={stores}
             isDetecting={isDetecting}
             detectionError={detectionError}
             quotaExceeded={quotaExceeded}
+            onRadiusChange={handleRadiusChange}
             onDetectByPostalCode={handleDetectPostalCode}
             onDetectByCoordinates={handleDetectGps}
             onSelectCountry={handleSelectCountry}
@@ -716,15 +741,17 @@ function EconomatAppContent() {
           currentCountryCode={countryCode}
           currentPostalCode={postalCode}
           currentCity={detectedCity}
+          radiusMeters={searchRadiusMeters}
           stores={stores}
           isDetecting={isDetecting}
           detectionError={detectionError}
           onClose={() => setIsLocationModalOpen(false)}
-          onDetectPostalCode={(newCode, targetCountry) =>
-            handleDetectPostalCode(newCode, 5000, targetCountry)
+          onRadiusChange={handleRadiusChange}
+          onDetectPostalCode={(newCode, targetCountry, radius) =>
+            handleDetectPostalCode(newCode, radius ?? searchRadiusMeters, targetCountry)
           }
-          onDetectGps={(lat, lng, targetCountry) =>
-            handleDetectGps(lat, lng, 5000, targetCountry)
+          onDetectGps={(lat, lng, targetCountry, meta, radius) =>
+            handleDetectGps(lat, lng, radius ?? searchRadiusMeters, targetCountry, meta)
           }
           onSelectCountry={handleSelectCountry}
           onOpenStoresMap={() => setActiveTab('stores_map')}

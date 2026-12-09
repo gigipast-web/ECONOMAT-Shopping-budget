@@ -26,19 +26,28 @@ import { LocalPromoItem, StoreBrand, StoreInfo } from '../types';
 import { LatLngPoint } from '../hooks/useNearbyStores';
 import { CountryCode, SUPPORTED_COUNTRIES, getCountryConfig } from '../data/countries';
 import { useI18n } from '../i18n/I18nContext';
+import { detectUserCoordinates } from '../utils/geolocation';
 
 interface NearbyStoresMapViewProps {
   countryCode: CountryCode;
   postalCode: string;
   city: string;
   center: LatLngPoint;
+  radiusMeters: number;
   allDetectedStores: StoreInfo[];
   brandBestStores: StoreInfo[];
   isDetecting: boolean;
   detectionError: string | null;
   quotaExceeded: boolean;
+  onRadiusChange: (radiusMeters: number) => Promise<void> | void;
   onDetectByPostalCode: (postalCode: string, radiusMeters: number, countryCode?: CountryCode) => Promise<void>;
-  onDetectByCoordinates: (lat: number, lng: number, radiusMeters: number, countryCode?: CountryCode) => Promise<void>;
+  onDetectByCoordinates: (
+    lat: number,
+    lng: number,
+    radiusMeters: number,
+    countryCode?: CountryCode,
+    meta?: { postalCode?: string; city?: string; countryCode?: string }
+  ) => Promise<void>;
   onSelectCountry?: (code: CountryCode) => void;
   onGoToComparator: () => void;
 }
@@ -203,7 +212,16 @@ const MapCameraSync: React.FC<{ lat: number; lng: number; radiusMeters: number }
     prevKeyRef.current = key;
 
     map.panTo({ lat, lng });
-    const targetZoom = radiusMeters <= 2500 ? 14 : radiusMeters <= 5500 ? 13 : 12;
+    const targetZoom =
+      radiusMeters <= 2500
+        ? 14
+        : radiusMeters <= 5500
+        ? 13
+        : radiusMeters <= 12000
+        ? 12
+        : radiusMeters <= 22000
+        ? 11
+        : 10;
     map.setZoom(targetZoom);
   }, [map, lat, lng, radiusMeters]);
 
@@ -215,20 +233,24 @@ export const NearbyStoresMapView: React.FC<NearbyStoresMapViewProps> = ({
   postalCode,
   city,
   center,
+  radiusMeters,
   allDetectedStores,
   brandBestStores,
   isDetecting,
   detectionError,
   quotaExceeded,
+  onRadiusChange,
   onDetectByPostalCode,
   onDetectByCoordinates,
   onSelectCountry,
   onGoToComparator,
 }) => {
   const [postalInput, setPostalInput] = useState(postalCode);
-  const [radiusMeters, setRadiusMeters] = useState<number>(5000);
   const [brandFilter, setBrandFilter] = useState<StoreBrand | 'ALL'>('ALL');
-  const [gpsStatus, setGpsStatus] = useState<string | null>(null);
+  const [gpsStatus, setGpsStatus] = useState<{
+    tone: 'success' | 'info' | 'error';
+    text: string;
+  } | null>(null);
   const [isLocatingGps, setIsLocatingGps] = useState(false);
 
   const [selectedStore, setSelectedStore] = useState<StoreInfo | null>(null);
@@ -309,42 +331,49 @@ export const NearbyStoresMapView: React.FC<NearbyStoresMapViewProps> = ({
     await onDetectByPostalCode(postalInput, radiusMeters, countryCode);
   };
 
-  const handleGpsLocate = () => {
-    if (!navigator.geolocation) {
-      setGpsStatus('La géolocalisation n’est pas supportée par votre navigateur.');
-      return;
-    }
-
+  const handleGpsLocate = async () => {
     setIsLocatingGps(true);
     setGpsStatus(null);
     setSelectedStore(null);
     setSelectedMarker(null);
 
-    navigator.geolocation.getCurrentPosition(
-      async (pos) => {
-        setIsLocatingGps(false);
-        setGpsStatus('Position GPS détectée avec succès.');
-        await onDetectByCoordinates(
-          pos.coords.latitude,
-          pos.coords.longitude,
-          radiusMeters,
-          countryCode
-        );
-      },
-      (err) => {
-        setIsLocatingGps(false);
-        if (err.code === err.PERMISSION_DENIED) {
-          setGpsStatus(
-            'Autorisation GPS refusée. Utilisez votre code postal à 5 chiffres ci-contre.'
-          );
-        } else {
-          setGpsStatus(
-            'Impossible d’obtenir votre position GPS. Essayez avec votre code postal.'
-          );
-        }
-      },
-      { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 }
-    );
+    try {
+      const located = await detectUserCoordinates();
+      const targetCountry =
+        located.countryCode && SUPPORTED_COUNTRIES.some((c) => c.code === located.countryCode)
+          ? (located.countryCode as CountryCode)
+          : countryCode;
+
+      await onDetectByCoordinates(located.lat, located.lng, radiusMeters, targetCountry, {
+        postalCode: located.postalCode,
+        city: located.city,
+        countryCode: targetCountry,
+      });
+
+      if (located.source === 'ip') {
+        setGpsStatus({
+          tone: 'info',
+          text: located.city
+            ? `Position approximative détectée via votre connexion (${located.city}${located.postalCode ? ` ${located.postalCode}` : ''}). Vous pouvez affiner avec votre code postal.`
+            : 'Position approximative détectée via votre connexion. Vous pouvez affiner avec votre code postal.',
+        });
+      } else {
+        setGpsStatus({
+          tone: 'success',
+          text: 'Position GPS détectée avec succès.',
+        });
+      }
+    } catch (err) {
+      setGpsStatus({
+        tone: 'error',
+        text:
+          err instanceof Error
+            ? err.message
+            : 'Impossible d’obtenir votre position GPS. Essayez avec votre code postal.',
+      });
+    } finally {
+      setIsLocatingGps(false);
+    }
   };
 
   const handleMarkerClick = useCallback(
@@ -432,13 +461,19 @@ export const NearbyStoresMapView: React.FC<NearbyStoresMapViewProps> = ({
 
             <select
               value={radiusMeters}
-              onChange={(e) => setRadiusMeters(Number(e.target.value))}
+              onChange={(e) => {
+                setSelectedStore(null);
+                setSelectedMarker(null);
+                onRadiusChange(Number(e.target.value));
+              }}
               aria-label="Radius"
               className="px-3 py-2.5 text-xs font-bold rounded-xl border border-stone-200 bg-stone-50 text-stone-700 focus:outline-none"
             >
               <option value={2000}>2 km</option>
               <option value={5000}>5 km</option>
               <option value={10000}>10 km</option>
+              <option value={20000}>20 km</option>
+              <option value={30000}>30 km</option>
             </select>
 
             <button
@@ -474,17 +509,19 @@ export const NearbyStoresMapView: React.FC<NearbyStoresMapViewProps> = ({
         {(gpsStatus || detectionError) && (
           <div
             className={`text-xs px-3.5 py-2.5 rounded-xl border flex items-center gap-2 ${
-              detectionError
+              detectionError || gpsStatus?.tone === 'error'
                 ? 'bg-red-50 border-red-200 text-red-800'
+                : gpsStatus?.tone === 'info'
+                ? 'bg-amber-50 border-amber-200 text-amber-900'
                 : 'bg-emerald-50 border-emerald-200 text-emerald-800'
             }`}
           >
-            {detectionError ? (
+            {detectionError || gpsStatus?.tone === 'error' ? (
               <AlertCircle className="w-4 h-4 shrink-0" />
             ) : (
               <CheckCircle2 className="w-4 h-4 shrink-0" />
             )}
-            <span>{detectionError || gpsStatus}</span>
+            <span>{detectionError || gpsStatus?.text}</span>
           </div>
         )}
 
@@ -533,8 +570,8 @@ export const NearbyStoresMapView: React.FC<NearbyStoresMapViewProps> = ({
             </span>
             <span className="text-stone-500">
               {allDetectedStores.length > 0
-                ? `${allDetectedStores.length} magasin(s) détecté(s) via Google Places`
-                : 'Cliquez sur « Détecter » ou « GPS » pour actualiser la carte'}
+                ? `${allDetectedStores.length} magasin(s) détecté(s) (rayon ${Math.round(radiusMeters / 1000)} km)`
+                : `Cliquez sur « Détecter » ou « GPS » (rayon ${Math.round(radiusMeters / 1000)} km)`}
             </span>
           </div>
 
