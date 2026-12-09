@@ -36,7 +36,8 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
 }) => {
   const [firstName, setFirstName] = useState(user.firstName);
   const [lastName, setLastName] = useState(user.lastName);
-  const [postalCode, setPostalCode] = useState(user.postalCode);
+  const [city, setCity] = useState(user.city || '');
+  const [postalCode, setPostalCode] = useState(user.postalCode || '');
   const [householdSize, setHouseholdSize] = useState(user.householdSize);
   const [favoriteStores, setFavoriteStores] = useState<StoreBrand[]>(user.favoriteStores || ['E.Leclerc', 'Lidl']);
   const [weeklyBudgetGoal, setWeeklyBudgetGoal] = useState(user.weeklyBudgetGoal || 60);
@@ -44,6 +45,24 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
   const [saveSuccess, setSaveSuccess] = useState(false);
 
   if (!isOpen) return null;
+
+  const handlePostalChange = async (value: string) => {
+    setPostalCode(value);
+    const trimmed = value.trim();
+    if (/^\d{5}$/.test(trimmed) && !city.trim()) {
+      try {
+        const res = await fetch(`/api/geo/postal?codePostal=${encodeURIComponent(trimmed)}&country=FR`);
+        if (res.ok) {
+          const data = await res.json();
+          if (data?.city) {
+            setCity(data.city);
+          }
+        }
+      } catch {
+        // Non-blocking
+      }
+    }
+  };
 
   const currentPlan = SUBSCRIPTION_PLANS.find((p) => p.id === user.subscription.tier) || SUBSCRIPTION_PLANS[0];
   const isSubscribed = user.subscription.tier !== 'free';
@@ -63,7 +82,8 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
       await onUpdateProfile({
         firstName,
         lastName,
-        postalCode,
+        city: city.trim(),
+        postalCode: postalCode.trim(),
         householdSize,
         favoriteStores,
         weeklyBudgetGoal,
@@ -179,7 +199,21 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label className="block text-xs font-bold text-stone-700 mb-1 flex items-center gap-1">
+                <MapPin className="w-3.5 h-3.5 text-emerald-600" />
+                Ville
+              </label>
+              <input
+                type="text"
+                value={city}
+                onChange={(e) => setCity(e.target.value)}
+                placeholder="Ex : Lyon, Rodez..."
+                className="w-full px-3 py-2 text-xs rounded-xl border border-stone-200 focus:ring-2 focus:ring-emerald-500 bg-stone-50/40"
+              />
+            </div>
+
             <div>
               <label className="block text-xs font-bold text-stone-700 mb-1 flex items-center gap-1">
                 <MapPin className="w-3.5 h-3.5 text-emerald-600" />
@@ -187,9 +221,10 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
               </label>
               <input
                 type="text"
-                maxLength={5}
+                maxLength={10}
                 value={postalCode}
-                onChange={(e) => setPostalCode(e.target.value)}
+                onChange={(e) => handlePostalChange(e.target.value)}
+                placeholder="Ex : 12290"
                 className="w-full px-3 py-2 text-xs rounded-xl border border-stone-200 focus:ring-2 focus:ring-emerald-500 bg-stone-50/40"
               />
             </div>

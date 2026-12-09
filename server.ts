@@ -383,6 +383,7 @@ interface StoredUser {
   password?: string;
   firstName: string;
   lastName: string;
+  city?: string;
   postalCode: string;
   householdSize: number;
   favoriteStores: string[];
@@ -488,7 +489,8 @@ const INITIAL_USERS: StoredUser[] = [
     password: 'password123',
     firstName: 'Géraldine',
     lastName: 'Pastor',
-    postalCode: '75015',
+    city: '',
+    postalCode: '',
     householdSize: 4,
     favoriteStores: ['E.Leclerc', 'Lidl', 'Carrefour'],
     weeklyBudgetGoal: 65,
@@ -515,6 +517,7 @@ const INITIAL_USERS: StoredUser[] = [
     password: 'password123',
     firstName: 'Julien',
     lastName: 'Dubois',
+    city: 'Lyon 3e',
     postalCode: '69003',
     householdSize: 2,
     favoriteStores: ['Lidl', 'Aldi'],
@@ -553,6 +556,7 @@ app.post("/api/auth/register", (req, res) => {
       password,
       firstName,
       lastName,
+      city,
       postalCode,
       householdSize,
       favoriteStores,
@@ -591,7 +595,8 @@ app.post("/api/auth/register", (req, res) => {
       password: password || 'default123',
       firstName: firstName.trim(),
       lastName: (lastName || '').trim(),
-      postalCode: postalCode || '75015',
+      city: (city || '').trim(),
+      postalCode: (postalCode || '').trim(),
       householdSize: Number(householdSize) || 2,
       favoriteStores: Array.isArray(favoriteStores) && favoriteStores.length ? favoriteStores : ['E.Leclerc', 'Lidl'],
       weeklyBudgetGoal: Number(weeklyBudgetGoal) || 60,
@@ -660,7 +665,7 @@ app.post("/api/auth/login", (req, res) => {
 // Update Profile
 app.put("/api/auth/profile", (req, res) => {
   try {
-    const { userId, firstName, lastName, postalCode, householdSize, favoriteStores, weeklyBudgetGoal } = req.body;
+    const { userId, firstName, lastName, city, postalCode, householdSize, favoriteStores, weeklyBudgetGoal } = req.body;
     const userIndex = usersStore.findIndex((u) => u.id === userId);
     if (userIndex === -1) {
       return res.status(404).json({ error: "Utilisateur non trouvé." });
@@ -670,7 +675,8 @@ app.put("/api/auth/profile", (req, res) => {
       ...usersStore[userIndex],
       ...(firstName && { firstName: firstName.trim() }),
       ...(lastName !== undefined && { lastName: lastName.trim() }),
-      ...(postalCode && { postalCode }),
+      ...(city !== undefined && { city: String(city).trim() }),
+      ...(postalCode !== undefined && { postalCode: String(postalCode).trim() }),
       ...(householdSize && { householdSize: Number(householdSize) }),
       ...(favoriteStores && { favoriteStores }),
       ...(weeklyBudgetGoal && { weeklyBudgetGoal: Number(weeklyBudgetGoal) }),

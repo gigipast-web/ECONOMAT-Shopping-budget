@@ -249,6 +249,7 @@ export function useNearbyStores() {
           city: extractCityFromAddress(place.formattedAddress || rawAddr, fallbackCity),
           address: rawAddr,
           distanceKm,
+          distanceVerified: true,
           hasDrive:
             brand === 'E.Leclerc' ||
             brand === 'Carrefour' ||
@@ -289,10 +290,16 @@ export function useNearbyStores() {
 
           const baseFallback = DEFAULT_STORES.find((d) => d.brand === brand) || DEFAULT_STORES[0];
           return {
-            ...baseFallback,
+            id: `ref-fr-${brand.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
+            brand,
+            name: `${brand} (réf. nationale)`,
+            type: baseFallback.type,
             postalCode,
             city,
-            address: `${baseFallback.address} — secteur ${city} (${radiusKmLabel} km)`,
+            address: `Non détecté dans un rayon de ${radiusKmLabel} km`,
+            distanceKm: 0,
+            distanceVerified: false,
+            hasDrive: baseFallback.hasDrive,
             source: 'default',
           };
         });
@@ -318,12 +325,13 @@ export function useNearbyStores() {
       return countryCfg.popularChains.slice(0, 5).map((chainName, idx) => ({
         id: `intl-${countryCode}-${idx}`,
         brand: chainName,
-        name: `${chainName} — ${city}`,
+        name: `${chainName} (réf. secteur)`,
         type: 'Supermarché',
         postalCode,
         city,
         address: `Secteur ${city} (${postalCode}) — rayon ${radiusKmLabel} km`,
-        distanceKm: Math.round((1.2 + idx * 0.7) * 10) / 10,
+        distanceKm: 0,
+        distanceVerified: false,
         hasDrive: idx % 2 === 0,
         source: 'default',
       }));
@@ -413,13 +421,14 @@ export function useNearbyStores() {
 
         const cappedRadius = Math.min(50000, Math.max(1000, radiusMeters));
 
+        // 1. Primary supermarket search (avoids tiny convenience stores filling the 20-slot cap)
         const nearbyRes = await activePlacesLib.Place.searchNearby({
           fields,
           locationRestriction: {
             center: { lat, lng },
             radius: cappedRadius,
           },
-          includedTypes: ['supermarket', 'grocery_store'],
+          includedTypes: ['supermarket'],
           maxResultCount: 20,
           rankPreference: activePlacesLib.SearchNearbyRankPreference.DISTANCE,
           language: countryCfg.language || 'fr',
@@ -436,25 +445,73 @@ export function useNearbyStores() {
           countryCode
         );
 
-        const matchedBrandsCount = new Set(mappedStores.map((s) => s.brand)).size;
-        if (matchedBrandsCount < 4 || (cappedRadius >= 15000 && mappedStores.length < 15)) {
+        // 2. If few supermarkets found nearby (e.g. rural towns), also check grocery stores
+        if (mappedStores.length < 5) {
           try {
-            const chainQuery = countryCfg.popularChains.slice(0, 5).join(' ');
-            const queryTerm = countryCode === 'FR' ? 'supermarché hypermarché' : 'supermarket';
-            const textRes = await activePlacesLib.Place.searchByText({
+            const groceryRes = await activePlacesLib.Place.searchNearby({
               fields,
-              textQuery: `${chainQuery} ${queryTerm} ${fallbackCity}`,
-              includedType: 'supermarket',
-              locationBias: {
+              locationRestriction: {
                 center: { lat, lng },
-                radius: Math.min(50000, Math.max(cappedRadius, 20000)),
+                radius: cappedRadius,
               },
-              maxResultCount: 20,
+              includedTypes: ['grocery_store'],
+              maxResultCount: 15,
+              rankPreference: activePlacesLib.SearchNearbyRankPreference.DISTANCE,
               language: countryCfg.language || 'fr',
               region: countryCode,
               internalUsageAttributionIds: ['gmp_mcp_codeassist_v1_aistudio'],
             });
-            collectedPlaces = [...collectedPlaces, ...(textRes.places || [])];
+            collectedPlaces = [...collectedPlaces, ...(groceryRes.places || [])];
+            mappedStores = mapPlacesToStores(
+              collectedPlaces,
+              { lat, lng },
+              fallbackPostal,
+              fallbackCity,
+              countryCode
+            );
+          } catch (gErr) {
+            if (isQuotaError(gErr)) {
+              window.dispatchEvent(new CustomEvent('gmp-quota-exceeded'));
+            }
+          }
+        }
+
+        // 3. Targeted search per missing major chain inside the radius so regional hypermarkets are never missed
+        const targetBrands =
+          countryCode === 'FR' ? FRANCE_TARGET_BRANDS : countryCfg.popularChains.slice(0, 4);
+        const foundBrandsSet = new Set(mappedStores.map((s) => s.brand));
+        const missingBrands = targetBrands.filter((b) => !foundBrandsSet.has(b)).slice(0, 4);
+
+        if (missingBrands.length > 0 && cappedRadius >= 5000) {
+          try {
+            const textResults = await Promise.all(
+              missingBrands.map((brand) =>
+                activePlacesLib.Place.searchByText({
+                  fields,
+                  textQuery: `${brand} ${fallbackCity}`,
+                  includedType: 'supermarket',
+                  locationBias: {
+                    center: { lat, lng },
+                    radius: cappedRadius,
+                  },
+                  maxResultCount: 5,
+                  language: countryCfg.language || 'fr',
+                  region: countryCode,
+                  internalUsageAttributionIds: ['gmp_mcp_codeassist_v1_aistudio'],
+                }).catch((textErr) => {
+                  if (isQuotaError(textErr)) {
+                    window.dispatchEvent(new CustomEvent('gmp-quota-exceeded'));
+                  }
+                  return { places: [] };
+                })
+              )
+            );
+
+            for (const tr of textResults) {
+              if (tr?.places?.length) {
+                collectedPlaces.push(...tr.places);
+              }
+            }
             mappedStores = mapPlacesToStores(
               collectedPlaces,
               { lat, lng },
@@ -469,9 +526,8 @@ export function useNearbyStores() {
           }
         }
 
-        const maxRadiusKm = (cappedRadius / 1000) * 1.12;
-        const withinRadius = mappedStores.filter((s) => s.distanceKm <= maxRadiusKm);
-        const finalStores = withinRadius.length > 0 ? withinRadius : mappedStores;
+        const maxRadiusKm = cappedRadius / 1000 + 0.5;
+        const finalStores = mappedStores.filter((s) => s.distanceKm <= maxRadiusKm);
 
         const resolvedPostal =
           meta?.postalCode || reverseGeo?.postalCode || finalStores[0]?.postalCode || fallbackPostal;

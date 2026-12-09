@@ -127,7 +127,7 @@ export const Header: React.FC<HeaderProps> = ({
                 className="flex items-center gap-1 text-xs bg-stone-100 hover:bg-stone-200 px-2 py-1.5 rounded-lg text-stone-700 font-medium"
               >
                 <MapPin className="w-3.5 h-3.5 text-emerald-600" />
-                <span>{countryCfg.flag} {postalCode}</span>
+                <span>{countryCfg.flag} {detectedCity || postalCode || t('header.zone')}</span>
               </button>
 
               {currentUser ? (
@@ -183,7 +183,13 @@ export const Header: React.FC<HeaderProps> = ({
               <div>
                 <div className="font-semibold text-stone-900 leading-tight">
                   {countryCfg.flag}{' '}
-                  {detectedCity ? `${detectedCity} (${postalCode})` : `${t('header.zone')} : ${postalCode}`}
+                  {detectedCity
+                    ? postalCode
+                      ? `${detectedCity} (${postalCode})`
+                      : detectedCity
+                    : postalCode
+                    ? `${t('header.zone')} : ${postalCode}`
+                    : t('header.zone')}
                 </div>
                 <div className="text-[11px] text-stone-500">
                   {countryCfg.popularChains.slice(0, 3).join(' • ')}…

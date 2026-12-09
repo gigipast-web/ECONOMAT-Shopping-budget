@@ -237,6 +237,13 @@ export function computeBasketComparison(
 
   const storeNamesMap: Record<string, string> = { ...defaultStoreNamesMap };
   const storeDistances: Record<string, number> = { ...defaultStoreDistances };
+  const storeDistanceVerified: Record<string, boolean> = {
+    Lidl: true,
+    'E.Leclerc': true,
+    Aldi: true,
+    Intermarché: true,
+    Carrefour: true,
+  };
 
   if (stores && stores.length > 0) {
     storeBrands.forEach((brand) => {
@@ -246,6 +253,9 @@ export function computeBasketComparison(
       if (matching.length > 0) {
         storeNamesMap[brand] = matching[0].name;
         storeDistances[brand] = matching[0].distanceKm;
+        storeDistanceVerified[brand] =
+          matching[0].distanceVerified !== false &&
+          (matching[0].source === 'google_places' || matching[0].distanceKm > 0);
       }
     });
   }
@@ -300,6 +310,7 @@ export function computeBasketComparison(
       storeBrand: brand,
       storeName: storeNamesMap[brand],
       distanceKm: storeDistances[brand],
+      distanceVerified: storeDistanceVerified[brand],
       totalCashCheckout: Math.round(totalCashCheckout * 100) / 100,
       totalRecipeCost: Math.round(totalRecipeCost * 100) / 100,
       itemsAvailableCount,
@@ -414,8 +425,19 @@ export function computeBasketComparison(
   );
   const activeStoresCount = activeBrandsList.length;
 
+  const verifiedActiveDistances = activeBrandsList
+    .filter((b) => storeDistanceVerified[b] && storeDistances[b] > 0)
+    .map((b) => storeDistances[b]);
+
   const extraDistanceKm =
-    activeStoresCount > 1
+    activeStoresCount > 1 && verifiedActiveDistances.length > 1
+      ? Math.max(
+          0.5,
+          (verifiedActiveDistances.reduce((sum, d) => sum + d, 0) -
+            Math.min(...verifiedActiveDistances)) *
+            0.65
+        )
+      : activeStoresCount > 1
       ? Math.max(
           1.2,
           activeBrandsList.reduce((sum, b) => sum + (storeDistances[b] || 2), 0) * 0.6

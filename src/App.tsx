@@ -40,13 +40,29 @@ import { I18nProvider, normalizeAppLanguage, useI18n } from './i18n/I18nContext'
 import { SUPPORTED_LANGUAGES } from './i18n/translations';
 import { Utensils, X, Sparkles, AlertTriangle } from 'lucide-react';
 
+function getInitialUser(): UserProfile | null {
+  const saved = localStorage.getItem('economat_user');
+  if (!saved) return INITIAL_DEMO_USER;
+  try {
+    const parsed: UserProfile = JSON.parse(saved);
+    if (parsed.id === 'usr_geraldine' && parsed.postalCode === '75015' && !parsed.city) {
+      return { ...parsed, postalCode: '', city: '' };
+    }
+    return parsed;
+  } catch {
+    return INITIAL_DEMO_USER;
+  }
+}
+
 function EconomatAppContent() {
   const { countryCode, setCountryCode, setLanguage, t } = useI18n();
+  // Authentication & Subscription State (initialized first so active zone uses registration city)
+  const [currentUser, setCurrentUser] = useState<UserProfile | null>(getInitialUser);
   // Navigation & State
   const [activeTab, setActiveTab] = useState<ActiveTab>('home');
-  const [postalCode, setPostalCode] = useState<string>('75015');
-  const [detectedCity, setDetectedCity] = useState<string>('Paris 15e');
-  const [mapCenter, setMapCenter] = useState<LatLngPoint>({ lat: 48.8422, lng: 2.2997 });
+  const [postalCode, setPostalCode] = useState<string>(() => getInitialUser()?.postalCode || '');
+  const [detectedCity, setDetectedCity] = useState<string>(() => getInitialUser()?.city || '');
+  const [mapCenter, setMapCenter] = useState<LatLngPoint>({ lat: 46.603354, lng: 1.888334 });
   const [searchRadiusMeters, setSearchRadiusMeters] = useState<number>(20000);
   const [weeklyBudget, setWeeklyBudget] = useState<number>(60);
   const [stores, setStores] = useState<StoreInfo[]>(INITIAL_STORES);
@@ -62,11 +78,6 @@ function EconomatAppContent() {
     detectByCoordinates,
   } = useNearbyStores();
 
-  // Authentication & Subscription State
-  const [currentUser, setCurrentUser] = useState<UserProfile | null>(() => {
-    const saved = localStorage.getItem('economat_user');
-    return saved ? JSON.parse(saved) : INITIAL_DEMO_USER;
-  });
   const [isAuthModalOpen, setIsAuthModalOpen] = useState<boolean>(false);
   const [authModalMode, setAuthModalMode] = useState<'register' | 'login'>('register');
   const [authTierChoice, setAuthTierChoice] = useState<SubscriptionTier>('club_premium');
@@ -108,10 +119,13 @@ function EconomatAppContent() {
   const [isLocationModalOpen, setIsLocationModalOpen] = useState<boolean>(false);
   const [deductionNotice, setDeductionNotice] = useState<PantryDeductionSummary | null>(null);
 
-  // Sync user state with localStorage & global preferences
+  // Sync user state with localStorage & global preferences (including registration city/postalCode)
   useEffect(() => {
     if (currentUser) {
       localStorage.setItem('economat_user', JSON.stringify(currentUser));
+      if (currentUser.city !== undefined && currentUser.city !== detectedCity && currentUser.city.trim()) {
+        setDetectedCity(currentUser.city.trim());
+      }
       if (currentUser.postalCode && currentUser.postalCode !== postalCode) {
         setPostalCode(currentUser.postalCode);
       }
@@ -122,6 +136,25 @@ function EconomatAppContent() {
       localStorage.removeItem('economat_user');
     }
   }, [currentUser]);
+
+  // Automatically geocode user's registration postal code on initial load when present
+  useEffect(() => {
+    const userPostal = currentUser?.postalCode?.trim();
+    const userCity = currentUser?.city?.trim();
+    if (!userPostal) return;
+    let cancelled = false;
+    detectByPostalCode(userPostal, searchRadiusMeters, countryCode).then((res) => {
+      if (cancelled || !res) return;
+      setPostalCode(res.postalCode);
+      setDetectedCity(userCity || res.city);
+      setMapCenter(res.center);
+      setAllDetectedStores(res.allDetectedStores);
+      setStores(res.brandBestStores);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // Save recipes & pantry to localStorage
   useEffect(() => {
@@ -160,7 +193,8 @@ function EconomatAppContent() {
   const handleDetectPostalCode = async (
     newCode: string,
     radiusMeters = searchRadiusMeters,
-    targetCountry?: CountryCode
+    targetCountry?: CountryCode,
+    preferredCity?: string
   ) => {
     const activeCountry = targetCountry || countryCode;
     const res = await detectByPostalCode(newCode, radiusMeters, activeCountry);
@@ -170,18 +204,19 @@ function EconomatAppContent() {
       setCountryCode(resolvedCountry);
       setLanguage(normalizeAppLanguage(getCountryConfig(resolvedCountry).language));
     }
+    const finalCity = preferredCity?.trim() || res.city;
     setPostalCode(res.postalCode);
-    setDetectedCity(res.city);
+    setDetectedCity(finalCity);
     setMapCenter(res.center);
     setAllDetectedStores(res.allDetectedStores);
     setStores(res.brandBestStores);
     const countryFlag = getCountryConfig(resolvedCountry).flag;
     if (res.allDetectedStores.length > 0) {
       showToast(
-        `${countryFlag} ${res.allDetectedStores.length} — ${res.city} (${res.postalCode})`
+        `${countryFlag} ${res.allDetectedStores.length} — ${finalCity} (${res.postalCode})`
       );
     } else {
-      showToast(`${countryFlag} ${res.city} (${res.postalCode})`);
+      showToast(`${countryFlag} ${finalCity} (${res.postalCode})`);
     }
   };
 
@@ -241,8 +276,21 @@ function EconomatAppContent() {
     setIsAuthModalOpen(true);
   };
 
+  const syncActiveZoneFromUser = (user: UserProfile) => {
+    const userCity = user.city?.trim() || '';
+    const userPostal = user.postalCode?.trim() || '';
+    if (userCity) {
+      setDetectedCity(userCity);
+    }
+    if (userPostal) {
+      setPostalCode(userPostal);
+      void handleDetectPostalCode(userPostal, searchRadiusMeters, countryCode, userCity || undefined);
+    }
+  };
+
   const handleAuthSuccess = (user: UserProfile, message?: string) => {
     setCurrentUser(user);
+    syncActiveZoneFromUser(user);
     if (message) {
       showToast(message);
     }
@@ -264,6 +312,7 @@ function EconomatAppContent() {
       if (res.ok) {
         const data = await res.json();
         setCurrentUser(data.user);
+        syncActiveZoneFromUser(data.user);
         showToast('Profil mis à jour.');
         return;
       }
@@ -271,10 +320,12 @@ function EconomatAppContent() {
       // Offline fallback
     }
 
-    setCurrentUser({
+    const nextUser = {
       ...currentUser,
       ...updated,
-    });
+    };
+    setCurrentUser(nextUser);
+    syncActiveZoneFromUser(nextUser);
     showToast('Profil mis à jour.');
   };
 
@@ -743,6 +794,7 @@ function EconomatAppContent() {
           currentCity={detectedCity}
           radiusMeters={searchRadiusMeters}
           stores={stores}
+          detectedStores={allDetectedStores}
           isDetecting={isDetecting}
           detectionError={detectionError}
           onClose={() => setIsLocationModalOpen(false)}
@@ -777,7 +829,12 @@ function EconomatAppContent() {
             <span>{t('footer.sources')}</span>
             <span>•</span>
             <span>
-              {t('footer.activeZone')} {getCountryConfig(countryCode).flag} {detectedCity} ({postalCode})
+              {t('footer.activeZone')} {getCountryConfig(countryCode).flag}{' '}
+              {detectedCity
+                ? postalCode
+                  ? `${detectedCity} (${postalCode})`
+                  : detectedCity
+                : postalCode || currentUser?.city || 'Ma zone'}
             </span>
             <span>•</span>
             <button

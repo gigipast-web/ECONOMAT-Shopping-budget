@@ -42,13 +42,32 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [password, setPassword] = useState('');
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
-  const [postalCode, setPostalCode] = useState('75015');
+  const [city, setCity] = useState('');
+  const [postalCode, setPostalCode] = useState('');
   const [householdSize, setHouseholdSize] = useState<number>(3);
   const [selectedStores, setSelectedStores] = useState<StoreBrand[]>(['E.Leclerc', 'Lidl']);
   const [chosenTier, setChosenTier] = useState<SubscriptionTier>(initialSelectedTier);
   const [billingCycle, setBillingCycle] = useState<'monthly' | 'annual'>('annual');
 
   if (!isOpen) return null;
+
+  const handlePostalChange = async (value: string) => {
+    setPostalCode(value);
+    const trimmed = value.trim();
+    if (/^\d{5}$/.test(trimmed) && !city.trim()) {
+      try {
+        const res = await fetch(`/api/geo/postal?codePostal=${encodeURIComponent(trimmed)}&country=FR`);
+        if (res.ok) {
+          const data = await res.json();
+          if (data?.city) {
+            setCity(data.city);
+          }
+        }
+      } catch {
+        // Non-blocking
+      }
+    }
+  };
 
   const toggleStore = (store: StoreBrand) => {
     setSelectedStores((prev) =>
@@ -80,7 +99,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           password: password || 'default123',
           firstName,
           lastName,
-          postalCode,
+          city: city.trim(),
+          postalCode: postalCode.trim(),
           householdSize,
           favoriteStores: selectedStores,
           weeklyBudgetGoal: 60,
@@ -103,7 +123,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         email,
         firstName,
         lastName,
-        postalCode,
+        city: city.trim(),
+        postalCode: postalCode.trim(),
         householdSize,
         favoriteStores: selectedStores,
         weeklyBudgetGoal: 60,
@@ -327,7 +348,22 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               </div>
 
               {/* Foyer & Zone géographique */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+                <div>
+                  <label className="block text-xs font-bold text-stone-700 mb-1 flex items-center gap-1">
+                    <MapPin className="w-3.5 h-3.5 text-emerald-600" />
+                    Ville <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={city}
+                    onChange={(e) => setCity(e.target.value)}
+                    placeholder="Ex : Lyon, Rodez..."
+                    className="w-full px-3 py-2 text-sm rounded-xl border border-stone-200 focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-stone-50/50"
+                  />
+                </div>
+
                 <div>
                   <label className="block text-xs font-bold text-stone-700 mb-1 flex items-center gap-1">
                     <MapPin className="w-3.5 h-3.5 text-emerald-600" />
@@ -335,10 +371,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   </label>
                   <input
                     type="text"
-                    maxLength={5}
+                    maxLength={10}
                     value={postalCode}
-                    onChange={(e) => setPostalCode(e.target.value)}
-                    placeholder="75015"
+                    onChange={(e) => handlePostalChange(e.target.value)}
+                    placeholder="Ex : 12290"
                     className="w-full px-3 py-2 text-sm rounded-xl border border-stone-200 focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-stone-50/50"
                   />
                 </div>

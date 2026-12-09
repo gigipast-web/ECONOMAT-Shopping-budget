@@ -119,7 +119,11 @@ export const ShoppingComparator: React.FC<ShoppingComparatorProps> = ({
             {t('comp.title')}
           </div>
           <h1 className="text-xl sm:text-2xl font-black text-stone-900">
-            {detectedCity ? `${detectedCity} • ${postalCode}` : postalCode}
+            {detectedCity
+              ? postalCode
+                ? `${detectedCity} • ${postalCode}`
+                : detectedCity
+              : postalCode || 'Ma zone'}
           </h1>
           <p className="text-xs sm:text-sm text-stone-600 max-w-2xl">
             {t('comp.subtitle')}
@@ -338,7 +342,13 @@ export const ShoppingComparator: React.FC<ShoppingComparatorProps> = ({
 
                         <div className="flex items-center gap-1 text-xs text-stone-500 mb-3">
                           <MapPin className="w-3.5 h-3.5 text-stone-400 shrink-0" />
-                          <span className="line-clamp-1">{store.storeName} ({store.distanceKm} km)</span>
+                          <span className="line-clamp-1">
+                            {store.storeName} (
+                            {store.distanceVerified !== false && store.distanceKm > 0
+                              ? `${store.distanceKm} km`
+                              : 'hors rayon'}
+                            )
+                          </span>
                         </div>
 
                         {/* Cost comparison: Cash checkout vs real recipe portion */}
@@ -580,7 +590,7 @@ export const ShoppingComparator: React.FC<ShoppingComparatorProps> = ({
                       Panier Multi-Magasins : {comparison.optimizedMultiStore.totalCashCheckout.toFixed(2)} €
                     </h3>
                     <p className="text-xs text-emerald-100 max-w-xl">
-                      En achetant chaque ingrédient au magasin le moins cher de votre zone ({postalCode}), vous réalisez une économie directe. L’application vous indique si le déplacement en vaut la chandelle.
+                      En achetant chaque ingrédient au magasin le moins cher de votre zone ({detectedCity || postalCode || 'locale'}), vous réalisez une économie directe. L’application vous indique si le déplacement en vaut la chandelle.
                     </p>
                   </div>
 
@@ -988,8 +998,8 @@ export const ShoppingComparator: React.FC<ShoppingComparatorProps> = ({
             title="Liste de courses — Menu de la semaine"
             subtitle={
               isMultiStore
-                ? `Optimisation Multi-Magasins • ${detectedCity ? `${detectedCity} (${postalCode})` : postalCode}`
-                : `Courses chez ${selectedStoreSummary.storeBrand} • ${detectedCity ? `${detectedCity} (${postalCode})` : postalCode}`
+                ? `Optimisation Multi-Magasins • ${detectedCity ? (postalCode ? `${detectedCity} (${postalCode})` : detectedCity) : postalCode || 'Ma zone'}`
+                : `Courses chez ${selectedStoreSummary.storeBrand} • ${detectedCity ? (postalCode ? `${detectedCity} (${postalCode})` : detectedCity) : postalCode || 'Ma zone'}`
             }
             meals={selectedRecipes.map((r) => ({
               title: r.title,

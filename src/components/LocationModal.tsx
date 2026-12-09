@@ -24,6 +24,7 @@ interface LocationModalProps {
   currentCity: string;
   radiusMeters: number;
   stores: StoreInfo[];
+  detectedStores?: StoreInfo[];
   isDetecting?: boolean;
   detectionError?: string | null;
   onClose: () => void;
@@ -50,6 +51,7 @@ export const LocationModal: React.FC<LocationModalProps> = ({
   currentCity,
   radiusMeters,
   stores,
+  detectedStores = [],
   isDetecting = false,
   detectionError,
   onClose,
@@ -156,7 +158,13 @@ export const LocationModal: React.FC<LocationModalProps> = ({
                 {t('loc.title')}
               </h2>
               <p className="text-xs text-stone-500">
-                {t('loc.activeZone')} {countryCfg.flag} {currentCity} ({currentPostalCode}) • {t('loc.currencyLabel')} {countryCfg.currency}
+                {t('loc.activeZone')} {countryCfg.flag}{' '}
+                {currentCity
+                  ? currentPostalCode
+                    ? `${currentCity} (${currentPostalCode})`
+                    : currentCity
+                  : currentPostalCode || 'Ma zone'}{' '}
+                • {t('loc.currencyLabel')} {countryCfg.currency}
               </p>
             </div>
           </div>
@@ -308,50 +316,62 @@ export const LocationModal: React.FC<LocationModalProps> = ({
         )}
 
         {/* Stores identified in current zone */}
-        <div className="space-y-2 pt-2 border-t border-stone-100">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold text-stone-500 uppercase tracking-wider">
-              {t('map.detectedStores', { count: stores.length })} ({currentPostalCode} • {Math.round(radiusMeters / 1000)} km)
-            </span>
-            {onOpenStoresMap && (
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  onOpenStoresMap();
-                }}
-                className="text-[11px] font-bold text-emerald-700 hover:text-emerald-800 flex items-center gap-1"
-              >
-                <MapIcon className="w-3.5 h-3.5" />
-                <span>{t('loc.viewMapBtn')} →</span>
-              </button>
-            )}
-          </div>
-
-          <div className="space-y-2">
-            {stores.map((s) => (
-              <div
-                key={s.id}
-                className="p-3 bg-stone-50 rounded-xl border border-stone-200 flex items-center justify-between text-xs gap-2"
-              >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <Building2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                  <div className="min-w-0">
-                    <span className="font-bold text-stone-900 block truncate">{s.name}</span>
-                    <span className="text-[11px] text-stone-500 block truncate">{s.address}</span>
-                  </div>
-                </div>
-                <div className="text-right shrink-0">
-                  <span className="font-bold text-stone-700">{s.distanceKm} km</span>
-                  <div className="text-[10px] text-emerald-700 font-semibold flex items-center gap-1 justify-end">
-                    <CheckCircle2 className="w-3 h-3" />
-                    {s.source === 'google_places' ? 'Google Places' : 'Référencé'}
-                  </div>
-                </div>
+        {(() => {
+          const displayedStores = (detectedStores.length > 0 ? detectedStores : stores)
+            .slice(0, 12);
+          return (
+            <div className="space-y-2 pt-2 border-t border-stone-100">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-bold text-stone-500 uppercase tracking-wider">
+                  {t('map.detectedStores', { count: displayedStores.length })} (
+                  {currentPostalCode || currentCity || 'secteur'} • {Math.round(radiusMeters / 1000)} km)
+                </span>
+                {onOpenStoresMap && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenStoresMap();
+                    }}
+                    className="text-[11px] font-bold text-emerald-700 hover:text-emerald-800 flex items-center gap-1"
+                  >
+                    <MapIcon className="w-3.5 h-3.5" />
+                    <span>{t('loc.viewMapBtn')} →</span>
+                  </button>
+                )}
               </div>
-            ))}
-          </div>
-        </div>
+
+              <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
+                {displayedStores.map((s) => {
+                  const hasDistance = s.distanceVerified !== false && s.distanceKm > 0;
+                  return (
+                    <div
+                      key={s.id}
+                      className="p-3 bg-stone-50 rounded-xl border border-stone-200 flex items-center justify-between text-xs gap-2"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <Building2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                        <div className="min-w-0">
+                          <span className="font-bold text-stone-900 block truncate">{s.name}</span>
+                          <span className="text-[11px] text-stone-500 block truncate">{s.address}</span>
+                        </div>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <span className="font-bold text-stone-700">
+                          {hasDistance ? `${s.distanceKm} km` : 'Hors rayon'}
+                        </span>
+                        <div className="text-[10px] text-emerald-700 font-semibold flex items-center gap-1 justify-end">
+                          <CheckCircle2 className="w-3 h-3" />
+                          {s.source === 'google_places' ? 'Google Places' : 'Référencé'}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })()}
 
         <div className="text-[11px] text-stone-400 text-center">
           Détection en direct Europe &amp; États-Unis via Google Places, Zippopotam, Nominatim &amp; Open Prices.

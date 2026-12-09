@@ -101,7 +101,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
               className="px-5 py-3 rounded-xl bg-emerald-950/60 hover:bg-emerald-950/80 text-amber-200 font-bold text-xs sm:text-sm border border-amber-300/35 flex items-center gap-2 transition backdrop-blur-xs"
             >
               <MapPin className="w-4 h-4 text-amber-300" />
-              {t('home.ctaMap', { postalCode })}
+              {t('home.ctaMap', { postalCode: currentUser?.city || postalCode || 'ma zone' })}
             </button>
           </div>
         </div>
@@ -143,7 +143,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
             {t('home.pillar2Desc')}
           </p>
           <div className="text-xs font-bold text-emerald-700 flex items-center gap-1 pt-1">
-            {t('home.pillar2Cta', { postalCode })} <ArrowRight className="w-3.5 h-3.5" />
+            {t('home.pillar2Cta', { postalCode: currentUser?.city || postalCode || 'ma zone' })} <ArrowRight className="w-3.5 h-3.5" />
           </div>
         </div>
 

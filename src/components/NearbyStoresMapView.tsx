@@ -402,7 +402,12 @@ export const NearbyStoresMapView: React.FC<NearbyStoresMapViewProps> = ({
               {t('map.title')}
             </div>
             <h1 className="text-xl sm:text-2xl font-black text-stone-900">
-              {countryCfg.flag} {city} ({postalCode})
+              {countryCfg.flag}{' '}
+              {city
+                ? postalCode
+                  ? `${city} (${postalCode})`
+                  : city
+                : postalCode || 'Choisissez votre zone'}
             </h1>
             <p className="text-xs sm:text-sm text-stone-600 max-w-2xl">
               {t('map.subtitle')}
@@ -592,7 +597,10 @@ export const NearbyStoresMapView: React.FC<NearbyStoresMapViewProps> = ({
                 />
 
                 {/* User / Postal Center Marker */}
-                <AdvancedMarker position={center} title={`Votre zone : ${city} (${postalCode})`}>
+                <AdvancedMarker
+                  position={center}
+                  title={`Votre zone : ${city || postalCode || 'Ma zone'}`}
+                >
                   <Pin
                     background="#059669"
                     borderColor="#064e3b"
@@ -680,10 +688,14 @@ export const NearbyStoresMapView: React.FC<NearbyStoresMapViewProps> = ({
 
         {/* Store List Column */}
         <div className="lg:col-span-5 bg-white/95 rounded-3xl p-5 border border-amber-200/80 shadow-sm space-y-3">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-col gap-0.5">
             <h2 className="font-extrabold text-sm text-stone-900">
               {t('map.detectedStores', { count: filteredStores.length })}
             </h2>
+            <p className="text-[11px] text-stone-500">
+              Distances à vol d’oiseau depuis {city || postalCode || 'votre position'}
+              {city && postalCode ? ` (${postalCode})` : ''}
+            </p>
           </div>
 
           <div className="space-y-2.5 max-h-[420px] overflow-y-auto pr-1">
@@ -751,7 +763,9 @@ export const NearbyStoresMapView: React.FC<NearbyStoresMapViewProps> = ({
 
                   <div className="text-right shrink-0">
                     <div className="text-sm font-black text-emerald-700">
-                      {store.distanceKm} km
+                      {store.distanceVerified !== false && store.distanceKm > 0
+                        ? `${store.distanceKm} km`
+                        : 'Hors rayon'}
                     </div>
                     <div className="text-[10px] text-stone-400">{store.type}</div>
                   </div>
@@ -846,7 +860,7 @@ export const NearbyStoresMapView: React.FC<NearbyStoresMapViewProps> = ({
                       )}
                     </div>
 
-                    {closestStore && (
+                    {closestStore && closestStore.distanceVerified !== false && closestStore.distanceKm > 0 && (
                       <div className="text-[11px] text-stone-600 flex items-center gap-1 truncate">
                         <MapPin className="w-3 h-3 text-emerald-600 shrink-0" />
                         <span className="truncate">

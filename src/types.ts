@@ -85,6 +85,7 @@ export interface Store {
   city: string;
   address: string;
   distanceKm: number;
+  distanceVerified?: boolean;
   hasDrive: boolean;
   lat?: number;
   lng?: number;
@@ -184,6 +185,7 @@ export interface SingleStoreBasketSummary {
   storeBrand: StoreBrand;
   storeName: string;
   distanceKm: number;
+  distanceVerified?: boolean;
   totalCashCheckout: number; // What you actually pay at the cash register
   totalRecipeCost: number; // Theoretical cost of the used portions
   itemsAvailableCount: number;
@@ -292,6 +294,7 @@ export interface UserProfile {
   firstName: string;
   lastName: string;
   email: string;
+  city?: string;
   postalCode: string;
   householdSize: number;
   favoriteStores: StoreBrand[];
