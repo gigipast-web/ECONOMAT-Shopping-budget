@@ -1737,6 +1737,377 @@ app.get("/api/promos/local", async (req, res) => {
   }
 });
 
+// Cache for store-specific daily food promotions (30 minutes TTL)
+const storeDailyPromosCache = new Map<
+  string,
+  { expiresAt: number; payload: Record<string, unknown> }
+>();
+
+// Daily food promotions for a clicked store (Open Prices + Gemini Google Search Grounding)
+app.get("/api/promos/store", async (req, res) => {
+  try {
+    const rawBrand = typeof req.query.brand === "string" ? req.query.brand.trim().slice(0, 60) : "";
+    const rawStoreName =
+      typeof req.query.storeName === "string" ? req.query.storeName.trim().slice(0, 100) : "";
+    const rawPostal =
+      typeof req.query.postalCode === "string" ? req.query.postalCode.trim().slice(0, 16) : "";
+    const rawCity = typeof req.query.city === "string" ? req.query.city.trim().slice(0, 60) : "";
+    const rawCountry =
+      typeof req.query.country === "string" ? req.query.country.trim().toUpperCase() : "FR";
+    const country = ALLOWED_COUNTRIES.has(rawCountry) ? rawCountry : "FR";
+    const countryDefaultCurrency: Record<string, string> = {
+      FR: "EUR",
+      BE: "EUR",
+      DE: "EUR",
+      ES: "EUR",
+      IT: "EUR",
+      NL: "EUR",
+      PT: "EUR",
+      AT: "EUR",
+      US: "USD",
+      GB: "GBP",
+      CH: "CHF",
+      PL: "PLN",
+      SE: "SEK",
+      NO: "NOK",
+    };
+    const rawCurrency =
+      typeof req.query.currency === "string" ? req.query.currency.trim().toUpperCase() : "";
+    const inferredCurrency = rawCurrency || countryDefaultCurrency[country] || "EUR";
+    const currency = ["EUR", "USD", "GBP", "CHF", "PLN", "SEK", "NOK"].includes(inferredCurrency)
+      ? inferredCurrency
+      : "EUR";
+    const forceRefresh = req.query.force === "true";
+
+    const brand = rawBrand || rawStoreName || "Supermarché";
+    const storeName = rawStoreName || brand;
+    const city = rawCity || (rawPostal ? `Secteur ${rawPostal}` : "");
+
+    const now = new Date();
+    const todayIso = now.toISOString().split("T")[0];
+    const dateLabel = now.toLocaleDateString("fr-FR", {
+      weekday: "long",
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+    });
+
+    const cacheKey = `${country}|${currency}|${brand.toLowerCase()}|${city.toLowerCase()}|${todayIso}`;
+    if (!forceRefresh) {
+      const cached = storeDailyPromosCache.get(cacheKey);
+      if (cached && cached.expiresAt > Date.now()) {
+        return res.json(cached.payload);
+      }
+    }
+
+    type StorePromo = {
+      id: string;
+      storeBrand: string;
+      storeName?: string;
+      productName: string;
+      brandName?: string;
+      category: string;
+      promoPrice: number;
+      originalPrice?: number;
+      discountLabel: string;
+      unitPriceLabel?: string;
+      validUntil: string;
+      source: string;
+      sourceUrl?: string;
+      isTodayPromo: boolean;
+      dateRecorded: string;
+      city: string;
+    };
+
+    const normalizeToken = (s: string) =>
+      s
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/[^a-z0-9]/g, "");
+
+    const targetBrandToken = normalizeToken(brand);
+
+    // 1. Live Open Prices check for matching brand/store
+    const fetchOpenPricesForStore = async (): Promise<StorePromo[]> => {
+      const results: StorePromo[] = [];
+      try {
+        const opUrl = new URL("https://prices.openfoodfacts.org/api/v1/prices");
+        opUrl.searchParams.set("price_is_discounted", "true");
+        opUrl.searchParams.set("currency", currency);
+        opUrl.searchParams.set("page_size", "80");
+        opUrl.searchParams.set("order_by", "-date");
+
+        const opRes = await fetch(opUrl.toString(), {
+          signal: AbortSignal.timeout(4500),
+          headers: { Accept: "application/json", "User-Agent": "Economat-PWA/1.0" },
+        });
+        if (!opRes.ok) return results;
+
+        const opData = (await opRes.json()) as {
+          items?: Array<{
+            id?: number;
+            product_name?: string;
+            product?: { product_name?: string; brands?: string };
+            price?: number;
+            price_without_discount?: number | null;
+            discount_type?: string | null;
+            date?: string;
+            location?: {
+              osm_name?: string;
+              osm_brand?: string;
+              osm_address_city?: string;
+              osm_address_country_code?: string;
+            };
+          }>;
+        };
+
+        for (const item of opData.items || []) {
+          const itemCountry = item.location?.osm_address_country_code?.toUpperCase();
+          if (itemCountry && itemCountry !== country) continue;
+          if (!itemCountry && country !== "FR") continue;
+          if (typeof item.price !== "number" || item.price <= 0 || item.price > 250) continue;
+
+          const locLabel = `${item.location?.osm_name || ""} ${item.location?.osm_brand || ""}`.trim();
+          const detectedBrand = matchInternationalBrandName(locLabel);
+          const locToken = normalizeToken(locLabel);
+          const detectedToken = detectedBrand ? normalizeToken(detectedBrand) : "";
+
+          const brandMatches =
+            (detectedToken &&
+              (detectedToken === targetBrandToken ||
+                detectedToken.includes(targetBrandToken) ||
+                targetBrandToken.includes(detectedToken))) ||
+            (targetBrandToken.length >= 3 && locToken.includes(targetBrandToken));
+
+          if (!brandMatches) continue;
+
+          const productName =
+            item.product?.product_name?.trim() || item.product_name?.trim() || "";
+          if (!productName) continue;
+
+          const orig =
+            typeof item.price_without_discount === "number" &&
+            item.price_without_discount > item.price
+              ? item.price_without_discount
+              : undefined;
+          const pct = orig
+            ? Math.max(5, Math.round(((orig - item.price) / orig) * 100))
+            : null;
+
+          results.push({
+            id: `op-store-${item.id ?? results.length + 1}`,
+            storeBrand: brand,
+            storeName,
+            productName: productName.slice(0, 80),
+            brandName: item.product?.brands?.split(",")[0]?.trim() || undefined,
+            category: item.discount_type ? `Promo (${item.discount_type})` : "Relevé citoyen",
+            promoPrice: Math.round(item.price * 100) / 100,
+            originalPrice: orig ? Math.round(orig * 100) / 100 : undefined,
+            discountLabel: pct ? `-${pct}%` : "Promo relevée",
+            validUntil: "Relevé récent",
+            source: "Open Prices",
+            isTodayPromo: true,
+            dateRecorded: item.date || todayIso,
+            city: item.location?.osm_address_city || city,
+          });
+          if (results.length >= 4) break;
+        }
+      } catch {
+        // Non-blocking Open Prices lookup
+      }
+      return results;
+    };
+
+    // 2. Gemini Google Search Grounding for today's food promos at this brand/store
+    const fetchGroundedStoreDeals = async (): Promise<{
+      deals: StorePromo[];
+      groundingSources: Array<{ title: string; url: string }>;
+      geminiError: string | null;
+    }> => {
+      if (!process.env.GEMINI_API_KEY) {
+        return {
+          deals: [],
+          groundingSources: [],
+          geminiError: "Recherche web en direct non configurée (clé serveur manquante).",
+        };
+      }
+
+      try {
+        const ai = getGemini();
+        const locationContext = [storeName, city, rawPostal, country].filter(Boolean).join(", ");
+        const prompt = `Nous sommes le ${dateLabel} (${todayIso}).
+Recherche sur le web les promotions alimentaires actuelles du jour (catalogue, prospectus de la semaine en cours, offres anti-gaspi ou carte de fidélité) valables aujourd'hui chez l'enseigne "${brand}" (${locationContext}).
+
+RÈGLES STRICTES :
+1. UNIQUEMENT des produits ALIMENTAIRES du quotidien (fruits & légumes, boucherie/volaille, poissonnerie, fromages/produits laitiers, épicerie salée/sucrée, boulangerie, boissons). Zéro produit non-alimentaire.
+2. Donne jusqu'à 8 promotions alimentaires réalistes et actuelles trouvées pour cette enseigne (${brand}) en devise ${currency}.
+3. Réponds EXCLUSIVEMENT avec un objet JSON valide (sans texte ni bloc markdown autour) respectant ce format :
+{
+  "deals": [
+    {
+      "productName": "Nom précis du produit et format (ex: Filets de poulet 1 kg)",
+      "brandName": "Marque ou gamme",
+      "category": "Fruits & Légumes | Boucherie & Volaille | Crèmerie & Fromages | Épicerie | Boissons",
+      "promoPrice": 6.49,
+      "originalPrice": 8.99,
+      "discountLabel": "-28%",
+      "unitPriceLabel": "6,49 €/kg",
+      "validUntil": "Offre du jour / Catalogue en cours"
+    }
+  ]
+}`;
+
+        const response = await ai.models.generateContent({
+          model: "gemini-4-hydrogen",
+          contents: prompt,
+          config: {
+            tools: [{ googleSearch: {} }],
+          },
+        });
+
+        const rawText = (response.text || "").trim();
+        const cleaned = rawText
+          .replace(/^```(?:json)?\s*/i, "")
+          .replace(/\s*```$/i, "")
+          .trim();
+
+        const jsonMatch = cleaned.match(/\{[\s\S]*\}/);
+        const parsed = jsonMatch ? JSON.parse(jsonMatch[0]) : { deals: [] };
+        const rawDeals = Array.isArray(parsed.deals) ? parsed.deals : [];
+
+        const chunks = response.candidates?.[0]?.groundingMetadata?.groundingChunks || [];
+        const groundingSources: Array<{ title: string; url: string }> = [];
+        const seenUrls = new Set<string>();
+        for (const chunk of chunks) {
+          const uri = chunk?.web?.uri;
+          const title = chunk?.web?.title;
+          if (uri && !seenUrls.has(uri)) {
+            seenUrls.add(uri);
+            groundingSources.push({
+              title: title || brand,
+              url: uri,
+            });
+          }
+        }
+
+        const primarySourceUrl = groundingSources[0]?.url;
+
+        const deals: StorePromo[] = rawDeals
+          .filter(
+            (d: any) =>
+              d &&
+              typeof d.productName === "string" &&
+              d.productName.trim().length > 1 &&
+              typeof d.promoPrice === "number" &&
+              Number.isFinite(d.promoPrice) &&
+              d.promoPrice > 0 &&
+              d.promoPrice < 500
+          )
+          .slice(0, 8)
+          .map((d: any, idx: number) => {
+            const orig =
+              typeof d.originalPrice === "number" &&
+              Number.isFinite(d.originalPrice) &&
+              d.originalPrice > d.promoPrice
+                ? Math.round(d.originalPrice * 100) / 100
+                : undefined;
+
+            return {
+              id: `today-${targetBrandToken}-${idx}-${todayIso}`,
+              storeBrand: brand,
+              storeName,
+              productName: String(d.productName).trim().slice(0, 90),
+              brandName:
+                typeof d.brandName === "string" && d.brandName.trim()
+                  ? d.brandName.trim().slice(0, 40)
+                  : undefined,
+              category:
+                typeof d.category === "string" && d.category.trim()
+                  ? d.category.trim().slice(0, 40)
+                  : "Alimentaire",
+              promoPrice: Math.round(d.promoPrice * 100) / 100,
+              originalPrice: orig,
+              discountLabel:
+                typeof d.discountLabel === "string" && d.discountLabel.trim()
+                  ? d.discountLabel.trim().slice(0, 24)
+                  : orig
+                  ? `-${Math.max(5, Math.round(((orig - d.promoPrice) / orig) * 100))}%`
+                  : "Promo du jour",
+              unitPriceLabel:
+                typeof d.unitPriceLabel === "string" && d.unitPriceLabel.trim()
+                  ? d.unitPriceLabel.trim().slice(0, 28)
+                  : undefined,
+              validUntil:
+                typeof d.validUntil === "string" && d.validUntil.trim()
+                  ? d.validUntil.trim().slice(0, 40)
+                  : `Valable aujourd'hui (${now.toLocaleDateString("fr-FR", {
+                      day: "numeric",
+                      month: "short",
+                    })})`,
+              source: groundingSources.length > 0 ? "Catalogue du jour" : "Promo du jour",
+              sourceUrl: primarySourceUrl,
+              isTodayPromo: true,
+              dateRecorded: todayIso,
+              city,
+            };
+          });
+
+        return { deals, groundingSources: groundingSources.slice(0, 5), geminiError: null };
+      } catch (err: any) {
+        console.error("Store daily promos Gemini error:", err?.message || err);
+        return {
+          deals: [],
+          groundingSources: [],
+          geminiError: "Impossible d'interroger les offres web du jour pour le moment.",
+        };
+      }
+    };
+
+    const [openPricesDeals, grounded] = await Promise.all([
+      fetchOpenPricesForStore(),
+      fetchGroundedStoreDeals(),
+    ]);
+
+    const seenNames = new Set<string>();
+    const combinedPromos: StorePromo[] = [];
+    for (const promo of [...grounded.deals, ...openPricesDeals]) {
+      const key = normalizeToken(promo.productName).slice(0, 24);
+      if (key && seenNames.has(key)) continue;
+      if (key) seenNames.add(key);
+      combinedPromos.push(promo);
+    }
+
+    const payload = {
+      brand,
+      storeName,
+      city,
+      postalCode: rawPostal,
+      countryCode: country,
+      currency,
+      dateLabel,
+      openPricesCount: openPricesDeals.length,
+      promos: combinedPromos,
+      groundingSources: grounded.groundingSources,
+      geminiError: grounded.geminiError,
+    };
+
+    if (combinedPromos.length > 0 && !grounded.geminiError) {
+      storeDailyPromosCache.set(cacheKey, {
+        expiresAt: Date.now() + 30 * 60 * 1000,
+        payload,
+      });
+    }
+
+    return res.json(payload);
+  } catch (error) {
+    console.error("Store promos error:", error);
+    return res
+      .status(500)
+      .json({ error: "Erreur lors de la récupération des promotions du magasin." });
+  }
+});
+
 // -------------------------------------------------------------
 // Pantry Product Scanner (Gemini Vision + Open Food Facts Barcode)
 // -------------------------------------------------------------

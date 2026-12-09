@@ -25,6 +25,8 @@ export interface CookingCostResult {
   energyType: 'electricity' | 'gas' | 'none';
   powerWatts: number;
   powerKw: number;
+  loadFactor: number;
+  effectivePowerKw: number;
   durationMinutes: number;
   durationHours: number;
   totalKwh: number;
@@ -36,12 +38,30 @@ export interface CookingCostResult {
   formulaDescription: string;
 }
 
+function getDefaultCategoryLoadFactor(category?: UserAppliance['category']): number {
+  switch (category) {
+    case 'oven':
+      return 0.65;
+    case 'hob':
+      return 0.60;
+    case 'air_fryer':
+      return 0.75;
+    case 'pressure_cooker':
+      return 0.50;
+    case 'microwave':
+      return 0.90;
+    default:
+      return 0.70;
+  }
+}
+
 export function calculateCookingCost(
   method: CookingMethod | string,
   durationMinutes: number,
   settings: UserEnergySettings,
   customPowerWatts?: number,
-  customEnergyType?: 'electricity' | 'gas'
+  customEnergyType?: 'electricity' | 'gas',
+  loadFactorOverride?: number
 ): CookingCostResult {
   const predefined = COOKING_EQUIPMENTS.find((e) => e.id === method);
   const customApp = settings.customAppliances?.find((a) => a.id === method);
@@ -67,6 +87,8 @@ export function calculateCookingCost(
       energyType: 'none',
       powerWatts: 0,
       powerKw: 0,
+      loadFactor: 0,
+      effectivePowerKw: 0,
       durationMinutes,
       durationHours: 0,
       totalKwh: 0,
@@ -76,15 +98,22 @@ export function calculateCookingCost(
     };
   }
 
+  const loadFactor =
+    loadFactorOverride !== undefined
+      ? Math.max(0.1, Math.min(1, loadFactorOverride))
+      : predefined?.defaultLoadFactor ?? getDefaultCategoryLoadFactor(customApp?.category);
+
   const powerKw = defaultWatts / 1000;
+  const effectivePowerKw = powerKw * loadFactor;
   const durationHours = durationMinutes / 60;
-  const totalKwh = powerKw * durationHours;
+  const totalKwh = effectivePowerKw * durationHours;
   const totalTherms = totalKwh / KWH_PER_THERM;
 
   let estimatedCost = 0;
   let formulaDescription = '';
   let effectivePricePerKwh = 0;
   let effectivePricePerTherm = 0;
+  const loadPctText = loadFactor < 0.995 ? ` × ${Math.round(loadFactor * 100)}% (thermostat)` : '';
 
   if (energyType === 'gas') {
     const isTherm = settings.gasPricingUnit === 'therm';
@@ -93,14 +122,14 @@ export function calculateCookingCost(
 
     if (isTherm) {
       estimatedCost = totalTherms * effectivePricePerTherm;
-      formulaDescription = `${powerKw.toFixed(1)} kW × ${durationHours.toFixed(
+      formulaDescription = `${powerKw.toFixed(1)} kW${loadPctText} × ${durationHours.toFixed(
         2
       )} h = ${totalKwh.toFixed(2)} kWh (${totalTherms.toFixed(
         3
       )} therms) × ${effectivePricePerTherm.toFixed(2)} €/therm = ${estimatedCost.toFixed(2)} €`;
     } else {
       estimatedCost = totalKwh * effectivePricePerKwh;
-      formulaDescription = `${powerKw.toFixed(1)} kW × ${durationHours.toFixed(
+      formulaDescription = `${powerKw.toFixed(1)} kW${loadPctText} × ${durationHours.toFixed(
         2
       )} h = ${totalKwh.toFixed(2)} kWh × ${effectivePricePerKwh.toFixed(
         4
@@ -109,7 +138,7 @@ export function calculateCookingCost(
   } else {
     effectivePricePerKwh = settings.electricityPricePerKwh;
     estimatedCost = totalKwh * effectivePricePerKwh;
-    formulaDescription = `${powerKw.toFixed(1)} kW × ${durationHours.toFixed(
+    formulaDescription = `${powerKw.toFixed(1)} kW${loadPctText} × ${durationHours.toFixed(
       2
     )} h = ${totalKwh.toFixed(2)} kWh × ${effectivePricePerKwh.toFixed(
       4
@@ -121,6 +150,8 @@ export function calculateCookingCost(
     energyType,
     powerWatts: defaultWatts,
     powerKw,
+    loadFactor,
+    effectivePowerKw,
     durationMinutes,
     durationHours,
     totalKwh,

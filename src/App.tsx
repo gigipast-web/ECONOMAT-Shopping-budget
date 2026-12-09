@@ -69,7 +69,15 @@ function EconomatAppContent() {
   const [allDetectedStores, setAllDetectedStores] = useState<StoreInfo[]>([]);
   const [quotaExceeded, setQuotaExceeded] = useState<boolean>(false);
   const [isLogoModalOpen, setIsLogoModalOpen] = useState<boolean>(false);
-  const [energySettings, setEnergySettings] = useState<UserEnergySettings>(DEFAULT_ENERGY_SETTINGS);
+  const [energySettings, setEnergySettings] = useState<UserEnergySettings>(() => {
+    const saved = localStorage.getItem('economat_energy_settings');
+    if (!saved) return DEFAULT_ENERGY_SETTINGS;
+    try {
+      return { ...DEFAULT_ENERGY_SETTINGS, ...JSON.parse(saved) };
+    } catch {
+      return DEFAULT_ENERGY_SETTINGS;
+    }
+  });
 
   const {
     isDetecting,
@@ -164,6 +172,10 @@ function EconomatAppContent() {
   useEffect(() => {
     localStorage.setItem('economat_pantry', JSON.stringify(pantryItems));
   }, [pantryItems]);
+
+  useEffect(() => {
+    localStorage.setItem('economat_energy_settings', JSON.stringify(energySettings));
+  }, [energySettings]);
 
   // Listen for Case A Google Maps Platform quota exceeded signal
   useEffect(() => {

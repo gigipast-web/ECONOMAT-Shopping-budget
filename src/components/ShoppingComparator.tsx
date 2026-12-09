@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ShoppingBag,
   Store as StoreIcon,
@@ -19,8 +19,12 @@ import {
   TrendingDown,
   Info,
   Printer,
+  Tag,
+  Loader2,
 } from 'lucide-react';
 import {
+  GroundingSource,
+  LocalPromoItem,
   PantryItem,
   Recipe,
   UserEnergySettings,
@@ -33,6 +37,7 @@ import {
   computeBasketComparison,
 } from '../utils/calculator';
 import { NORMALIZED_PRODUCT_CATALOG } from '../data/initialData';
+import { getCountryConfig } from '../data/countries';
 import { useI18n } from '../i18n/I18nContext';
 import { PrintShoppingListModal, PrintableBuyItem } from './PrintShoppingListModal';
 
@@ -61,12 +66,23 @@ export const ShoppingComparator: React.FC<ShoppingComparatorProps> = ({
   onRemoveRecipe,
   onAddRecipe,
 }) => {
-  const { t } = useI18n();
+  const { t, countryCode, currencySymbol } = useI18n();
   const [basketMode, setBasketMode] = useState<'single_store' | 'multi_store' | 'unit_pricing'>('single_store');
   const [selectedSingleStore, setSelectedSingleStore] = useState<StoreBrand>('E.Leclerc');
   const [customServingsMap, setCustomServingsMap] = useState<Record<string, number>>({});
   const [inspectingIngredientKey, setInspectingIngredientKey] = useState<string | null>(null);
   const [isPrintModalOpen, setIsPrintModalOpen] = useState(false);
+
+  const [storePromos, setStorePromos] = useState<LocalPromoItem[]>([]);
+  const [storePromoSources, setStorePromoSources] = useState<GroundingSource[]>([]);
+  const [storePromoDate, setStorePromoDate] = useState<string>('');
+  const [isLoadingStorePromos, setIsLoadingStorePromos] = useState(false);
+  const promosCacheRef = useRef<
+    Record<
+      string,
+      { promos: LocalPromoItem[]; sources: GroundingSource[]; dateLabel: string }
+    >
+  >({});
 
   // Servings multiplier helper
   const handleServingsChange = (recipeId: string, delta: number) => {
@@ -108,6 +124,77 @@ export const ShoppingComparator: React.FC<ShoppingComparatorProps> = ({
   const activeInspectionProduct = inspectingIngredientKey
     ? NORMALIZED_PRODUCT_CATALOG[inspectingIngredientKey]
     : null;
+
+  useEffect(() => {
+    if (basketMode !== 'single_store' || !selectedStoreSummary) return;
+    const brand = selectedStoreSummary.storeBrand;
+    const storeName = selectedStoreSummary.storeName;
+    const cityVal = detectedCity || '';
+    const cacheKey = `${countryCode}|${brand}|${cityVal}|${postalCode}`;
+
+    if (promosCacheRef.current[cacheKey]) {
+      const cached = promosCacheRef.current[cacheKey];
+      setStorePromos(cached.promos);
+      setStorePromoSources(cached.sources);
+      setStorePromoDate(cached.dateLabel);
+      setIsLoadingStorePromos(false);
+      return;
+    }
+
+    let cancelled = false;
+    setIsLoadingStorePromos(true);
+
+    const activeCurrency = getCountryConfig(countryCode).currency;
+    const params = new URLSearchParams({
+      brand,
+      storeName,
+      city: cityVal,
+      postalCode,
+      country: countryCode,
+      currency: activeCurrency,
+    });
+
+    fetch(`/api/promos/store?${params.toString()}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (cancelled || !data) return;
+        const promosList: LocalPromoItem[] = Array.isArray(data.promos) ? data.promos : [];
+        const sourcesList: GroundingSource[] = Array.isArray(data.groundingSources)
+          ? data.groundingSources
+          : [];
+        const dateLabel: string = data.dateLabel || '';
+        setStorePromos(promosList);
+        setStorePromoSources(sourcesList);
+        setStorePromoDate(dateLabel);
+        if (promosList.length > 0 && !data.geminiError) {
+          promosCacheRef.current[cacheKey] = {
+            promos: promosList,
+            sources: sourcesList,
+            dateLabel,
+          };
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setStorePromos([]);
+          setStorePromoSources([]);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoadingStorePromos(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    basketMode,
+    countryCode,
+    detectedCity,
+    postalCode,
+    selectedStoreSummary?.storeBrand,
+    selectedStoreSummary?.storeName,
+  ]);
 
   return (
     <div className="space-y-6">
@@ -426,6 +513,96 @@ export const ShoppingComparator: React.FC<ShoppingComparatorProps> = ({
                       </div>
                     </div>
                   </div>
+                </div>
+
+                {/* Daily food promos strip for clicked store */}
+                <div className="rounded-2xl bg-amber-50/70 border border-amber-200/90 p-4 space-y-3">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <Tag className="w-4 h-4 text-amber-600 shrink-0" />
+                      <span className="font-extrabold text-xs sm:text-sm text-stone-900">
+                        Promos alimentaires du jour chez {selectedStoreSummary.storeBrand}
+                      </span>
+                      {storePromoDate && (
+                        <span className="text-[11px] text-stone-500">({storePromoDate})</span>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={onOpenMap}
+                      className="text-xs font-bold text-emerald-700 hover:text-emerald-800 inline-flex items-center gap-1 self-start sm:self-auto"
+                    >
+                      <span>Voir tout sur la carte</span>
+                      <ChevronRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+
+                  {isLoadingStorePromos ? (
+                    <div className="flex items-center gap-2 text-xs text-stone-500 py-2">
+                      <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-600" />
+                      <span>
+                        Chargement des promos alimentaires du jour chez {selectedStoreSummary.storeBrand}...
+                      </span>
+                    </div>
+                  ) : storePromos.length > 0 ? (
+                    <>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                        {storePromos.slice(0, 4).map((promo) => (
+                          <div
+                            key={promo.id}
+                            className="bg-white rounded-xl p-3 border border-amber-200/80 flex flex-col justify-between gap-1.5"
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <span className="font-bold text-xs text-stone-900 line-clamp-2">
+                                {promo.productName}
+                              </span>
+                              <span className="shrink-0 text-[10px] font-black px-1.5 py-0.5 rounded-full bg-rose-100 text-rose-800">
+                                {promo.discountLabel}
+                              </span>
+                            </div>
+                            <div className="flex items-baseline justify-between pt-1">
+                              <div className="flex items-baseline gap-1.5">
+                                <span className="text-sm font-black text-emerald-700">
+                                  {promo.promoPrice.toFixed(2)} {currencySymbol}
+                                </span>
+                                {promo.originalPrice && (
+                                  <span className="text-[11px] text-stone-400 line-through">
+                                    {promo.originalPrice.toFixed(2)} {currencySymbol}
+                                  </span>
+                                )}
+                              </div>
+                              {promo.unitPriceLabel && (
+                                <span className="text-[10px] text-stone-500">
+                                  {promo.unitPriceLabel}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                      {storePromoSources.length > 0 && (
+                        <div className="flex flex-wrap items-center gap-2 text-[10px] text-stone-500">
+                          <span>Sources :</span>
+                          {storePromoSources.slice(0, 3).map((src, i) => (
+                            <a
+                              key={`${src.url}-${i}`}
+                              href={src.url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 text-blue-600 hover:underline font-semibold"
+                            >
+                              <span className="max-w-[160px] truncate">{src.title}</span>
+                              <ExternalLink className="w-2.5 h-2.5 shrink-0" />
+                            </a>
+                          ))}
+                        </div>
+                      )}
+                    </>
+                  ) : (
+                    <p className="text-xs text-stone-500">
+                      Cliquez sur « Voir tout sur la carte » pour consulter ou actualiser les promos locales autour de votre zone.
+                    </p>
+                  )}
                 </div>
 
                 {/* Items Table */}

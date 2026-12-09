@@ -14,7 +14,8 @@ export interface CookingEquipment {
   id: CookingMethod;
   label: string;
   energyType: 'electricity' | 'gas' | 'none';
-  defaultPowerWatts: number; // Watts (e.g. 2000 for oven, 1800 for induction, 2200 for gas equiv)
+  defaultPowerWatts: number; // Puissance nominale crête en Watts
+  defaultLoadFactor?: number; // Facteur de charge réel moyen (cycles thermostat / mijotage)
   description: string;
 }
 
@@ -31,10 +32,10 @@ export interface UserAppliance {
 }
 
 export interface UserEnergySettings {
-  electricityPricePerKwh: number; // e.g. 0.2516 €/kWh (tarif bleu réglementé 2026)
-  gasPricePerKwh: number; // e.g. 0.112 €/kWh
+  electricityPricePerKwh: number; // Tarif réglementé EDF Base TTC 2026 (~0.2001 €/kWh)
+  gasPricePerKwh: number; // Prix repère CRE gaz cuisson/ECS TTC 2026 (~0.2016 €/kWh)
   gasPricingUnit?: 'kwh' | 'therm'; // Default is 'kwh'
-  gasPricePerTherm?: number; // e.g. 3.28 €/therm (1 therm ~ 29.3 kWh)
+  gasPricePerTherm?: number; // e.g. 5.91 €/therm (1 therm = 29.3001 kWh)
   preferredEquipments: {
     oven: CookingMethod;
     hob: CookingMethod;
@@ -96,6 +97,11 @@ export interface Store {
   source?: 'google_places' | 'default';
 }
 
+export interface GroundingSource {
+  title: string;
+  url: string;
+}
+
 export interface LocalPromoItem {
   id: string;
   storeBrand: StoreBrand;
@@ -109,7 +115,9 @@ export interface LocalPromoItem {
   discountLabel: string;
   unitPriceLabel?: string;
   validUntil: string;
-  source: 'Open Prices' | 'Catalogue enseigne';
+  source: 'Open Prices' | 'Catalogue enseigne' | 'Promo du jour' | 'Recherche Web' | string;
+  sourceUrl?: string;
+  isTodayPromo?: boolean;
   dateRecorded: string;
   city?: string;
 }

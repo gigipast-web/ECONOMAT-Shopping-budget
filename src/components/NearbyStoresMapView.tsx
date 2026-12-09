@@ -21,8 +21,10 @@ import {
   Sparkles,
   CheckCircle2,
   Globe2,
+  RefreshCw,
+  Calendar,
 } from 'lucide-react';
-import { LocalPromoItem, StoreBrand, StoreInfo } from '../types';
+import { GroundingSource, LocalPromoItem, StoreBrand, StoreInfo } from '../types';
 import { LatLngPoint } from '../hooks/useNearbyStores';
 import { CountryCode, SUPPORTED_COUNTRIES, getCountryConfig } from '../data/countries';
 import { useI18n } from '../i18n/I18nContext';
@@ -260,6 +262,25 @@ export const NearbyStoresMapView: React.FC<NearbyStoresMapViewProps> = ({
   const [promos, setPromos] = useState<LocalPromoItem[]>([]);
   const [openPricesCount, setOpenPricesCount] = useState<number>(0);
   const [isLoadingPromos, setIsLoadingPromos] = useState(false);
+
+  const [storeDailyPromos, setStoreDailyPromos] = useState<LocalPromoItem[]>([]);
+  const [storeGroundingSources, setStoreGroundingSources] = useState<GroundingSource[]>([]);
+  const [storePromosDateLabel, setStorePromosDateLabel] = useState<string>('');
+  const [storePromosError, setStorePromosError] = useState<string | null>(null);
+  const [isLoadingStorePromos, setIsLoadingStorePromos] = useState(false);
+  const storePromosCacheRef = useRef<
+    Record<
+      string,
+      {
+        promos: LocalPromoItem[];
+        groundingSources: GroundingSource[];
+        dateLabel: string;
+        geminiError: string | null;
+      }
+    >
+  >({});
+  const promosSectionRef = useRef<HTMLDivElement | null>(null);
+
   const { t, getCountryName } = useI18n();
 
   const countryCfg = getCountryConfig(countryCode);
@@ -322,6 +343,86 @@ export const NearbyStoresMapView: React.FC<NearbyStoresMapViewProps> = ({
       cancelled = true;
     };
   }, [countryCode, countryCfg.currency, postalCode, city]);
+
+  const fetchStoreDailyPromos = useCallback(
+    async (store: StoreInfo, force = false) => {
+      const storeCity = store.city || city || '';
+      const cacheKey = `${countryCode}|${countryCfg.currency}|${store.brand}|${storeCity}|${postalCode}`;
+
+      if (!force && storePromosCacheRef.current[cacheKey]) {
+        const cached = storePromosCacheRef.current[cacheKey];
+        setStoreDailyPromos(cached.promos);
+        setStoreGroundingSources(cached.groundingSources);
+        setStorePromosDateLabel(cached.dateLabel);
+        setStorePromosError(cached.geminiError);
+        setIsLoadingStorePromos(false);
+        return;
+      }
+
+      setIsLoadingStorePromos(true);
+      setStorePromosError(null);
+
+      try {
+        const params = new URLSearchParams({
+          brand: store.brand || store.name,
+          storeName: store.name,
+          city: storeCity,
+          postalCode: store.postalCode || postalCode,
+          country: countryCode,
+          currency: countryCfg.currency,
+        });
+        if (force) params.set('force', 'true');
+
+        const res = await fetch(`/api/promos/store?${params.toString()}`);
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data?.error || 'Erreur lors du chargement des promos du jour.');
+        }
+
+        const nextPromos: LocalPromoItem[] = Array.isArray(data.promos) ? data.promos : [];
+        const nextSources: GroundingSource[] = Array.isArray(data.groundingSources)
+          ? data.groundingSources
+          : [];
+        const nextDateLabel: string = data.dateLabel || '';
+        const nextGeminiError: string | null = data.geminiError || null;
+
+        setStoreDailyPromos(nextPromos);
+        setStoreGroundingSources(nextSources);
+        setStorePromosDateLabel(nextDateLabel);
+        setStorePromosError(nextGeminiError);
+
+        if (nextPromos.length > 0 && !nextGeminiError) {
+          storePromosCacheRef.current[cacheKey] = {
+            promos: nextPromos,
+            groundingSources: nextSources,
+            dateLabel: nextDateLabel,
+            geminiError: null,
+          };
+        }
+      } catch (err) {
+        setStoreDailyPromos([]);
+        setStoreGroundingSources([]);
+        setStorePromosError(
+          err instanceof Error
+            ? err.message
+            : 'Impossible de charger les promotions du jour pour ce magasin.'
+        );
+      } finally {
+        setIsLoadingStorePromos(false);
+      }
+    },
+    [city, countryCfg.currency, countryCode, postalCode]
+  );
+
+  useEffect(() => {
+    if (!selectedStore) {
+      setStoreDailyPromos([]);
+      setStoreGroundingSources([]);
+      setStorePromosError(null);
+      return;
+    }
+    fetchStoreDailyPromos(selectedStore, false);
+  }, [selectedStore, fetchStoreDailyPromos]);
 
   const handleSearchSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -627,7 +728,7 @@ export const NearbyStoresMapView: React.FC<NearbyStoresMapViewProps> = ({
                       setSelectedMarker(null);
                     }}
                   >
-                    <div className="p-1 max-w-[230px] space-y-1.5 text-stone-900">
+                    <div className="p-1 max-w-[265px] space-y-2 text-stone-900">
                       <div className="flex items-center justify-between gap-2">
                         <span
                           className={`text-[10px] font-black px-2 py-0.5 rounded border ${
@@ -637,7 +738,9 @@ export const NearbyStoresMapView: React.FC<NearbyStoresMapViewProps> = ({
                           {selectedStore.brand}
                         </span>
                         <span className="text-xs font-extrabold text-emerald-700">
-                          {selectedStore.distanceKm} km
+                          {selectedStore.distanceVerified !== false && selectedStore.distanceKm > 0
+                            ? `${selectedStore.distanceKm} km`
+                            : 'Hors rayon'}
                         </span>
                       </div>
                       <div className="font-bold text-xs leading-snug">
@@ -657,12 +760,62 @@ export const NearbyStoresMapView: React.FC<NearbyStoresMapViewProps> = ({
                           )}
                         </div>
                       )}
+
+                      {/* Aperçu promos alimentaires du jour */}
+                      <div className="pt-1.5 border-t border-stone-200 space-y-1.5">
+                        <div className="flex items-center justify-between text-[10px] font-extrabold text-amber-800 uppercase tracking-wide">
+                          <span className="flex items-center gap-1">
+                            <Tag className="w-3 h-3 text-amber-600" />
+                            Promos alimentaires du jour
+                          </span>
+                        </div>
+
+                        {isLoadingStorePromos ? (
+                          <div className="flex items-center gap-1.5 text-[11px] text-stone-500 py-1">
+                            <Loader2 className="w-3 h-3 animate-spin text-emerald-600" />
+                            <span>Recherche des offres du jour...</span>
+                          </div>
+                        ) : storeDailyPromos.length > 0 ? (
+                          <div className="space-y-1">
+                            {storeDailyPromos.slice(0, 3).map((p) => (
+                              <div
+                                key={p.id}
+                                className="flex items-center justify-between gap-2 text-[11px] bg-stone-50 rounded-lg px-2 py-1 border border-stone-100"
+                              >
+                                <span className="truncate font-semibold text-stone-800">
+                                  {p.productName}
+                                </span>
+                                <span className="shrink-0 font-black text-emerald-700">
+                                  {p.promoPrice.toFixed(2)} {countryCfg.currencySymbol}
+                                </span>
+                              </div>
+                            ))}
+                            <button
+                              type="button"
+                              onClick={() =>
+                                promosSectionRef.current?.scrollIntoView({
+                                  behavior: 'smooth',
+                                  block: 'start',
+                                })
+                              }
+                              className="w-full mt-1 py-1 px-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold transition text-center"
+                            >
+                              Voir les {storeDailyPromos.length} promos du jour ↓
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="text-[11px] text-stone-500">
+                            {storePromosError || 'Aucune promo relevée pour cette enseigne.'}
+                          </div>
+                        )}
+                      </div>
+
                       {selectedStore.googleMapsUri && (
                         <a
                           href={selectedStore.googleMapsUri}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-600 hover:underline pt-1"
+                          className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-600 hover:underline pt-0.5"
                         >
                           <span>Itinéraire Google Maps</span>
                           <ExternalLink className="w-3 h-3" />
@@ -706,7 +859,15 @@ export const NearbyStoresMapView: React.FC<NearbyStoresMapViewProps> = ({
               return (
                 <div
                   key={store.id}
-                  onClick={() => setSelectedStore(store)}
+                  onClick={() => {
+                    setSelectedStore(store);
+                    setTimeout(() => {
+                      promosSectionRef.current?.scrollIntoView({
+                        behavior: 'smooth',
+                        block: 'nearest',
+                      });
+                    }, 120);
+                  }}
                   className={`p-3.5 rounded-2xl border transition cursor-pointer flex items-start justify-between gap-3 ${
                     isSelected
                       ? 'bg-emerald-50/70 border-emerald-500 shadow-xs'
@@ -739,13 +900,21 @@ export const NearbyStoresMapView: React.FC<NearbyStoresMapViewProps> = ({
                       {store.address}
                     </div>
 
-                    <div className="flex items-center gap-3 pt-0.5 text-[11px]">
+                    <div className="flex items-center gap-3 pt-0.5 text-[11px] flex-wrap">
                       {typeof store.rating === 'number' && (
                         <span className="flex items-center gap-1 text-amber-600 font-bold">
                           <Star className="w-3 h-3 fill-amber-400" />
                           {store.rating.toFixed(1)}
                         </span>
                       )}
+                      <span
+                        className={`inline-flex items-center gap-1 font-bold ${
+                          isSelected ? 'text-emerald-700' : 'text-amber-700'
+                        }`}
+                      >
+                        <Tag className="w-3 h-3" />
+                        {isSelected ? 'Promos du jour affichées ↓' : 'Promos du jour →'}
+                      </span>
                       {store.googleMapsUri && (
                         <a
                           href={store.googleMapsUri}
@@ -776,8 +945,168 @@ export const NearbyStoresMapView: React.FC<NearbyStoresMapViewProps> = ({
         </div>
       </div>
 
-      {/* Local Promotions Radar */}
-      <div className="bg-white/95 backdrop-blur-sm rounded-3xl p-5 sm:p-6 border border-amber-200/80 shadow-sm space-y-4">
+      {/* Store-specific Daily Food Promos OR Local Promotions Radar */}
+      <div
+        ref={promosSectionRef}
+        className="bg-white/95 backdrop-blur-sm rounded-3xl p-5 sm:p-6 border border-amber-200/80 shadow-sm space-y-4"
+      >
+        {selectedStore ? (
+          <>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-stone-100">
+              <div className="space-y-1">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span
+                    className={`text-[11px] font-black px-2.5 py-0.5 rounded-md border ${
+                      getBrandPalette(selectedStore.brand).badge
+                    }`}
+                  >
+                    {selectedStore.brand}
+                  </span>
+                  <h2 className="font-extrabold text-base sm:text-lg text-stone-900 flex items-center gap-1.5">
+                    <Tag className="w-4 h-4 text-amber-600" />
+                    <span>Promos alimentaires du jour — {selectedStore.name}</span>
+                  </h2>
+                </div>
+                <p className="text-xs text-stone-500 flex items-center gap-2 flex-wrap">
+                  <span className="inline-flex items-center gap-1">
+                    <Calendar className="w-3.5 h-3.5 text-emerald-600" />
+                    {storePromosDateLabel || "Offres du jour"}
+                  </span>
+                  {selectedStore.distanceVerified !== false && selectedStore.distanceKm > 0 && (
+                    <span>• À {selectedStore.distanceKm} km</span>
+                  )}
+                  {selectedStore.city && <span>• {selectedStore.city}</span>}
+                </p>
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => fetchStoreDailyPromos(selectedStore, true)}
+                  disabled={isLoadingStorePromos}
+                  className="px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-900 font-bold text-xs flex items-center gap-1.5 transition disabled:opacity-60"
+                >
+                  <RefreshCw
+                    className={`w-3.5 h-3.5 ${isLoadingStorePromos ? 'animate-spin' : ''}`}
+                  />
+                  <span>Actualiser</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedStore(null);
+                    setSelectedMarker(null);
+                  }}
+                  className="px-3 py-1.5 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 font-bold text-xs transition"
+                >
+                  Toutes les enseignes
+                </button>
+              </div>
+            </div>
+
+            {isLoadingStorePromos ? (
+              <div className="py-10 flex items-center justify-center gap-2 text-xs text-stone-600">
+                <Loader2 className="w-4 h-4 animate-spin text-emerald-600" />
+                <span>
+                  Recherche des promotions alimentaires du jour chez {selectedStore.brand}...
+                </span>
+              </div>
+            ) : (
+              <>
+                {storePromosError && (
+                  <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-center gap-2">
+                    <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
+                    <span>{storePromosError}</span>
+                  </div>
+                )}
+
+                {storeDailyPromos.length > 0 ? (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+                    {storeDailyPromos.map((promo) => {
+                      const palette = getBrandPalette(promo.storeBrand);
+                      return (
+                        <div
+                          key={promo.id}
+                          className="bg-stone-50/90 hover:bg-white rounded-2xl p-4 border border-stone-200 hover:border-amber-300 transition flex flex-col justify-between gap-3"
+                        >
+                          <div className="space-y-2">
+                            <div className="flex items-center justify-between gap-1.5">
+                              <span
+                                className={`text-[10px] font-black px-2 py-0.5 rounded border ${palette.badge}`}
+                              >
+                                {promo.storeBrand}
+                              </span>
+                              <span className="text-[11px] font-black px-2 py-0.5 rounded-full bg-rose-100 text-rose-800">
+                                {promo.discountLabel}
+                              </span>
+                            </div>
+
+                            <h3 className="font-bold text-xs sm:text-sm text-stone-900 leading-snug line-clamp-2">
+                              {promo.productName}
+                            </h3>
+
+                            <div className="text-[11px] text-stone-500">
+                              {promo.category}
+                              {promo.brandName ? ` • ${promo.brandName}` : ''}
+                            </div>
+                          </div>
+
+                          <div className="space-y-2 pt-2 border-t border-stone-200/70">
+                            <div className="flex items-baseline justify-between">
+                              <div className="flex items-baseline gap-1.5">
+                                <span className="text-lg font-black text-emerald-700">
+                                  {promo.promoPrice.toFixed(2)} {countryCfg.currencySymbol}
+                                </span>
+                                {promo.originalPrice && (
+                                  <span className="text-xs text-stone-400 line-through">
+                                    {promo.originalPrice.toFixed(2)} {countryCfg.currencySymbol}
+                                  </span>
+                                )}
+                              </div>
+                              {promo.unitPriceLabel && (
+                                <span className="text-[10px] font-semibold text-stone-600">
+                                  {promo.unitPriceLabel}
+                                </span>
+                              )}
+                            </div>
+
+                            <div className="flex items-center justify-between text-[10px] text-stone-400 gap-2">
+                              <span className="truncate">{promo.source}</span>
+                              <span className="truncate">{promo.validUntil}</span>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="py-8 text-center text-xs text-stone-500">
+                    Aucune promotion alimentaire spécifique remontée pour le moment pour ce magasin.
+                  </div>
+                )}
+
+                {storeGroundingSources.length > 0 && (
+                  <div className="pt-3 border-t border-stone-100 flex flex-wrap items-center gap-2 text-[11px]">
+                    <span className="font-bold text-stone-600">Sources & catalogues vérifiés :</span>
+                    {storeGroundingSources.map((src, i) => (
+                      <a
+                        key={`${src.url}-${i}`}
+                        href={src.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 font-semibold transition"
+                      >
+                        <span className="max-w-[200px] truncate">{src.title}</span>
+                        <ExternalLink className="w-3 h-3 shrink-0" />
+                      </a>
+                    ))}
+                  </div>
+                )}
+              </>
+            )}
+          </>
+        ) : (
+          <>
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-stone-100">
           <div>
             <div className="flex items-center gap-2">
@@ -878,6 +1207,8 @@ export const NearbyStoresMapView: React.FC<NearbyStoresMapViewProps> = ({
               );
             })}
           </div>
+        )}
+          </>
         )}
       </div>
     </div>

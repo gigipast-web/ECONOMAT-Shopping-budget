@@ -37,19 +37,19 @@ export const CookingEnergyCalculator: React.FC<CookingEnergyCalculatorProps> = (
   const [appliancePowerWatts, setAppliancePowerWatts] = useState<number>(2000);
   const [gasConsumptionKw, setGasConsumptionKw] = useState<number>(2.2);
 
-  // User-defined energy prices
+  // User-defined energy prices (2026 French EDF / CRE defaults)
   const [electricityRate, setElectricityRate] = useState<number>(
-    energySettings.electricityPricePerKwh || 0.2516
+    energySettings.electricityPricePerKwh || 0.2001
   );
   const [gasUnit, setGasUnit] = useState<'kwh' | 'therm'>(
     energySettings.gasPricingUnit || 'kwh'
   );
   const [gasRateKwh, setGasRateKwh] = useState<number>(
-    energySettings.gasPricePerKwh || 0.112
+    energySettings.gasPricePerKwh || 0.2016
   );
   const [gasRateTherm, setGasRateTherm] = useState<number>(
     energySettings.gasPricePerTherm ||
-      Math.round((energySettings.gasPricePerKwh || 0.112) * KWH_PER_THERM * 100) / 100
+      Math.round((energySettings.gasPricePerKwh || 0.2016) * KWH_PER_THERM * 100) / 100
   );
 
   // Custom appliances manager
@@ -218,10 +218,10 @@ export const CookingEnergyCalculator: React.FC<CookingEnergyCalculatorProps> = (
         <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 text-xs text-amber-800 max-w-sm shrink-0">
           <div className="flex items-center gap-1.5 font-bold mb-0.5">
             <Info className="w-4 h-4 text-amber-600 shrink-0" />
-            Calcul physique en direct
+            Calcul physique réaliste (thermostat inclus)
           </div>
           <p className="text-[11px] text-amber-700 leading-snug">
-            Formule mathématique : Puissance (kW) × Durée (h) × Tarif unitaire (€/kWh ou €/therm).
+            Formule : Puissance crête (kW) × Facteur de charge réel (%) × Durée (h) × Tarif (€/kWh ou €/therm).
           </p>
         </div>
       </div>
@@ -568,9 +568,14 @@ export const CookingEnergyCalculator: React.FC<CookingEnergyCalculatorProps> = (
             </div>
 
             {/* Formula Breakdown */}
-            <div className="p-3.5 rounded-xl bg-white/10 border border-white/10 text-xs font-mono text-stone-200 space-y-1">
-              <div className="text-[11px] text-stone-400 font-sans font-bold">
-                Formule de calcul transparente :
+            <div className="p-3.5 rounded-xl bg-white/10 border border-white/10 text-xs font-mono text-stone-200 space-y-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-stone-400 font-sans font-bold">
+                <span>Formule de calcul transparente :</span>
+                {costResult.loadFactor > 0 && costResult.loadFactor < 1 && (
+                  <span className="text-emerald-300 bg-emerald-950/60 border border-emerald-500/30 px-2 py-0.5 rounded-md font-semibold">
+                    Régulation thermostat : {Math.round(costResult.loadFactor * 100)}% (~{costResult.effectivePowerKw.toFixed(2)} kW moyen)
+                  </span>
+                )}
               </div>
               <div className="leading-relaxed text-amber-200">{costResult.formulaDescription}</div>
             </div>
@@ -611,20 +616,27 @@ export const CookingEnergyCalculator: React.FC<CookingEnergyCalculatorProps> = (
                 onChange={(e) => setElectricityRate(parseFloat(e.target.value) || 0)}
                 className="w-full text-xs font-bold p-2.5 rounded-xl border border-stone-200 bg-stone-50"
               />
-              <div className="flex justify-between text-[10px] text-stone-400 mt-1">
+              <div className="flex flex-wrap justify-between gap-1 text-[10px] text-stone-500 mt-1.5">
                 <button
                   type="button"
-                  onClick={() => setElectricityRate(0.2516)}
+                  onClick={() => setElectricityRate(0.2001)}
                   className="hover:text-emerald-700 underline"
                 >
-                  Base EDF (0,2516 €)
+                  Base EDF (0,2001 €)
                 </button>
                 <button
                   type="button"
-                  onClick={() => setElectricityRate(0.2068)}
+                  onClick={() => setElectricityRate(0.2142)}
                   className="hover:text-emerald-700 underline"
                 >
-                  Heures Creuses (0,2068 €)
+                  HP (0,2142 €)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setElectricityRate(0.1589)}
+                  className="hover:text-emerald-700 underline"
+                >
+                  HC (0,1589 €)
                 </button>
               </div>
             </div>
@@ -679,8 +691,30 @@ export const CookingEnergyCalculator: React.FC<CookingEnergyCalculatorProps> = (
                     }}
                     className="w-full text-xs font-bold p-2.5 rounded-xl border border-stone-200 bg-stone-50"
                   />
+                  <div className="flex flex-wrap justify-between gap-1 text-[10px] text-stone-500 mt-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setGasRateKwh(0.2016);
+                        setGasRateTherm(Math.round(0.2016 * KWH_PER_THERM * 100) / 100);
+                      }}
+                      className="hover:text-emerald-700 underline"
+                    >
+                      CRE Cuisson (0,2016 €)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setGasRateKwh(0.115);
+                        setGasRateTherm(Math.round(0.115 * KWH_PER_THERM * 100) / 100);
+                      }}
+                      className="hover:text-emerald-700 underline"
+                    >
+                      Gaz + Chauffage (0,1150 €)
+                    </button>
+                  </div>
                   <span className="text-[10px] text-stone-400 mt-1 block">
-                    Prix repère vente gaz : ~0,1120 € / kWh (équiv. ~3,28 € / therm)
+                    Prix repère CRE 2026 : ~0,2016 € / kWh en cuisson seule (~0,115 € si chauffage gaz).
                   </span>
                 </div>
               ) : (
@@ -699,7 +733,7 @@ export const CookingEnergyCalculator: React.FC<CookingEnergyCalculatorProps> = (
                     className="w-full text-xs font-bold p-2.5 rounded-xl border border-stone-200 bg-stone-50"
                   />
                   <span className="text-[10px] text-stone-400 mt-1 block">
-                    1 therm = 29,3 kWh thermique (tarif usuel ~3,28 € / therm)
+                    1 therm = 29,3 kWh thermique (~5,91 € / therm cuisson seule CRE 2026)
                   </span>
                 </div>
               )}
@@ -738,23 +772,24 @@ export const CookingEnergyCalculator: React.FC<CookingEnergyCalculatorProps> = (
 
             <div className="space-y-2 text-xs">
               {[
-                { name: 'Four électrique (2 000 W)', watts: 2000, type: 'electricity' as const },
-                { name: 'Plaque induction (1 800 W)', watts: 1800, type: 'electricity' as const },
-                { name: 'Air Fryer (1 400 W)', watts: 1400, type: 'electricity' as const },
-                { name: 'Autocuiseur / Cookeo (1 200 W)', watts: 1200, type: 'electricity' as const },
-                { name: 'Plaque gaz (2.0 kW)', watts: 2000, type: 'gas' as const },
-              ].map((item, idx) => {
-                const kwh = (item.watts / 1000) * (totalDurationMinutes / 60);
-                const cost =
-                  item.type === 'gas'
-                    ? kwh * (gasUnit === 'therm' ? gasRateTherm / KWH_PER_THERM : gasRateKwh)
-                    : kwh * electricityRate;
-                const isCurrent =
-                  (currentEnergyType === item.type && Math.abs(effectiveWatts - item.watts) < 50);
+                { id: 'oven_electric' as CookingMethod, name: 'Four électrique (2 000 W)', watts: 2000, type: 'electricity' as const },
+                { id: 'induction' as CookingMethod, name: 'Plaque induction (1 800 W)', watts: 1800, type: 'electricity' as const },
+                { id: 'air_fryer' as CookingMethod, name: 'Air Fryer (1 400 W)', watts: 1400, type: 'electricity' as const },
+                { id: 'pressure_cooker' as CookingMethod, name: 'Autocuiseur / Cookeo (1 200 W)', watts: 1200, type: 'electricity' as const },
+                { id: 'gas_hob' as CookingMethod, name: 'Plaque gaz (2.0 kW)', watts: 2000, type: 'gas' as const },
+              ].map((item) => {
+                const sim = calculateCookingCost(
+                  item.id,
+                  totalDurationMinutes,
+                  simulationSettings,
+                  item.watts,
+                  item.type
+                );
+                const isCurrent = selectedMethod === item.id;
 
                 return (
                   <div
-                    key={idx}
+                    key={item.id}
                     className={`flex items-center justify-between p-2.5 rounded-xl transition ${
                       isCurrent
                         ? 'bg-emerald-50 border border-emerald-300 font-bold text-emerald-950'
@@ -770,7 +805,7 @@ export const CookingEnergyCalculator: React.FC<CookingEnergyCalculatorProps> = (
                       )}
                     </div>
                     <span className="font-bold text-stone-900">
-                      {cost.toFixed(2)} €
+                      {sim.estimatedCost.toFixed(2)} €
                     </span>
                   </div>
                 );

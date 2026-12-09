@@ -101,8 +101,8 @@ export const PantryManager: React.FC<PantryManagerProps> = ({
 
   // Calculate anti-waste suggestions
   const defaultEnergy: UserEnergySettings = energySettings || {
-    electricityPricePerKwh: 0.2516,
-    gasPricePerKwh: 0.112,
+    electricityPricePerKwh: 0.2001,
+    gasPricePerKwh: 0.2016,
     preferredEquipments: { oven: 'oven_electric', hob: 'induction' },
   };
 

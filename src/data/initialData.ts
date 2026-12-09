@@ -26,76 +26,88 @@ export const COOKING_EQUIPMENTS: CookingEquipment[] = [
     label: 'Four électrique',
     energyType: 'electricity',
     defaultPowerWatts: 2000,
-    description: 'Chaleur tournante ou convection standard (180°C - 220°C)',
+    defaultLoadFactor: 0.65,
+    description: 'Chaleur tournante ou convection (préchauffage + cycles thermostat ~65 %)',
   },
   {
     id: 'induction',
     label: 'Plaque induction',
     energyType: 'electricity',
     defaultPowerWatts: 1800,
-    description: 'Rendement énergétique élevé (~90% d’efficacité thermique)',
+    defaultLoadFactor: 0.60,
+    description: 'Rendement ~90 %, puissance modulée saisie/mijotage (~60 % en moyenne)',
   },
   {
     id: 'vitroceramic',
     label: 'Vitrocéramique',
     energyType: 'electricity',
     defaultPowerWatts: 1500,
-    description: 'Foyer radiant ou halogène standard',
+    defaultLoadFactor: 0.70,
+    description: 'Foyer radiant régulé par thermostat (~70 % de charge moyenne)',
   },
   {
     id: 'electric_plate',
     label: 'Plaque électrique fonte',
     energyType: 'electricity',
     defaultPowerWatts: 1500,
-    description: 'Plaque chauffante traditionnelle',
+    defaultLoadFactor: 0.75,
+    description: 'Plaque chauffante traditionnelle avec inertie (~75 % en moyenne)',
   },
   {
     id: 'air_fryer',
     label: 'Friteuse sans huile (Air Fryer)',
     energyType: 'electricity',
     defaultPowerWatts: 1400,
-    description: 'Cuisson ventilée rapide, montée en température quasi-immédiate',
+    defaultLoadFactor: 0.75,
+    description: 'Cuisson ventilée rapide à enceinte compacte (~75 % régulée)',
   },
   {
     id: 'pressure_cooker',
     label: 'Autocuiseur électrique / Cookeo',
     energyType: 'electricity',
     defaultPowerWatts: 1200,
-    description: 'Cuisson vapeur sous pression ultra-rapide',
+    defaultLoadFactor: 0.50,
+    description: 'Montée en pression puis maintien intermittent (~50 % en moyenne)',
   },
   {
     id: 'slow_cooker',
     label: 'Mijoteuse électrique',
     energyType: 'electricity',
     defaultPowerWatts: 250,
-    description: 'Basse température sur plusieurs heures',
+    defaultLoadFactor: 0.80,
+    description: 'Basse température régulée sur plusieurs heures (~80 %)',
   },
   {
     id: 'oven_gas',
     label: 'Four au gaz',
     energyType: 'gas',
-    defaultPowerWatts: 2500, // equivalent kWh thermique
-    description: 'Four traditionnel au gaz de ville / naturel',
+    defaultPowerWatts: 2500, // puissance nominale thermique
+    defaultLoadFactor: 0.60,
+    description: 'Four au gaz naturel modulé par thermostat (~60 % en moyenne)',
   },
   {
     id: 'gas_hob',
     label: 'Plaque au gaz',
     energyType: 'gas',
-    defaultPowerWatts: 2000, // equivalent kWh thermique
-    description: 'Brûleur moyen à vif',
+    defaultPowerWatts: 2000, // brûleur moyen
+    defaultLoadFactor: 0.60,
+    description: 'Brûleur modulé feu vif à doux (~60 % en moyenne)',
   },
   {
     id: 'no_cook',
     label: 'Sans cuisson / cru',
     energyType: 'none',
     defaultPowerWatts: 0,
+    defaultLoadFactor: 0,
     description: 'Salades, tartares, préparations froides',
   },
 ];
 
 export const DEFAULT_ENERGY_SETTINGS: UserEnergySettings = {
-  electricityPricePerKwh: 0.2516, // Tarif réglementé EDF Base France
-  gasPricePerKwh: 0.112, // Tarif moyen kWh gaz naturel France
+  electricityPricePerKwh: 0.2001, // Tarif Bleu EDF Base TTC 2026 (3-6 kVA)
+  gasPricePerKwh: 0.2016, // Prix repère CRE gaz naturel profil Cuisson/ECS TTC 2026
+  gasPricingUnit: 'kwh',
+  gasPricePerTherm: 5.91,
   preferredEquipments: {
     oven: 'oven_electric',
     hob: 'induction',
