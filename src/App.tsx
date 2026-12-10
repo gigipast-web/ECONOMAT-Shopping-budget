@@ -518,7 +518,7 @@ function EconomatAppContent() {
 
       {/* Case A Quota Defense Sticky Banner */}
       {quotaExceeded && (
-        <div className="sticky top-0 z-50 bg-amber-50 border-b border-amber-300 px-4 py-2.5 text-xs text-amber-950 flex flex-wrap items-center justify-between gap-2 shadow-sm">
+        <div className="sticky top-0 z-50 lg:pl-64 bg-amber-50 border-b border-amber-300 px-4 py-2.5 text-xs text-amber-950 flex flex-wrap items-center justify-between gap-2 shadow-sm">
           <div className="flex items-center gap-2 font-semibold">
             <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
             <span>
@@ -556,7 +556,7 @@ function EconomatAppContent() {
 
       {/* Floating notification toast */}
       {toastMessage && (
-        <div className="fixed bottom-5 right-5 z-50 animate-in slide-in-from-bottom-3 duration-200">
+        <div className="fixed bottom-20 right-4 lg:bottom-5 lg:right-5 z-50 animate-in slide-in-from-bottom-3 duration-200">
           <div className="bg-stone-950 text-white px-5 py-3 rounded-2xl shadow-2xl border border-stone-800 flex items-center gap-3 text-xs font-bold">
             <Sparkles className="w-4 h-4 text-amber-400 shrink-0" />
             <span>{toastMessage}</span>
@@ -571,7 +571,8 @@ function EconomatAppContent() {
       )}
 
       {/* Main App Container */}
-      <main className="relative z-10 flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+      <main className="relative z-10 flex-1 w-full lg:pl-64">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-5 pb-24 lg:pb-10">
         {activeTab === 'home' && (
           <HomeDashboard
             onNavigate={(tab) => setActiveTab(tab)}
@@ -674,6 +675,7 @@ function EconomatAppContent() {
             onNotify={(msg) => showToast(msg)}
           />
         )}
+        </div>
       </main>
 
       {/* Modals */}
@@ -821,48 +823,6 @@ function EconomatAppContent() {
           onOpenStoresMap={() => setActiveTab('stores_map')}
         />
       )}
-
-      {/* Footer */}
-      <footer className="relative z-10 bg-amber-50/75 backdrop-blur-md border-t border-amber-200/70 mt-12 py-6 text-xs text-stone-600">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4">
-          <div className="flex items-center gap-2">
-            <img
-              src="/pwa-192x192.png"
-              alt="Logo Économat"
-              referrerPolicy="no-referrer"
-              className="w-6 h-6 rounded-md object-cover shadow-2xs shrink-0"
-            />
-            <span className="font-bold text-stone-800">ÉCONOMAT</span>
-            <span className="font-semibold text-emerald-800">• {t('brand.byline')}</span>
-            <span>— {t('brand.tagline')}</span>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-center gap-3 text-[11px] text-stone-500">
-            <span>{t('footer.sources')}</span>
-            <span>•</span>
-            <span>
-              {t('footer.activeZone')} {getCountryConfig(countryCode).flag}{' '}
-              {detectedCity
-                ? postalCode
-                  ? `${detectedCity} (${postalCode})`
-                  : detectedCity
-                : postalCode || currentUser?.city || 'Ma zone'}
-            </span>
-            <span>•</span>
-            <button
-              type="button"
-              onClick={() => setIsLogoModalOpen(true)}
-              className="hover:text-emerald-700 underline cursor-pointer"
-            >
-              {t('footer.downloadLogo')}
-            </button>
-            <span>•</span>
-            <a href="/privacy-policy" className="hover:text-emerald-700 underline">
-              {t('footer.privacy')}
-            </a>
-          </div>
-        </div>
-      </footer>
 
       <LogoDownloadModal
         isOpen={isLogoModalOpen}

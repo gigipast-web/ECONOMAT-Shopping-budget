@@ -48,9 +48,9 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
   const { t, formatRawAmount, formatFromEur } = useI18n();
   const isClubMember = currentUser && currentUser.subscription.tier !== 'free';
   return (
-    <div className="space-y-8">
-      {/* Hero Banner */}
-      <div className="relative overflow-hidden bg-emerald-950 text-white rounded-3xl p-6 sm:p-10 shadow-xl border border-emerald-700/40">
+    <div className="space-y-6">
+      {/* Compact App Action Card */}
+      <div className="relative overflow-hidden bg-emerald-950 text-white rounded-2xl p-5 sm:p-6 shadow-md border border-emerald-700/40">
         {/* Botanical flowers & fresh market vegetables artwork */}
         <img
           src={heroBotanicalVeggies}
@@ -61,28 +61,23 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
         />
         <div
           aria-hidden="true"
-          className="absolute inset-0 bg-gradient-to-b from-emerald-950/90 via-emerald-950/75 to-emerald-950/55 sm:bg-gradient-to-r sm:from-emerald-950/95 sm:via-emerald-900/75 sm:to-emerald-950/15 pointer-events-none"
+          className="absolute inset-0 bg-gradient-to-b from-emerald-950/90 via-emerald-950/80 to-emerald-950/65 sm:bg-gradient-to-r sm:from-emerald-950/95 sm:via-emerald-900/80 sm:to-emerald-950/25 pointer-events-none"
         />
 
-        <div className="relative z-10 max-w-2xl space-y-4">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-400/20 border border-amber-300/40 text-amber-100 text-xs font-semibold backdrop-blur-xs">
-            <Sparkles className="w-3.5 h-3.5 text-amber-300" />
-            {t('home.heroBadge')}
-          </div>
-
-          <h1 className="text-3xl sm:text-5xl font-black tracking-tight leading-tight drop-shadow-xs">
+        <div className="relative z-10 max-w-2xl space-y-3">
+          <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight leading-snug">
             {t('home.heroTitle1')}{' '}
             <span className="text-amber-300">{t('home.heroTitle2')}</span>
-          </h1>
+          </h2>
 
-          <p className="text-sm sm:text-base text-emerald-50/95 leading-relaxed max-w-xl drop-shadow-2xs">
+          <p className="text-xs sm:text-sm text-emerald-50/90 leading-relaxed max-w-xl">
             {t('home.heroDesc')}
           </p>
 
-          <div className="flex flex-wrap gap-3 pt-2">
+          <div className="flex flex-wrap gap-2.5 pt-1">
             <button
               onClick={() => onNavigate('planner')}
-              className="px-5 py-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-stone-950 font-extrabold text-xs sm:text-sm shadow-sm flex items-center gap-2 transition"
+              className="px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-stone-950 font-extrabold text-xs shadow-xs flex items-center gap-1.5 transition"
             >
               <ChefHat className="w-4 h-4" />
               {t('home.ctaPlanner', { amount: formatRawAmount(50) })}
@@ -90,7 +85,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
 
             <button
               onClick={() => onNavigate('comparator')}
-              className="px-5 py-3 rounded-xl bg-white/15 hover:bg-white/25 text-white font-bold text-xs sm:text-sm border border-white/30 flex items-center gap-2 transition backdrop-blur-xs"
+              className="px-4 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 text-white font-bold text-xs border border-white/25 flex items-center gap-1.5 transition backdrop-blur-xs"
             >
               <ShoppingBag className="w-4 h-4" />
               {t('home.ctaComparator')}
@@ -98,7 +93,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
 
             <button
               onClick={() => onNavigate('stores_map')}
-              className="px-5 py-3 rounded-xl bg-emerald-950/60 hover:bg-emerald-950/80 text-amber-200 font-bold text-xs sm:text-sm border border-amber-300/35 flex items-center gap-2 transition backdrop-blur-xs"
+              className="px-4 py-2.5 rounded-xl bg-emerald-950/70 hover:bg-emerald-950/90 text-amber-200 font-bold text-xs border border-amber-300/35 flex items-center gap-1.5 transition backdrop-blur-xs"
             >
               <MapPin className="w-4 h-4 text-amber-300" />
               {t('home.ctaMap', { postalCode: currentUser?.city || postalCode || 'ma zone' })}

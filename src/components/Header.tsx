@@ -5,13 +5,17 @@ import {
   ChefHat,
   Package,
   MapPin,
-  Sparkles,
   Sliders,
   CheckCircle2,
-  User,
   Crown,
   LogIn,
   Languages,
+  Home,
+  UtensilsCrossed,
+  LayoutGrid,
+  X,
+  Shield,
+  Download,
 } from 'lucide-react';
 import { ActiveTab, UserProfile } from '../types';
 import { CountryCode, getCountryConfig } from '../data/countries';
@@ -56,6 +60,7 @@ export const Header: React.FC<HeaderProps> = ({
   const { language, setLanguage, t, formatRawAmount } = useI18n();
   const [isEditingBudget, setIsEditingBudget] = useState(false);
   const [budgetInput, setBudgetInput] = useState(weeklyBudget.toString());
+  const [isMobileDrawerOpen, setIsMobileDrawerOpen] = useState(false);
 
   const handleBudgetSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -69,52 +74,217 @@ export const Header: React.FC<HeaderProps> = ({
   const budgetRatio = Math.min(100, Math.round((currentSpent / weeklyBudget) * 100));
   const isClubMember = currentUser && currentUser.subscription.tier !== 'free';
 
+  const activeScreenTitle: Record<ActiveTab, string> = {
+    home: 'Économat',
+    planner: t('nav.planner', { amount: formatRawAmount(50) }),
+    comparator: t('nav.comparator'),
+    stores_map: t('nav.storesMap'),
+    recipes: t('nav.recipes'),
+    energy_cooking: t('nav.energy'),
+    pantry: t('nav.pantry'),
+    club: t('nav.club'),
+  };
+
+  const navItems: Array<{
+    id: ActiveTab;
+    domId: string;
+    label: string;
+    icon: React.ReactNode;
+    badge?: string | number;
+    isClub?: boolean;
+  }> = [
+    {
+      id: 'home',
+      domId: 'tab-home',
+      label: t('nav.home'),
+      icon: <Home className="w-4 h-4 shrink-0" />,
+    },
+    {
+      id: 'planner',
+      domId: 'tab-planner',
+      label: t('nav.planner', { amount: formatRawAmount(50) }),
+      icon: <ChefHat className="w-4 h-4 shrink-0" />,
+    },
+    {
+      id: 'comparator',
+      domId: 'tab-comparator',
+      label: t('nav.comparator'),
+      icon: <ShoppingBag className="w-4 h-4 shrink-0" />,
+      badge: selectedRecipesCount > 0 ? selectedRecipesCount : undefined,
+    },
+    {
+      id: 'stores_map',
+      domId: 'tab-stores-map',
+      label: t('nav.storesMap'),
+      icon: <MapPin className="w-4 h-4 shrink-0" />,
+    },
+    {
+      id: 'recipes',
+      domId: 'tab-recipes',
+      label: t('nav.recipes'),
+      icon: <UtensilsCrossed className="w-4 h-4 shrink-0" />,
+    },
+    {
+      id: 'energy_cooking',
+      domId: 'tab-energy',
+      label: t('nav.energy'),
+      icon: <Flame className="w-4 h-4 shrink-0" />,
+    },
+    {
+      id: 'pantry',
+      domId: 'tab-pantry',
+      label: t('nav.pantry'),
+      icon: <Package className="w-4 h-4 shrink-0" />,
+    },
+    {
+      id: 'club',
+      domId: 'tab-club',
+      label: t('nav.club'),
+      icon: <Crown className="w-4 h-4 shrink-0 text-amber-500" />,
+      badge: !isClubMember ? '-35%' : undefined,
+      isClub: true,
+    },
+  ];
+
+  const isSecondaryMobileTabActive =
+    activeTab === 'recipes' ||
+    activeTab === 'energy_cooking' ||
+    activeTab === 'pantry' ||
+    activeTab === 'club';
+
+  const zoneLabel = detectedCity
+    ? postalCode
+      ? `${detectedCity} (${postalCode})`
+      : detectedCity
+    : postalCode || t('header.zone');
+
+  const navigateTo = (tab: ActiveTab) => {
+    setActiveTab(tab);
+    setIsMobileDrawerOpen(false);
+  };
+
   return (
-    <header className="sticky top-0 z-30 bg-amber-50/80 backdrop-blur-md border-b border-amber-200/70 shadow-2xs">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        {/* Top bar */}
-        <div className="flex flex-col md:flex-row md:items-center md:justify-between py-3 gap-3 border-b border-amber-200/50">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-3">
+    <>
+      {/* DESKTOP APP SIDEBAR (replaces website top navbar on >= lg) */}
+      <aside className="hidden lg:flex lg:flex-col lg:fixed lg:inset-y-0 lg:left-0 lg:w-64 bg-white/95 backdrop-blur-xl border-r border-amber-200/70 z-30 shadow-xs">
+        {/* App Brand Header */}
+        <div className="h-14 px-4 flex items-center justify-between border-b border-stone-100 shrink-0">
+          <button
+            type="button"
+            onClick={() => navigateTo('home')}
+            className="flex items-center gap-2.5 text-left focus:outline-none group"
+          >
+            <img
+              src="/pwa-192x192.png"
+              alt="Logo Économat"
+              referrerPolicy="no-referrer"
+              className="w-8 h-8 rounded-lg object-cover shadow-2xs border border-emerald-700/20 shrink-0"
+            />
+            <div className="leading-none">
+              <span className="font-extrabold text-base tracking-tight text-stone-900 block">
+                Économat
+              </span>
+              <span className="text-[11px] text-stone-500 font-medium">
+                Courses &amp; cuisine
+              </span>
+            </div>
+          </button>
+        </div>
+
+        {/* Navigation Links */}
+        <nav className="flex-1 px-3 py-3 space-y-1 overflow-y-auto">
+          {navItems.map((item) => {
+            const isActive = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                id={item.domId}
+                type="button"
+                onClick={() => navigateTo(item.id)}
+                className={`w-full flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl text-[13px] font-semibold transition ${
+                  isActive
+                    ? item.isClub
+                      ? 'bg-gradient-to-r from-amber-400 to-yellow-400 text-stone-950 shadow-xs font-bold'
+                      : 'bg-emerald-600 text-white shadow-xs'
+                    : item.isClub
+                    ? 'text-amber-800 hover:bg-amber-50'
+                    : 'text-stone-700 hover:text-stone-950 hover:bg-stone-100/90'
+                }`}
+              >
+                <span className="flex items-center gap-2.5 truncate">
+                  {item.icon}
+                  <span className="truncate">{item.label}</span>
+                </span>
+                {item.badge !== undefined && (
+                  <span
+                    className={`text-[10px] px-1.5 py-0.5 rounded-md font-extrabold tabular-nums shrink-0 ${
+                      isActive
+                        ? 'bg-white/90 text-emerald-900'
+                        : item.isClub
+                        ? 'bg-amber-100 text-amber-900'
+                        : 'bg-emerald-100 text-emerald-800'
+                    }`}
+                  >
+                    {item.badge}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </nav>
+
+        {/* Bottom App Controls (Install, Account, Language, Privacy) */}
+        <div className="p-3 border-t border-stone-100 bg-stone-50/70 space-y-2.5 shrink-0">
+          <PWAInstallButton variant="header" className="w-full justify-center" />
+
+          {currentUser ? (
+            <button
+              type="button"
+              onClick={onOpenProfileModal}
+              id="header-user-profile-btn"
+              className="w-full flex items-center gap-2.5 p-2 rounded-xl bg-white hover:bg-stone-100 border border-stone-200/80 transition text-left"
+              title="Mon compte Économat"
+            >
+              <div className="w-8 h-8 rounded-lg bg-emerald-600 text-white font-black text-xs flex items-center justify-center shrink-0">
+                {currentUser.firstName.charAt(0).toUpperCase()}
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="text-xs font-bold text-stone-900 truncate">
+                  {currentUser.firstName}
+                </div>
+                <div className="text-[11px] text-stone-500 truncate">
+                  {isClubMember ? t('header.memberClub') : t('header.freeAccount')}
+                </div>
+              </div>
+            </button>
+          ) : (
+            <div className="grid grid-cols-2 gap-1.5">
               <button
                 type="button"
-                onClick={onOpenLogoModal}
-                title="Voir et télécharger le logo Économat"
-                className="rounded-xl hover:scale-105 transition focus:outline-none focus:ring-2 focus:ring-emerald-500 cursor-pointer shrink-0"
+                onClick={() => onOpenAuthModal('login')}
+                className="px-2.5 py-2 rounded-xl text-xs font-bold text-stone-700 bg-white border border-stone-200 hover:bg-stone-100 transition flex items-center justify-center gap-1"
               >
-                <img
-                  src="/pwa-192x192.png"
-                  alt="Logo Économat"
-                  referrerPolicy="no-referrer"
-                  className="w-10 h-10 rounded-xl object-cover shadow-sm border border-emerald-700/20"
-                />
+                <LogIn className="w-3.5 h-3.5" />
+                <span>{t('header.login')}</span>
               </button>
-              <div>
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="font-extrabold text-xl tracking-tight text-stone-900">
-                    ÉCONOMAT
-                  </span>
-                  <span className="text-xs px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-semibold">
-                    {t('brand.subtitle')}
-                  </span>
-                  <span className="text-[11px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 font-bold border border-amber-200/80">
-                    {t('brand.byline')}
-                  </span>
-                </div>
-                <p className="text-xs text-stone-500 hidden sm:block">
-                  {t('brand.tagline')}
-                </p>
-              </div>
+              <button
+                type="button"
+                onClick={() => onOpenAuthModal('register')}
+                className="px-2.5 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition text-center"
+              >
+                {t('header.register')}
+              </button>
             </div>
+          )}
 
-            {/* Mobile Actions (Location + Language + PWA + Auth) */}
-            <div className="md:hidden flex items-center gap-1.5">
-              <PWAInstallButton variant="header" />
+          <div className="flex items-center justify-between gap-2 pt-1 text-[11px] text-stone-500">
+            <div className="flex items-center gap-1">
+              <Languages className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
               <select
                 value={language}
                 onChange={(e) => setLanguage(e.target.value as AppLanguage)}
                 aria-label={t('header.changeLanguage')}
-                className="text-xs bg-stone-100 hover:bg-stone-200 px-1.5 py-1.5 rounded-lg text-stone-700 font-bold border border-stone-200"
+                className="bg-transparent font-semibold text-stone-700 focus:outline-none cursor-pointer"
               >
                 {SUPPORTED_LANGUAGES.map((l) => (
                   <option key={l.code} value={l.code}>
@@ -122,312 +292,340 @@ export const Header: React.FC<HeaderProps> = ({
                   </option>
                 ))}
               </select>
-              <button
-                onClick={onOpenLocationModal}
-                className="flex items-center gap-1 text-xs bg-stone-100 hover:bg-stone-200 px-2 py-1.5 rounded-lg text-stone-700 font-medium"
-              >
-                <MapPin className="w-3.5 h-3.5 text-emerald-600" />
-                <span>{countryCfg.flag} {detectedCity || postalCode || t('header.zone')}</span>
-              </button>
+            </div>
+            <div className="flex items-center gap-2">
+              {onOpenLogoModal && (
+                <button
+                  type="button"
+                  onClick={onOpenLogoModal}
+                  className="hover:text-emerald-700 transition"
+                >
+                  Logo
+                </button>
+              )}
+              <a href="/privacy-policy" className="hover:text-emerald-700 transition">
+                Confidentialité
+              </a>
+            </div>
+          </div>
+        </div>
+      </aside>
 
+      {/* COMPACT APP TOP BAR (Single 56px bar — zero website marketing banner) */}
+      <header className="sticky top-0 z-20 lg:pl-64 bg-white/85 backdrop-blur-md border-b border-amber-200/60">
+        <div className="max-w-6xl mx-auto px-3 sm:px-6 lg:px-8 h-14 flex items-center justify-between gap-2">
+          {/* Left: App icon on mobile + active view title */}
+          <div className="flex items-center gap-2.5 min-w-0">
+            <button
+              type="button"
+              onClick={() => navigateTo('home')}
+              className="lg:hidden rounded-lg focus:outline-none shrink-0"
+              aria-label="Accueil Économat"
+            >
+              <img
+                src="/pwa-192x192.png"
+                alt="Économat"
+                referrerPolicy="no-referrer"
+                className="w-8 h-8 rounded-lg object-cover border border-emerald-700/20"
+              />
+            </button>
+            <h1 className="font-extrabold text-sm sm:text-base text-stone-900 truncate">
+              {activeScreenTitle[activeTab]}
+            </h1>
+          </div>
+
+          {/* Right: Compact native app utility controls (Zone, Budget, Mobile Account) */}
+          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+            <button
+              type="button"
+              onClick={onOpenLocationModal}
+              id="header-location-btn"
+              className="flex items-center gap-1.5 text-xs bg-stone-100 hover:bg-stone-200/90 transition px-2.5 py-1.5 rounded-lg text-stone-800 border border-stone-200/80 font-semibold max-w-[165px] sm:max-w-none"
+              title={t('header.changeLocation')}
+            >
+              <MapPin className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+              <span className="truncate">
+                {countryCfg.flag} {zoneLabel}
+              </span>
+              <Sliders className="w-3 h-3 text-stone-400 hidden sm:inline shrink-0" />
+            </button>
+
+            {/* Compact Weekly Budget Widget */}
+            <div className="hidden sm:flex items-center gap-2 bg-stone-100/80 border border-stone-200/80 rounded-lg px-2.5 py-1">
+              {isEditingBudget ? (
+                <form onSubmit={handleBudgetSubmit} className="flex items-center gap-1">
+                  <input
+                    type="number"
+                    value={budgetInput}
+                    onChange={(e) => setBudgetInput(e.target.value)}
+                    className="w-14 px-1.5 py-0.5 text-xs font-bold border border-emerald-500 rounded bg-white"
+                    autoFocus
+                  />
+                  <button
+                    type="submit"
+                    className="text-emerald-700 hover:text-emerald-800"
+                    aria-label="Valider budget"
+                  >
+                    <CheckCircle2 className="w-4 h-4" />
+                  </button>
+                </form>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBudgetInput(weeklyBudget.toString());
+                    setIsEditingBudget(true);
+                  }}
+                  className="flex items-center gap-1.5 text-xs tabular-nums"
+                  title="Modifier le budget hebdomadaire"
+                >
+                  <span className="font-bold text-stone-900">
+                    {currentSpent.toFixed(0)} / {weeklyBudget.toFixed(0)} {countryCfg.currencySymbol}
+                  </span>
+                  <span className="w-8 bg-stone-200 h-1.5 rounded-full overflow-hidden hidden md:inline-block">
+                    <span
+                      className={`block h-full ${
+                        budgetRatio > 90 ? 'bg-amber-500' : 'bg-emerald-500'
+                      }`}
+                      style={{ width: `${budgetRatio}%` }}
+                    />
+                  </span>
+                </button>
+              )}
+            </div>
+
+            {/* Mobile User Button */}
+            <div className="lg:hidden flex items-center">
               {currentUser ? (
                 <button
+                  type="button"
                   onClick={onOpenProfileModal}
-                  className="flex items-center gap-1.5 p-1 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-900"
+                  className="w-8 h-8 rounded-lg bg-emerald-600 text-white font-black text-xs flex items-center justify-center shadow-2xs"
+                  aria-label="Mon compte"
                 >
-                  <div className="w-7 h-7 rounded-md bg-emerald-600 text-white font-black text-xs flex items-center justify-center">
-                    {currentUser.firstName.charAt(0)}
-                  </div>
+                  {currentUser.firstName.charAt(0).toUpperCase()}
                 </button>
               ) : (
                 <button
+                  type="button"
                   onClick={() => onOpenAuthModal('register')}
-                  className="px-2.5 py-1 text-xs font-bold bg-emerald-600 text-white rounded-lg"
+                  className="px-2.5 py-1.5 text-xs font-bold bg-emerald-600 text-white rounded-lg"
                 >
                   {t('header.register')}
                 </button>
               )}
             </div>
           </div>
+        </div>
+      </header>
 
-          {/* Location & Language & Weekly Budget Widget + User & Subscription Controls */}
-          <div className="flex items-center gap-2.5 justify-between md:justify-end flex-wrap">
-            {/* Desktop Language Switcher */}
-            <div
-              className="hidden md:flex items-center gap-1 bg-stone-100 hover:bg-stone-200/80 transition px-2.5 py-1.5 rounded-lg border border-stone-200"
-              title={t('header.changeLanguage')}
-            >
-              <Languages className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
-              <select
-                value={language}
-                onChange={(e) => setLanguage(e.target.value as AppLanguage)}
-                aria-label={t('header.changeLanguage')}
-                className="bg-transparent text-xs font-bold text-stone-800 focus:outline-none cursor-pointer"
-              >
-                {SUPPORTED_LANGUAGES.map((l) => (
-                  <option key={l.code} value={l.code}>
-                    {l.flag} {l.nativeName}
-                  </option>
-                ))}
-              </select>
-            </div>
+      {/* MOBILE NATIVE BOTTOM NAVIGATION BAR */}
+      <nav
+        aria-label="Navigation principale"
+        className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-xl border-t border-stone-200/90 shadow-[0_-4px_20px_rgba(0,0,0,0.06)] pb-[env(safe-area-inset-bottom)]"
+      >
+        <div className="grid grid-cols-5 h-16">
+          <button
+            type="button"
+            onClick={() => navigateTo('home')}
+            className={`flex flex-col items-center justify-center gap-1 text-[11px] font-semibold transition ${
+              activeTab === 'home' && !isMobileDrawerOpen
+                ? 'text-emerald-700'
+                : 'text-stone-500 hover:text-stone-900'
+            }`}
+          >
+            <Home className="w-5 h-5" />
+            <span>Accueil</span>
+          </button>
 
-            {/* Desktop Location Badge */}
-            <button
-              onClick={onOpenLocationModal}
-              id="header-location-btn"
-              className="hidden md:flex items-center gap-2 text-xs bg-stone-100 hover:bg-stone-200 transition px-3 py-1.5 rounded-lg text-stone-700 border border-stone-200"
-              title={t('header.changeLocation')}
-            >
-              <MapPin className="w-4 h-4 text-emerald-600" />
-              <div>
-                <div className="font-semibold text-stone-900 leading-tight">
-                  {countryCfg.flag}{' '}
-                  {detectedCity
-                    ? postalCode
-                      ? `${detectedCity} (${postalCode})`
-                      : detectedCity
-                    : postalCode
-                    ? `${t('header.zone')} : ${postalCode}`
-                    : t('header.zone')}
-                </div>
-                <div className="text-[11px] text-stone-500">
-                  {countryCfg.popularChains.slice(0, 3).join(' • ')}…
-                </div>
-              </div>
-              <Sliders className="w-3.5 h-3.5 text-stone-400 ml-1" />
-            </button>
+          <button
+            type="button"
+            onClick={() => navigateTo('planner')}
+            className={`flex flex-col items-center justify-center gap-1 text-[11px] font-semibold transition ${
+              activeTab === 'planner' && !isMobileDrawerOpen
+                ? 'text-emerald-700'
+                : 'text-stone-500 hover:text-stone-900'
+            }`}
+          >
+            <ChefHat className="w-5 h-5" />
+            <span>Menus</span>
+          </button>
 
-            {/* Weekly Budget Pill with quick edit */}
-            <div className="bg-stone-50 border border-stone-200 rounded-xl px-3 py-1.5 flex items-center gap-3">
-              <div className="text-right">
-                <div className="text-[11px] font-medium text-stone-500 uppercase tracking-wider">
-                  {t('header.weeklyBudget')}
-                </div>
-                {isEditingBudget ? (
-                  <form onSubmit={handleBudgetSubmit} className="flex items-center gap-1">
-                    <input
-                      type="number"
-                      value={budgetInput}
-                      onChange={(e) => setBudgetInput(e.target.value)}
-                      className="w-16 px-1 py-0.5 text-xs font-bold border border-emerald-500 rounded bg-white"
-                      autoFocus
-                    />
-                    <button
-                      type="submit"
-                      className="text-emerald-700 hover:text-emerald-800 p-0.5"
-                    >
-                      <CheckCircle2 className="w-4 h-4" />
-                    </button>
-                  </form>
-                ) : (
-                  <div
-                    onClick={() => setIsEditingBudget(true)}
-                    className="cursor-pointer group flex items-center justify-end gap-1"
-                    title="Cliquer pour modifier le budget hebdomadaire"
-                  >
-                    <span className="font-bold text-sm text-stone-900">
-                      {currentSpent.toFixed(2)} {countryCfg.currencySymbol}
-                    </span>
-                    <span className="text-xs text-stone-500 group-hover:text-emerald-600">
-                      / {weeklyBudget.toFixed(2)} {countryCfg.currencySymbol}
-                    </span>
-                  </div>
-                )}
-              </div>
-              <div className="w-12 bg-stone-200 h-2 rounded-full overflow-hidden">
-                <div
-                  className={`h-full transition-all duration-500 ${
-                    budgetRatio > 90 ? 'bg-amber-500' : 'bg-emerald-500'
-                  }`}
-                  style={{ width: `${budgetRatio}%` }}
-                />
-              </div>
-            </div>
-
-            {/* USER & CLUB SUBSCRIPTION CONTROLS + PWA INSTALL */}
-            <div className="hidden md:flex items-center gap-2">
-              <PWAInstallButton variant="header" />
-              {currentUser ? (
-                <div className="flex items-center gap-2">
-                  <button
-                    onClick={() => setActiveTab('club')}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 border transition ${
-                      isClubMember
-                        ? 'bg-amber-50 text-amber-900 border-amber-300 hover:bg-amber-100 shadow-2xs'
-                        : 'bg-emerald-50 text-emerald-800 border-emerald-300 hover:bg-emerald-100'
-                    }`}
-                  >
-                    <Crown className={`w-3.5 h-3.5 ${isClubMember ? 'text-amber-600 fill-amber-500' : 'text-emerald-600'}`} />
-                    <span>{isClubMember ? t('header.clubActive') : t('header.joinClub')}</span>
-                  </button>
-
-                  <button
-                    onClick={onOpenProfileModal}
-                    id="header-user-profile-btn"
-                    className="flex items-center gap-2 p-1.5 pr-3 rounded-xl bg-stone-100 hover:bg-stone-200 border border-stone-200 transition text-stone-900"
-                    title="Mon compte Économat"
-                  >
-                    <div className="w-7 h-7 rounded-lg bg-emerald-600 text-white font-black text-xs flex items-center justify-center shadow-2xs">
-                      {currentUser.firstName.charAt(0).toUpperCase()}
-                    </div>
-                    <div className="text-left">
-                      <div className="text-xs font-bold leading-tight flex items-center gap-1">
-                        <span>{currentUser.firstName}</span>
-                      </div>
-                      <div className="text-[10px] text-stone-500 leading-tight">
-                        {isClubMember ? t('header.memberClub') : t('header.freeAccount')}
-                      </div>
-                    </div>
-                  </button>
-                </div>
-              ) : (
-                <div className="flex items-center gap-2">
-                  <button
-                    onClick={() => onOpenAuthModal('login')}
-                    className="px-3 py-1.5 rounded-xl text-xs font-bold text-stone-700 hover:text-stone-900 hover:bg-stone-100 transition flex items-center gap-1.5"
-                  >
-                    <LogIn className="w-3.5 h-3.5" />
-                    <span>{t('header.login')}</span>
-                  </button>
-
-                  <button
-                    onClick={() => onOpenAuthModal('register')}
-                    className="px-3.5 py-1.5 rounded-xl text-xs font-extrabold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition flex items-center gap-1.5"
-                  >
-                    <Sparkles className="w-3.5 h-3.5 text-yellow-300" />
-                    <span>{t('header.register')}</span>
-                  </button>
-                </div>
+          <button
+            type="button"
+            onClick={() => navigateTo('comparator')}
+            className={`relative flex flex-col items-center justify-center gap-1 text-[11px] font-semibold transition ${
+              activeTab === 'comparator' && !isMobileDrawerOpen
+                ? 'text-emerald-700'
+                : 'text-stone-500 hover:text-stone-900'
+            }`}
+          >
+            <div className="relative">
+              <ShoppingBag className="w-5 h-5" />
+              {selectedRecipesCount > 0 && (
+                <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-emerald-600 text-white text-[10px] font-bold flex items-center justify-center tabular-nums">
+                  {selectedRecipesCount}
+                </span>
               )}
+            </div>
+            <span>Courses</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => navigateTo('stores_map')}
+            className={`flex flex-col items-center justify-center gap-1 text-[11px] font-semibold transition ${
+              activeTab === 'stores_map' && !isMobileDrawerOpen
+                ? 'text-emerald-700'
+                : 'text-stone-500 hover:text-stone-900'
+            }`}
+          >
+            <MapPin className="w-5 h-5" />
+            <span>Magasins</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setIsMobileDrawerOpen((prev) => !prev)}
+            className={`flex flex-col items-center justify-center gap-1 text-[11px] font-semibold transition ${
+              isMobileDrawerOpen || isSecondaryMobileTabActive
+                ? 'text-emerald-700'
+                : 'text-stone-500 hover:text-stone-900'
+            }`}
+          >
+            <LayoutGrid className="w-5 h-5" />
+            <span>Plus</span>
+          </button>
+        </div>
+      </nav>
+
+      {/* MOBILE "PLUS" APP SHEET */}
+      {isMobileDrawerOpen && (
+        <div
+          className="lg:hidden fixed inset-0 z-30 bg-stone-900/40 backdrop-blur-xs"
+          onClick={() => setIsMobileDrawerOpen(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="absolute bottom-16 inset-x-0 bg-white rounded-t-3xl border-t border-stone-200 shadow-2xl p-5 space-y-4 max-h-[80vh] overflow-y-auto pb-6"
+          >
+            <div className="flex items-center justify-between pb-2 border-b border-stone-100">
+              <span className="font-extrabold text-sm text-stone-900">
+                Outils &amp; Réglages
+              </span>
+              <button
+                type="button"
+                onClick={() => setIsMobileDrawerOpen(false)}
+                className="p-1.5 rounded-lg bg-stone-100 text-stone-600"
+                aria-label="Fermer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => navigateTo('recipes')}
+                className={`p-3 rounded-2xl border text-left flex items-center gap-2.5 text-xs font-bold transition ${
+                  activeTab === 'recipes'
+                    ? 'bg-emerald-50 border-emerald-500 text-emerald-900'
+                    : 'bg-stone-50 border-stone-200 text-stone-800'
+                }`}
+              >
+                <UtensilsCrossed className="w-4 h-4 text-emerald-600 shrink-0" />
+                <span>{t('nav.recipes')}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => navigateTo('pantry')}
+                className={`p-3 rounded-2xl border text-left flex items-center gap-2.5 text-xs font-bold transition ${
+                  activeTab === 'pantry'
+                    ? 'bg-emerald-50 border-emerald-500 text-emerald-900'
+                    : 'bg-stone-50 border-stone-200 text-stone-800'
+                }`}
+              >
+                <Package className="w-4 h-4 text-emerald-600 shrink-0" />
+                <span>{t('nav.pantry')}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => navigateTo('energy_cooking')}
+                className={`p-3 rounded-2xl border text-left flex items-center gap-2.5 text-xs font-bold transition ${
+                  activeTab === 'energy_cooking'
+                    ? 'bg-emerald-50 border-emerald-500 text-emerald-900'
+                    : 'bg-stone-50 border-stone-200 text-stone-800'
+                }`}
+              >
+                <Flame className="w-4 h-4 text-amber-600 shrink-0" />
+                <span>{t('nav.energy')}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => navigateTo('club')}
+                className={`p-3 rounded-2xl border text-left flex items-center gap-2.5 text-xs font-bold transition ${
+                  activeTab === 'club'
+                    ? 'bg-amber-100 border-amber-400 text-stone-900'
+                    : 'bg-amber-50/70 border-amber-200 text-amber-900'
+                }`}
+              >
+                <Crown className="w-4 h-4 text-amber-600 shrink-0" />
+                <span>{t('nav.club')}</span>
+              </button>
+            </div>
+
+            <div className="pt-2 border-t border-stone-100 space-y-2.5">
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="font-semibold text-stone-700 flex items-center gap-1.5">
+                  <Languages className="w-4 h-4 text-emerald-600" />
+                  Langue
+                </span>
+                <select
+                  value={language}
+                  onChange={(e) => setLanguage(e.target.value as AppLanguage)}
+                  aria-label={t('header.changeLanguage')}
+                  className="bg-stone-100 border border-stone-200 rounded-lg px-2.5 py-1.5 text-xs font-bold text-stone-800"
+                >
+                  {SUPPORTED_LANGUAGES.map((l) => (
+                    <option key={l.code} value={l.code}>
+                      {l.flag} {l.nativeName}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="flex items-center justify-between gap-2 pt-1">
+                <PWAInstallButton variant="header" />
+                <div className="flex items-center gap-3 text-xs text-stone-500">
+                  {onOpenLogoModal && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsMobileDrawerOpen(false);
+                        onOpenLogoModal();
+                      }}
+                      className="flex items-center gap-1 hover:text-emerald-700 font-medium"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      Logo
+                    </button>
+                  )}
+                  <a
+                    href="/privacy-policy"
+                    className="flex items-center gap-1 hover:text-emerald-700 font-medium"
+                  >
+                    <Shield className="w-3.5 h-3.5" />
+                    Confidentialité
+                  </a>
+                </div>
+              </div>
             </div>
           </div>
         </div>
-
-        {/* Primary Navigation Tabs */}
-        <nav className="flex space-x-1 sm:space-x-2 py-2 overflow-x-auto no-scrollbar items-center">
-          <button
-            id="tab-home"
-            onClick={() => setActiveTab('home')}
-            className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap transition ${
-              activeTab === 'home'
-                ? 'bg-emerald-600 text-white shadow-sm'
-                : 'text-stone-600 hover:text-stone-900 hover:bg-stone-100'
-            }`}
-          >
-            <Sparkles className="w-4 h-4" />
-            <span>{t('nav.home')}</span>
-          </button>
-
-          <button
-            id="tab-planner"
-            onClick={() => setActiveTab('planner')}
-            className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap transition ${
-              activeTab === 'planner'
-                ? 'bg-emerald-600 text-white shadow-sm'
-                : 'text-stone-600 hover:text-stone-900 hover:bg-stone-100'
-            }`}
-          >
-            <ChefHat className="w-4 h-4" />
-            <span>{t('nav.planner', { amount: formatRawAmount(50) })}</span>
-          </button>
-
-          <button
-            id="tab-comparator"
-            onClick={() => setActiveTab('comparator')}
-            className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap transition relative ${
-              activeTab === 'comparator'
-                ? 'bg-emerald-600 text-white shadow-sm'
-                : 'text-stone-600 hover:text-stone-900 hover:bg-stone-100'
-            }`}
-          >
-            <ShoppingBag className="w-4 h-4" />
-            <span>{t('nav.comparator')}</span>
-            {selectedRecipesCount > 0 && (
-              <span
-                className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
-                  activeTab === 'comparator'
-                    ? 'bg-white text-emerald-800'
-                    : 'bg-emerald-100 text-emerald-800'
-                }`}
-              >
-                {selectedRecipesCount}
-              </span>
-            )}
-          </button>
-
-          <button
-            id="tab-stores-map"
-            onClick={() => setActiveTab('stores_map')}
-            className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap transition ${
-              activeTab === 'stores_map'
-                ? 'bg-emerald-600 text-white shadow-sm'
-                : 'text-stone-600 hover:text-stone-900 hover:bg-stone-100'
-            }`}
-          >
-            <MapPin className="w-4 h-4" />
-            <span>{t('nav.storesMap')}</span>
-          </button>
-
-          <button
-            id="tab-recipes"
-            onClick={() => setActiveTab('recipes')}
-            className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap transition ${
-              activeTab === 'recipes'
-                ? 'bg-emerald-600 text-white shadow-sm'
-                : 'text-stone-600 hover:text-stone-900 hover:bg-stone-100'
-            }`}
-          >
-            <ChefHat className="w-4 h-4" />
-            <span>{t('nav.recipes')}</span>
-          </button>
-
-          <button
-            id="tab-energy"
-            onClick={() => setActiveTab('energy_cooking')}
-            className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap transition ${
-              activeTab === 'energy_cooking'
-                ? 'bg-emerald-600 text-white shadow-sm'
-                : 'text-stone-600 hover:text-stone-900 hover:bg-stone-100'
-            }`}
-          >
-            <Flame className="w-4 h-4" />
-            <span>{t('nav.energy')}</span>
-          </button>
-
-          <button
-            id="tab-pantry"
-            onClick={() => setActiveTab('pantry')}
-            className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap transition ${
-              activeTab === 'pantry'
-                ? 'bg-emerald-600 text-white shadow-sm'
-                : 'text-stone-600 hover:text-stone-900 hover:bg-stone-100'
-            }`}
-          >
-            <Package className="w-4 h-4" />
-            <span>{t('nav.pantry')}</span>
-          </button>
-
-          {/* DEDICATED CLUB & ABONNEMENTS TAB */}
-          <button
-            id="tab-club"
-            onClick={() => setActiveTab('club')}
-            className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold whitespace-nowrap transition ${
-              activeTab === 'club'
-                ? 'bg-gradient-to-r from-amber-500 to-yellow-500 text-stone-950 shadow-sm'
-                : 'text-amber-700 hover:text-amber-900 hover:bg-amber-50'
-            }`}
-          >
-            <Crown className="w-4 h-4 fill-amber-500 text-amber-700" />
-            <span>{t('nav.club')}</span>
-            {!isClubMember && (
-              <span className="text-[10px] bg-yellow-300 text-stone-900 px-1.5 py-0.2 rounded font-extrabold">
-                -35%
-              </span>
-            )}
-          </button>
-        </nav>
-      </div>
-    </header>
+      )}
+    </>
   );
 };
