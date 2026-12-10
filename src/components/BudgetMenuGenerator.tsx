@@ -29,16 +29,8 @@ import {
 } from './PrintShoppingListModal';
 import { useI18n } from '../i18n/I18nContext';
 import { localizeRecipe } from '../i18n/recipeTranslations';
+import { matchMealImageUrl } from '../utils/mealImageMatcher';
 import heroBotanicalVeggies from '../assets/images/hero_botanical_veggies_1796327249719.jpg';
-import pouletRotiImg from '../assets/images/poulet_roti_1796323635973.jpg';
-import spaghettiBoloImg from '../assets/images/spaghetti_bolognaise_1796323636515.jpg';
-import gratinDauphinoisImg from '../assets/images/gratin_dauphinois_1796323637976.jpg';
-import pouletCurryImg from '../assets/images/poulet_curry_riz_1796323637497.jpg';
-import chiliConCarneImg from '../assets/images/chili_con_carne_1796323638162.jpg';
-import omelettePaysanneImg from '../assets/images/omelette_paysanne_1796323637831.jpg';
-import veloutePotageImg from '../assets/images/veloute_potage_maison_1796760216738.jpg';
-import saladeFraicheurImg from '../assets/images/salade_fraicheur_maison_1796760216850.jpg';
-import quicheLorraineImg from '../assets/images/quiche_lorraine_salade_1796760218803.jpg';
 
 interface BudgetMenuGeneratorProps {
   pantryItems: PantryItem[];
@@ -471,21 +463,17 @@ export const BudgetMenuGenerator: React.FC<BudgetMenuGeneratorProps> = ({
     return undefined;
   };
 
-  const getMealImageUrl = (meal: any): string => {
-    const matched = findRecipeByIdOrTitle(meal.recipeId, meal.title);
-    if (matched?.imageUrl) return matched.imageUrl;
-
-    const text = `${meal.title || ''} ${meal.description || ''}`.toLowerCase();
-    if (text.includes('quiche') || text.includes('tarte')) return quicheLorraineImg;
-    if (text.includes('soupe') || text.includes('velout') || text.includes('potage')) return veloutePotageImg;
-    if (text.includes('salade') || text.includes('bol') || text.includes('bowl')) return saladeFraicheurImg;
-    if (text.includes('spaghetti') || text.includes('pâte') || text.includes('pates') || text.includes('pasta') || text.includes('carbonara') || text.includes('bologn')) return spaghettiBoloImg;
-    if (text.includes('gratin') || text.includes('parmentier') || text.includes('purée')) return gratinDauphinoisImg;
-    if (text.includes('curry') || text.includes('colin') || text.includes('risotto') || text.includes('riz')) return pouletCurryImg;
-    if (text.includes('chili') || text.includes('lentille') || text.includes('saucisse') || text.includes('haricot') || text.includes('courgette')) return chiliConCarneImg;
-    if (text.includes('omelette') || text.includes('œuf') || text.includes('oeuf') || text.includes('poêlée')) return omelettePaysanneImg;
-    return pouletRotiImg;
-  };
+  const getMealImageUrl = (meal: any): string =>
+    matchMealImageUrl(
+      {
+        recipeId: meal.recipeId,
+        title: meal.title,
+        description: meal.description,
+        keyIngredients: meal.keyIngredients,
+      },
+      allRecipes,
+      language
+    );
 
   const handleApply = () => {
     if (!generatedPlan) return;

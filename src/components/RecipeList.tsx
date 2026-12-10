@@ -15,6 +15,7 @@ import { calculateCookingCost } from '../utils/calculator';
 import { NORMALIZED_PRODUCT_CATALOG } from '../data/initialData';
 import { useI18n } from '../i18n/I18nContext';
 import { localizeRecipe } from '../i18n/recipeTranslations';
+import { matchMealImageUrl } from '../utils/mealImageMatcher';
 
 interface RecipeListProps {
   recipes: Recipe[];
@@ -172,7 +173,20 @@ export const RecipeList: React.FC<RecipeListProps> = ({
                   className="relative h-52 overflow-hidden cursor-pointer bg-stone-100"
                 >
                   <img
-                    src={recipe.imageUrl}
+                    src={
+                      recipe.imageUrl ||
+                      matchMealImageUrl(
+                        {
+                          recipeId: recipe.id,
+                          title: recipe.title,
+                          description: recipe.description,
+                          category: recipe.category,
+                          keyIngredients: recipe.ingredients.map((i) => i.name),
+                        },
+                        recipes,
+                        language
+                      )
+                    }
                     alt={recipe.title}
                     className="w-full h-full object-cover group-hover:scale-105 transition duration-500"
                     referrerPolicy="no-referrer"

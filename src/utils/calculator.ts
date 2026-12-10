@@ -513,9 +513,14 @@ export function computeBasketComparison(
         storeDistances[brand] = matching[0].distanceKm;
         storeDistanceVerified[brand] =
           matching[0].distanceVerified !== false &&
-          (matching[0].source === 'google_places' || matching[0].distanceKm > 0);
-      } else if (countryCode === 'FR' && stores.some((s) => s.source === 'google_places')) {
-        // Real Google Places scan ran in France, so unmatched brands are outside radius
+          (matching[0].source === 'openstreetmap' ||
+            matching[0].source === 'google_places' ||
+            matching[0].distanceKm > 0);
+      } else if (
+        countryCode === 'FR' &&
+        stores.some((s) => s.source === 'openstreetmap' || s.source === 'google_places')
+      ) {
+        // Real nearby map scan ran in France, so unmatched brands are outside radius
         storeDistanceVerified[brand] = false;
         storeDistances[brand] = 0;
       }

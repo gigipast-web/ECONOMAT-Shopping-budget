@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
-import pouletCurryImg from '../assets/images/poulet_curry_riz_1796323637497.jpg';
-import gratinDauphinoisImg from '../assets/images/gratin_dauphinois_1796323637976.jpg';
+import { matchMealImageUrl } from '../utils/mealImageMatcher';
 import {
   X,
   Upload,
@@ -83,25 +82,33 @@ export const RecipeImportModal: React.FC<RecipeImportModalProps> = ({
       if (res.ok) {
         const data = await res.json();
         if (data.recipe) {
+          const parsedTitle = data.recipe.title || 'Recette importée';
+          const parsedDescription = data.recipe.description || 'Importée via Économat';
+          const parsedIngredients = (data.recipe.ingredients || []).map((ing: any) => ({
+            id: `ing-${Date.now()}-${Math.random()}`,
+            name: ing.name,
+            quantity: ing.quantity || 1,
+            unit: ing.unit || 'pièce',
+            normalizedKey: ing.normalizedKey || ing.name.toLowerCase().replace(/\s+/g, '_'),
+            estimatedProductCategory: ing.estimatedProductCategory || 'Épicerie',
+          }));
           const newRecipe: Recipe = {
             id: `imported-${Date.now()}`,
-            title: data.recipe.title || 'Recette importée',
-            description: data.recipe.description || 'Importée via Économat',
+            title: parsedTitle,
+            description: parsedDescription,
             servings: data.recipe.servings || 4,
             prepTimeMinutes: data.recipe.prepTimeMinutes || 15,
             cookTimeMinutes: data.recipe.cookTimeMinutes || 25,
             cookingMethod: data.recipe.cookingMethod || 'induction_hob',
             category: (data.recipe.category as any) || 'main',
-            imageUrl: pouletCurryImg,
+            imageUrl: matchMealImageUrl({
+              title: parsedTitle,
+              description: parsedDescription,
+              category: data.recipe.category,
+              keyIngredients: parsedIngredients.map((i: any) => i.name),
+            }),
             instructions: data.recipe.instructions || ['Mélanger et cuire.'],
-            ingredients: (data.recipe.ingredients || []).map((ing: any) => ({
-              id: `ing-${Date.now()}-${Math.random()}`,
-              name: ing.name,
-              quantity: ing.quantity || 1,
-              unit: ing.unit || 'pièce',
-              normalizedKey: ing.normalizedKey || ing.name.toLowerCase().replace(/\s+/g, '_'),
-              estimatedProductCategory: ing.estimatedProductCategory || 'Épicerie',
-            })),
+            ingredients: parsedIngredients,
           };
 
           onRecipeImported(newRecipe);
@@ -113,16 +120,23 @@ export const RecipeImportModal: React.FC<RecipeImportModalProps> = ({
     } catch (_err) {
       // Fallback generator when offline or no API key
       setTimeout(() => {
+        const fallbackTitle = rawText ? rawText.slice(0, 30) : 'Quiche lorraine maison';
+        const fallbackDescription = 'Recette importée et analysée par Économat';
         const fallbackRecipe: Recipe = {
           id: `imported-${Date.now()}`,
-          title: rawText ? rawText.slice(0, 30) : 'Quiche lorraine maison',
-          description: 'Recette importée et analysée par Économat',
+          title: fallbackTitle,
+          description: fallbackDescription,
           servings: 4,
           prepTimeMinutes: 15,
           cookTimeMinutes: 35,
           cookingMethod: 'oven_electric',
           category: 'Plat complet',
-          imageUrl: gratinDauphinoisImg,
+          imageUrl: matchMealImageUrl({
+            title: fallbackTitle,
+            description: rawText || fallbackDescription,
+            category: 'Plat complet',
+            keyIngredients: ['Œufs frais', 'Crème fraîche', 'Oignons'],
+          }),
           instructions: [
             'Étaler la pâte dans un moule.',
             'Faire dorer les lardons ou légumes.',

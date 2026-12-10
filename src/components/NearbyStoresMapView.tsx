@@ -1,19 +1,12 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  Map as GoogleMap,
-  AdvancedMarker,
-  Pin,
-  InfoWindow,
-  useAdvancedMarkerRef,
-  useMap,
-} from '@vis.gl/react-google-maps';
+import L from 'leaflet';
+import 'leaflet/dist/leaflet.css';
 import {
   MapPin,
   LocateFixed,
   Search,
   Tag,
   ExternalLink,
-  Star,
   Store as StoreIcon,
   ShoppingBag,
   Loader2,
@@ -23,6 +16,8 @@ import {
   Globe2,
   RefreshCw,
   Calendar,
+  Clock,
+  X,
 } from 'lucide-react';
 import { GroundingSource, LocalPromoItem, StoreBrand, StoreInfo } from '../types';
 import { LatLngPoint } from '../hooks/useNearbyStores';
@@ -40,7 +35,6 @@ interface NearbyStoresMapViewProps {
   brandBestStores: StoreInfo[];
   isDetecting: boolean;
   detectionError: string | null;
-  quotaExceeded: boolean;
   onRadiusChange: (radiusMeters: number) => Promise<void> | void;
   onDetectByPostalCode: (postalCode: string, radiusMeters: number, countryCode?: CountryCode) => Promise<void>;
   onDetectByCoordinates: (
@@ -98,6 +92,24 @@ const BRAND_COLORS: Record<string, BrandPalette> = {
     border: '#b91c1c',
     glyph: '#ffffff',
     badge: 'bg-red-600 text-white border-red-700',
+  },
+  'Système U': {
+    bg: '#0284c7',
+    border: '#0369a1',
+    glyph: '#ffffff',
+    badge: 'bg-sky-600 text-white border-sky-700',
+  },
+  Auchan: {
+    bg: '#e11d48',
+    border: '#be123c',
+    glyph: '#ffffff',
+    badge: 'bg-rose-600 text-white border-rose-700',
+  },
+  Monoprix: {
+    bg: '#be185d',
+    border: '#9d174d',
+    glyph: '#ffffff',
+    badge: 'bg-pink-700 text-white border-pink-800',
   },
   Walmart: {
     bg: '#0071ce',
@@ -159,75 +171,179 @@ function getBrandPalette(brand: string): BrandPalette {
   return BRAND_COLORS[brand] || DEFAULT_BRAND_PALETTE;
 }
 
-interface StoreMarkerProps {
-  store: StoreInfo;
-  isSelected: boolean;
-  onSelect: (store: StoreInfo, marker: google.maps.marker.AdvancedMarkerElement) => void;
+function getBrandShortLabel(brand: string): string {
+  const cleaned = brand.replace(/^E\./i, '').trim();
+  return (cleaned.charAt(0) || 'M').toUpperCase();
 }
 
-const StoreMarkerWithRef: React.FC<StoreMarkerProps> = ({
-  store,
-  isSelected,
-  onSelect,
-}) => {
-  const [markerRef, marker] = useAdvancedMarkerRef();
-  if (typeof store.lat !== 'number' || typeof store.lng !== 'number') {
-    return null;
-  }
+function getZoomForRadius(radiusMeters: number): number {
+  if (radiusMeters <= 2500) return 14;
+  if (radiusMeters <= 5500) return 13;
+  if (radiusMeters <= 12000) return 12;
+  if (radiusMeters <= 22000) return 11;
+  return 10;
+}
 
+function createStorePinIcon(store: StoreInfo, isSelected: boolean): L.DivIcon {
   const palette = getBrandPalette(store.brand);
+  const label = getBrandShortLabel(store.brand);
+  const size = isSelected ? 38 : 30;
+  const ring = isSelected ? 'box-shadow: 0 0 0 4px rgba(16,185,129,0.45), 0 4px 12px rgba(0,0,0,0.35);' : 'box-shadow: 0 2px 6px rgba(0,0,0,0.28);';
 
-  return (
-    <AdvancedMarker
-      ref={markerRef}
-      position={{ lat: store.lat, lng: store.lng }}
-      zIndex={isSelected ? 1000 : 10}
-      title={`${store.name} (${store.distanceKm} km)`}
-      onClick={() => {
-        if (marker) {
-          onSelect(store, marker);
-        }
-      }}
-    >
-      <Pin
-        background={palette.bg}
-        borderColor={isSelected ? '#059669' : palette.border}
-        glyphColor={palette.glyph}
-        scale={isSelected ? 1.25 : 1}
-      />
-    </AdvancedMarker>
-  );
-};
+  return L.divIcon({
+    className: 'economat-osm-marker',
+    iconSize: [size, size],
+    iconAnchor: [size / 2, size],
+    html: `<div style="width:${size}px;height:${size}px;border-radius:9999px 9999px 9999px 4px;transform:rotate(-45deg);background:${palette.bg};border:2.5px solid ${isSelected ? '#059669' : palette.border};display:flex;align-items:center;justify-content:center;${ring}transition:transform 0.15s ease;">
+      <span style="transform:rotate(45deg);color:${palette.glyph};font-weight:900;font-size:${isSelected ? '13px' : '11px'};font-family:system-ui,sans-serif;line-height:1;">${label}</span>
+    </div>`,
+  });
+}
 
-const MapCameraSync: React.FC<{ lat: number; lng: number; radiusMeters: number }> = ({
-  lat,
-  lng,
+function createCenterPinIcon(): L.DivIcon {
+  return L.divIcon({
+    className: 'economat-osm-center',
+    iconSize: [22, 22],
+    iconAnchor: [11, 11],
+    html: `<div style="width:22px;height:22px;border-radius:9999px;background:#059669;border:3px solid #ffffff;box-shadow:0 0 0 4px rgba(5,150,105,0.3),0 2px 6px rgba(0,0,0,0.3);"></div>`,
+  });
+}
+
+interface OsmInteractiveMapProps {
+  center: LatLngPoint;
+  radiusMeters: number;
+  stores: StoreInfo[];
+  selectedStore: StoreInfo | null;
+  city: string;
+  postalCode: string;
+  onSelectStore: (store: StoreInfo) => void;
+}
+
+const OsmInteractiveMap: React.FC<OsmInteractiveMapProps> = ({
+  center,
   radiusMeters,
+  stores,
+  selectedStore,
+  city,
+  postalCode,
+  onSelectStore,
 }) => {
-  const map = useMap();
-  const prevKeyRef = useRef<string>('');
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const mapRef = useRef<L.Map | null>(null);
+  const layerGroupRef = useRef<L.LayerGroup | null>(null);
+  const circleRef = useRef<L.Circle | null>(null);
+  const prevViewKeyRef = useRef<string>('');
+  const prevSelectedIdRef = useRef<string | null>(null);
 
   useEffect(() => {
+    if (!containerRef.current || mapRef.current) return;
+
+    const map = L.map(containerRef.current, {
+      center: [center.lat, center.lng],
+      zoom: getZoomForRadius(radiusMeters),
+      zoomControl: true,
+    });
+
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>',
+      maxZoom: 19,
+    }).addTo(map);
+
+    layerGroupRef.current = L.layerGroup().addTo(map);
+    mapRef.current = map;
+
+    return () => {
+      map.remove();
+      mapRef.current = null;
+      layerGroupRef.current = null;
+      circleRef.current = null;
+    };
+  }, []);
+
+  // Sync map center and radius circle
+  useEffect(() => {
+    const map = mapRef.current;
     if (!map) return;
-    const key = `${lat.toFixed(4)}:${lng.toFixed(4)}:${radiusMeters}`;
-    if (prevKeyRef.current === key) return;
-    prevKeyRef.current = key;
 
-    map.panTo({ lat, lng });
-    const targetZoom =
-      radiusMeters <= 2500
-        ? 14
-        : radiusMeters <= 5500
-        ? 13
-        : radiusMeters <= 12000
-        ? 12
-        : radiusMeters <= 22000
-        ? 11
-        : 10;
-    map.setZoom(targetZoom);
-  }, [map, lat, lng, radiusMeters]);
+    if (circleRef.current) {
+      circleRef.current.remove();
+      circleRef.current = null;
+    }
 
-  return null;
+    circleRef.current = L.circle([center.lat, center.lng], {
+      radius: radiusMeters,
+      color: '#059669',
+      weight: 1.5,
+      opacity: 0.55,
+      fillColor: '#10b981',
+      fillOpacity: 0.08,
+    }).addTo(map);
+
+    const viewKey = `${center.lat.toFixed(4)}:${center.lng.toFixed(4)}:${radiusMeters}`;
+    if (prevViewKeyRef.current !== viewKey) {
+      prevViewKeyRef.current = viewKey;
+      map.setView([center.lat, center.lng], getZoomForRadius(radiusMeters), {
+        animate: true,
+      });
+    }
+  }, [center.lat, center.lng, radiusMeters]);
+
+  // Render user center marker + store markers
+  useEffect(() => {
+    const map = mapRef.current;
+    const layerGroup = layerGroupRef.current;
+    if (!map || !layerGroup) return;
+
+    layerGroup.clearLayers();
+
+    const centerMarker = L.marker([center.lat, center.lng], {
+      icon: createCenterPinIcon(),
+      zIndexOffset: 200,
+    });
+    centerMarker.bindTooltip(
+      `Votre zone : ${city || postalCode || 'Ma position'}`,
+      { direction: 'top', offset: [0, -10] }
+    );
+    centerMarker.addTo(layerGroup);
+
+    stores.forEach((store) => {
+      if (typeof store.lat !== 'number' || typeof store.lng !== 'number') return;
+      const isSelected = selectedStore?.id === store.id;
+      const marker = L.marker([store.lat, store.lng], {
+        icon: createStorePinIcon(store, isSelected),
+        zIndexOffset: isSelected ? 1000 : 100,
+      });
+      marker.bindTooltip(`${store.name} (${store.distanceKm} km)`, {
+        direction: 'top',
+        offset: [0, -28],
+      });
+      marker.on('click', () => {
+        onSelectStore(store);
+      });
+      marker.addTo(layerGroup);
+    });
+  }, [center.lat, center.lng, city, postalCode, stores, selectedStore?.id, onSelectStore]);
+
+  // Smooth flyTo when user selects a store from list
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !selectedStore) {
+      prevSelectedIdRef.current = null;
+      return;
+    }
+    if (
+      prevSelectedIdRef.current !== selectedStore.id &&
+      typeof selectedStore.lat === 'number' &&
+      typeof selectedStore.lng === 'number'
+    ) {
+      prevSelectedIdRef.current = selectedStore.id;
+      map.flyTo([selectedStore.lat, selectedStore.lng], Math.max(map.getZoom(), 13), {
+        duration: 0.45,
+      });
+    }
+  }, [selectedStore]);
+
+  return <div ref={containerRef} className="w-full h-full z-0" />;
 };
 
 export const NearbyStoresMapView: React.FC<NearbyStoresMapViewProps> = ({
@@ -240,7 +356,6 @@ export const NearbyStoresMapView: React.FC<NearbyStoresMapViewProps> = ({
   brandBestStores,
   isDetecting,
   detectionError,
-  quotaExceeded,
   onRadiusChange,
   onDetectByPostalCode,
   onDetectByCoordinates,
@@ -256,8 +371,6 @@ export const NearbyStoresMapView: React.FC<NearbyStoresMapViewProps> = ({
   const [isLocatingGps, setIsLocatingGps] = useState(false);
 
   const [selectedStore, setSelectedStore] = useState<StoreInfo | null>(null);
-  const [selectedMarker, setSelectedMarker] =
-    useState<google.maps.marker.AdvancedMarkerElement | null>(null);
 
   const [promos, setPromos] = useState<LocalPromoItem[]>([]);
   const [openPricesCount, setOpenPricesCount] = useState<number>(0);
@@ -280,15 +393,38 @@ export const NearbyStoresMapView: React.FC<NearbyStoresMapViewProps> = ({
     >
   >({});
   const promosSectionRef = useRef<HTMLDivElement | null>(null);
+  const didAutoScanRef = useRef<boolean>(false);
 
   const { t, getCountryName } = useI18n();
-
   const countryCfg = getCountryConfig(countryCode);
 
   useEffect(() => {
     setPostalInput(postalCode);
     setBrandFilter('ALL');
   }, [postalCode, countryCode]);
+
+  // Automatically populate nearby OpenStreetMap supermarkets on first open if none detected yet
+  useEffect(() => {
+    if (didAutoScanRef.current || isDetecting || allDetectedStores.length > 0) return;
+    didAutoScanRef.current = true;
+    const targetPostal = postalCode.trim() || countryCfg.presets[0]?.code;
+    if (targetPostal) {
+      void onDetectByPostalCode(targetPostal, radiusMeters, countryCode);
+    } else {
+      void onDetectByCoordinates(center.lat, center.lng, radiusMeters, countryCode);
+    }
+  }, [
+    allDetectedStores.length,
+    center.lat,
+    center.lng,
+    countryCfg.presets,
+    countryCode,
+    isDetecting,
+    onDetectByCoordinates,
+    onDetectByPostalCode,
+    postalCode,
+    radiusMeters,
+  ]);
 
   const mapStoresSource =
     allDetectedStores.length > 0 ? allDetectedStores : brandBestStores;
@@ -351,7 +487,7 @@ export const NearbyStoresMapView: React.FC<NearbyStoresMapViewProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [countryCode, countryCfg.currency, postalCode, city]);
+  }, [countryCode, countryCfg.currency, countryCfg.popularChains, postalCode, city, brandBestStores]);
 
   const fetchStoreDailyPromos = useCallback(
     async (store: StoreInfo, force = false) => {
@@ -436,7 +572,6 @@ export const NearbyStoresMapView: React.FC<NearbyStoresMapViewProps> = ({
   const handleSearchSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSelectedStore(null);
-    setSelectedMarker(null);
     setGpsStatus(null);
     await onDetectByPostalCode(postalInput, radiusMeters, countryCode);
   };
@@ -445,7 +580,6 @@ export const NearbyStoresMapView: React.FC<NearbyStoresMapViewProps> = ({
     setIsLocatingGps(true);
     setGpsStatus(null);
     setSelectedStore(null);
-    setSelectedMarker(null);
 
     try {
       const located = await detectUserCoordinates();
@@ -486,20 +620,10 @@ export const NearbyStoresMapView: React.FC<NearbyStoresMapViewProps> = ({
     }
   };
 
-  const handleMarkerClick = useCallback(
-    (store: StoreInfo, marker: google.maps.marker.AdvancedMarkerElement) => {
-      setSelectedStore(store);
-      setSelectedMarker(marker);
-    },
-    []
-  );
-
   const visiblePromos =
     brandFilter === 'ALL'
       ? promos
       : promos.filter((p) => p.storeBrand === brandFilter);
-
-  const hasApiKey = Boolean(import.meta.env.VITE_GOOGLE_MAPS_API_KEY);
 
   return (
     <div className="space-y-6">
@@ -578,7 +702,6 @@ export const NearbyStoresMapView: React.FC<NearbyStoresMapViewProps> = ({
               value={radiusMeters}
               onChange={(e) => {
                 setSelectedStore(null);
-                setSelectedMarker(null);
                 onRadiusChange(Number(e.target.value));
               }}
               aria-label="Radius"
@@ -674,178 +797,108 @@ export const NearbyStoresMapView: React.FC<NearbyStoresMapViewProps> = ({
         </div>
       </div>
 
-      {/* Interactive Map + Detected Stores Split */}
+      {/* Interactive OpenStreetMap + Detected Stores Split */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Map Column */}
         <div className="lg:col-span-7 bg-white/95 rounded-3xl p-4 border border-amber-200/80 shadow-sm space-y-3">
           <div className="flex items-center justify-between text-xs px-1">
             <span className="font-extrabold text-stone-800 flex items-center gap-1.5">
               <StoreIcon className="w-4 h-4 text-emerald-600" />
-              Carte interactive des supermarchés
+              Carte interactive OpenStreetMap
             </span>
             <span className="text-stone-500">
-              {allDetectedStores.length > 0
+              {isDetecting
+                ? t('map.detecting')
+                : allDetectedStores.length > 0
                 ? `${allDetectedStores.length} magasin(s) détecté(s) (rayon ${Math.round(radiusMeters / 1000)} km)`
-                : `Cliquez sur « Détecter » ou « GPS » (rayon ${Math.round(radiusMeters / 1000)} km)`}
+                : `Cliquez sur « Rechercher » ou « GPS » (rayon ${Math.round(radiusMeters / 1000)} km)`}
             </span>
           </div>
 
-          {hasApiKey && !quotaExceeded ? (
-            <div className="w-full h-[380px] sm:h-[440px] rounded-2xl overflow-hidden border border-stone-200">
-              <GoogleMap
-                defaultCenter={center}
-                defaultZoom={13}
-                mapId="DEMO_MAP_ID"
-                gestureHandling="greedy"
-                internalUsageAttributionIds={['gmp_mcp_codeassist_v1_aistudio']}
-                style={{ width: '100%', height: '100%' }}
-              >
-                <MapCameraSync
-                  lat={center.lat}
-                  lng={center.lng}
-                  radiusMeters={radiusMeters}
-                />
+          <div className="relative w-full h-[380px] sm:h-[440px] rounded-2xl overflow-hidden border border-stone-200 bg-stone-100">
+            <OsmInteractiveMap
+              center={center}
+              radiusMeters={radiusMeters}
+              stores={mappableStores}
+              selectedStore={selectedStore}
+              city={city}
+              postalCode={postalCode}
+              onSelectStore={(store) => setSelectedStore(store)}
+            />
 
-                {/* User / Postal Center Marker */}
-                <AdvancedMarker
-                  position={center}
-                  title={`Votre zone : ${city || postalCode || 'Ma zone'}`}
-                >
-                  <Pin
-                    background="#059669"
-                    borderColor="#064e3b"
-                    glyphColor="#ffffff"
-                    scale={1.1}
-                  />
-                </AdvancedMarker>
-
-                {/* Store Markers */}
-                {mappableStores.map((store) => (
-                  <StoreMarkerWithRef
-                    key={store.id}
-                    store={store}
-                    isSelected={selectedStore?.id === store.id}
-                    onSelect={handleMarkerClick}
-                  />
-                ))}
-
-                {selectedStore && selectedMarker && (
-                  <InfoWindow
-                    anchor={selectedMarker}
-                    onCloseClick={() => {
-                      setSelectedStore(null);
-                      setSelectedMarker(null);
-                    }}
+            {/* Floating Selected Store Card inside Map */}
+            {selectedStore && (
+              <div className="absolute bottom-3 left-3 right-3 sm:right-auto sm:w-80 z-[500] bg-white/95 backdrop-blur-md rounded-2xl p-3.5 border border-stone-200 shadow-lg space-y-2 text-stone-900">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span
+                      className={`text-[10px] font-black px-2 py-0.5 rounded border ${
+                        getBrandPalette(selectedStore.brand).badge
+                      }`}
+                    >
+                      {selectedStore.brand}
+                    </span>
+                    <span className="text-xs font-extrabold text-emerald-700">
+                      {selectedStore.distanceVerified !== false && selectedStore.distanceKm > 0
+                        ? `${selectedStore.distanceKm} km`
+                        : 'Hors rayon'}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedStore(null)}
+                    aria-label="Fermer"
+                    className="text-stone-400 hover:text-stone-700 p-0.5"
                   >
-                    <div className="p-1 max-w-[265px] space-y-2 text-stone-900">
-                      <div className="flex items-center justify-between gap-2">
-                        <span
-                          className={`text-[10px] font-black px-2 py-0.5 rounded border ${
-                            getBrandPalette(selectedStore.brand).badge
-                          }`}
-                        >
-                          {selectedStore.brand}
-                        </span>
-                        <span className="text-xs font-extrabold text-emerald-700">
-                          {selectedStore.distanceVerified !== false && selectedStore.distanceKm > 0
-                            ? `${selectedStore.distanceKm} km`
-                            : 'Hors rayon'}
-                        </span>
-                      </div>
-                      <div className="font-bold text-xs leading-snug">
-                        {selectedStore.name}
-                      </div>
-                      <div className="text-[11px] text-stone-600">
-                        {selectedStore.address}
-                      </div>
-                      {typeof selectedStore.rating === 'number' && (
-                        <div className="flex items-center gap-1 text-[11px] text-amber-600 font-bold">
-                          <Star className="w-3 h-3 fill-amber-400 text-amber-500" />
-                          <span>{selectedStore.rating.toFixed(1)}</span>
-                          {selectedStore.userRatingCount && (
-                            <span className="text-stone-400 font-normal">
-                              ({selectedStore.userRatingCount} avis)
-                            </span>
-                          )}
-                        </div>
-                      )}
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
 
-                      {/* Aperçu promos alimentaires du jour */}
-                      <div className="pt-1.5 border-t border-stone-200 space-y-1.5">
-                        <div className="flex items-center justify-between text-[10px] font-extrabold text-amber-800 uppercase tracking-wide">
-                          <span className="flex items-center gap-1">
-                            <Tag className="w-3 h-3 text-amber-600" />
-                            Promos alimentaires du jour
-                          </span>
-                        </div>
-
-                        {isLoadingStorePromos ? (
-                          <div className="flex items-center gap-1.5 text-[11px] text-stone-500 py-1">
-                            <Loader2 className="w-3 h-3 animate-spin text-emerald-600" />
-                            <span>Recherche des offres du jour...</span>
-                          </div>
-                        ) : storeDailyPromos.length > 0 ? (
-                          <div className="space-y-1">
-                            {storeDailyPromos.slice(0, 3).map((p) => (
-                              <div
-                                key={p.id}
-                                className="flex items-center justify-between gap-2 text-[11px] bg-stone-50 rounded-lg px-2 py-1 border border-stone-100"
-                              >
-                                <span className="truncate font-semibold text-stone-800">
-                                  {p.productName}
-                                </span>
-                                <span className="shrink-0 font-black text-emerald-700">
-                                  {p.promoPrice.toFixed(2)} {countryCfg.currencySymbol}
-                                </span>
-                              </div>
-                            ))}
-                            <button
-                              type="button"
-                              onClick={() =>
-                                promosSectionRef.current?.scrollIntoView({
-                                  behavior: 'smooth',
-                                  block: 'start',
-                                })
-                              }
-                              className="w-full mt-1 py-1 px-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold transition text-center"
-                            >
-                              Voir les {storeDailyPromos.length} promos du jour ↓
-                            </button>
-                          </div>
-                        ) : (
-                          <div className="text-[11px] text-stone-500">
-                            {storePromosError || 'Aucune promo relevée pour cette enseigne.'}
-                          </div>
-                        )}
-                      </div>
-
-                      {selectedStore.googleMapsUri && (
-                        <a
-                          href={selectedStore.googleMapsUri}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-600 hover:underline pt-0.5"
-                        >
-                          <span>Itinéraire Google Maps</span>
-                          <ExternalLink className="w-3 h-3" />
-                        </a>
-                      )}
+                <div>
+                  <div className="font-bold text-xs leading-snug">{selectedStore.name}</div>
+                  <div className="text-[11px] text-stone-600 line-clamp-1">{selectedStore.address}</div>
+                  {selectedStore.openingHours && (
+                    <div className="text-[10px] text-stone-500 flex items-center gap-1 mt-0.5">
+                      <Clock className="w-3 h-3 text-emerald-600 shrink-0" />
+                      <span className="truncate">{selectedStore.openingHours}</span>
                     </div>
-                  </InfoWindow>
-                )}
-              </GoogleMap>
-            </div>
-          ) : (
-            <div className="w-full h-[320px] rounded-2xl border border-dashed border-stone-300 bg-stone-50 flex flex-col items-center justify-center p-6 text-center space-y-2">
-              <MapPin className="w-8 h-8 text-amber-600" />
-              <p className="text-sm font-bold text-stone-800">
-                Carte temporairement indisponible
-              </p>
-              <p className="text-xs text-stone-500 max-w-sm">
-                Vous pouvez toujours consulter la liste de vos magasins de secteur et les promotions locales ci-contre.
-              </p>
-            </div>
-          )}
+                  )}
+                </div>
+
+                <div className="pt-1.5 border-t border-stone-100 flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      promosSectionRef.current?.scrollIntoView({
+                        behavior: 'smooth',
+                        block: 'start',
+                      })
+                    }
+                    className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold transition flex items-center gap-1"
+                  >
+                    <Tag className="w-3 h-3" />
+                    <span>
+                      {isLoadingStorePromos
+                        ? 'Promos...'
+                        : `Promos (${storeDailyPromos.length}) ↓`}
+                    </span>
+                  </button>
+
+                  {selectedStore.googleMapsUri && (
+                    <a
+                      href={selectedStore.googleMapsUri}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-600 hover:underline"
+                    >
+                      <span>{t('map.openInMaps')}</span>
+                      <ExternalLink className="w-3 h-3" />
+                    </a>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
         </div>
 
         {/* Store List Column */}
@@ -868,15 +921,7 @@ export const NearbyStoresMapView: React.FC<NearbyStoresMapViewProps> = ({
               return (
                 <div
                   key={store.id}
-                  onClick={() => {
-                    setSelectedStore(store);
-                    setTimeout(() => {
-                      promosSectionRef.current?.scrollIntoView({
-                        behavior: 'smooth',
-                        block: 'nearest',
-                      });
-                    }, 120);
-                  }}
+                  onClick={() => setSelectedStore(store)}
                   className={`p-3.5 rounded-2xl border transition cursor-pointer flex items-start justify-between gap-3 ${
                     isSelected
                       ? 'bg-emerald-50/70 border-emerald-500 shadow-xs'
@@ -895,9 +940,9 @@ export const NearbyStoresMapView: React.FC<NearbyStoresMapViewProps> = ({
                           Drive / Pickup
                         </span>
                       )}
-                      {store.source === 'google_places' && (
-                        <span className="text-[10px] font-semibold text-blue-700 bg-blue-50 px-1.5 py-0.5 rounded">
-                          GPS
+                      {store.source === 'openstreetmap' && (
+                        <span className="text-[10px] font-semibold text-emerald-800 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
+                          OSM
                         </span>
                       )}
                     </div>
@@ -910,12 +955,6 @@ export const NearbyStoresMapView: React.FC<NearbyStoresMapViewProps> = ({
                     </div>
 
                     <div className="flex items-center gap-3 pt-0.5 text-[11px] flex-wrap">
-                      {typeof store.rating === 'number' && (
-                        <span className="flex items-center gap-1 text-amber-600 font-bold">
-                          <Star className="w-3 h-3 fill-amber-400" />
-                          {store.rating.toFixed(1)}
-                        </span>
-                      )}
                       <span
                         className={`inline-flex items-center gap-1 font-bold ${
                           isSelected ? 'text-emerald-700' : 'text-amber-700'
@@ -979,7 +1018,7 @@ export const NearbyStoresMapView: React.FC<NearbyStoresMapViewProps> = ({
                 <p className="text-xs text-stone-500 flex items-center gap-2 flex-wrap">
                   <span className="inline-flex items-center gap-1">
                     <Calendar className="w-3.5 h-3.5 text-emerald-600" />
-                    {storePromosDateLabel || "Offres du jour"}
+                    {storePromosDateLabel || 'Offres du jour'}
                   </span>
                   {selectedStore.distanceVerified !== false && selectedStore.distanceKm > 0 && (
                     <span>• À {selectedStore.distanceKm} km</span>
@@ -1002,10 +1041,7 @@ export const NearbyStoresMapView: React.FC<NearbyStoresMapViewProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={() => {
-                    setSelectedStore(null);
-                    setSelectedMarker(null);
-                  }}
+                  onClick={() => setSelectedStore(null)}
                   className="px-3 py-1.5 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 font-bold text-xs transition"
                 >
                   Toutes les enseignes
@@ -1116,107 +1152,107 @@ export const NearbyStoresMapView: React.FC<NearbyStoresMapViewProps> = ({
           </>
         ) : (
           <>
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-stone-100">
-          <div>
-            <div className="flex items-center gap-2">
-              <Tag className="w-4 h-4 text-amber-600" />
-              <h2 className="font-extrabold text-base sm:text-lg text-stone-900">
-                {t('map.localPromos', { count: visiblePromos.length })} • {city}
-              </h2>
-            </div>
-            <p className="text-xs text-stone-500 mt-0.5">
-              Open Prices &amp; weekly deals
-            </p>
-          </div>
-
-          <div className="flex items-center gap-2 text-xs">
-            {openPricesCount > 0 && (
-              <span className="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-900 font-bold flex items-center gap-1">
-                <Sparkles className="w-3.5 h-3.5 text-emerald-700" />
-                Open Prices ({openPricesCount})
-              </span>
-            )}
-          </div>
-        </div>
-
-        {isLoadingPromos ? (
-          <div className="py-10 flex items-center justify-center gap-2 text-xs text-stone-500">
-            <Loader2 className="w-4 h-4 animate-spin text-emerald-600" />
-            <span>{t('map.loadingPromos')}</span>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-            {visiblePromos.map((promo) => {
-              const closestStore = brandBestStores.find(
-                (s) => s.brand === promo.storeBrand
-              );
-              const palette = getBrandPalette(promo.storeBrand);
-
-              return (
-                <div
-                  key={promo.id}
-                  className="bg-stone-50/90 hover:bg-white rounded-2xl p-4 border border-stone-200 hover:border-amber-300 transition flex flex-col justify-between gap-3"
-                >
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between gap-1.5">
-                      <span
-                        className={`text-[10px] font-black px-2 py-0.5 rounded border ${palette.badge}`}
-                      >
-                        {promo.storeBrand}
-                      </span>
-                      <span className="text-[11px] font-black px-2 py-0.5 rounded-full bg-rose-100 text-rose-800">
-                        {promo.discountLabel}
-                      </span>
-                    </div>
-
-                    <h3 className="font-bold text-xs sm:text-sm text-stone-900 leading-snug line-clamp-2">
-                      {promo.productName}
-                    </h3>
-
-                    <div className="text-[11px] text-stone-500">
-                      {promo.category}
-                      {promo.brandName ? ` • ${promo.brandName}` : ''}
-                    </div>
-                  </div>
-
-                  <div className="space-y-2 pt-2 border-t border-stone-200/70">
-                    <div className="flex items-baseline justify-between">
-                      <div className="flex items-baseline gap-1.5">
-                        <span className="text-lg font-black text-emerald-700">
-                          {promo.promoPrice.toFixed(2)} {countryCfg.currencySymbol}
-                        </span>
-                        {promo.originalPrice && (
-                          <span className="text-xs text-stone-400 line-through">
-                            {promo.originalPrice.toFixed(2)} {countryCfg.currencySymbol}
-                          </span>
-                        )}
-                      </div>
-                      {promo.unitPriceLabel && (
-                        <span className="text-[10px] font-semibold text-stone-600">
-                          {promo.unitPriceLabel}
-                        </span>
-                      )}
-                    </div>
-
-                    {closestStore && closestStore.distanceVerified !== false && closestStore.distanceKm > 0 && (
-                      <div className="text-[11px] text-stone-600 flex items-center gap-1 truncate">
-                        <MapPin className="w-3 h-3 text-emerald-600 shrink-0" />
-                        <span className="truncate">
-                          À {closestStore.distanceKm} km — {closestStore.name}
-                        </span>
-                      </div>
-                    )}
-
-                    <div className="flex items-center justify-between text-[10px] text-stone-400">
-                      <span>{promo.source}</span>
-                      <span>{promo.validUntil}</span>
-                    </div>
-                  </div>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-stone-100">
+              <div>
+                <div className="flex items-center gap-2">
+                  <Tag className="w-4 h-4 text-amber-600" />
+                  <h2 className="font-extrabold text-base sm:text-lg text-stone-900">
+                    {t('map.localPromos', { count: visiblePromos.length })} • {city}
+                  </h2>
                 </div>
-              );
-            })}
-          </div>
-        )}
+                <p className="text-xs text-stone-500 mt-0.5">
+                  Open Prices &amp; weekly deals
+                </p>
+              </div>
+
+              <div className="flex items-center gap-2 text-xs">
+                {openPricesCount > 0 && (
+                  <span className="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-900 font-bold flex items-center gap-1">
+                    <Sparkles className="w-3.5 h-3.5 text-emerald-700" />
+                    Open Prices ({openPricesCount})
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {isLoadingPromos ? (
+              <div className="py-10 flex items-center justify-center gap-2 text-xs text-stone-500">
+                <Loader2 className="w-4 h-4 animate-spin text-emerald-600" />
+                <span>{t('map.loadingPromos')}</span>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+                {visiblePromos.map((promo) => {
+                  const closestStore = brandBestStores.find(
+                    (s) => s.brand === promo.storeBrand
+                  );
+                  const palette = getBrandPalette(promo.storeBrand);
+
+                  return (
+                    <div
+                      key={promo.id}
+                      className="bg-stone-50/90 hover:bg-white rounded-2xl p-4 border border-stone-200 hover:border-amber-300 transition flex flex-col justify-between gap-3"
+                    >
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between gap-1.5">
+                          <span
+                            className={`text-[10px] font-black px-2 py-0.5 rounded border ${palette.badge}`}
+                          >
+                            {promo.storeBrand}
+                          </span>
+                          <span className="text-[11px] font-black px-2 py-0.5 rounded-full bg-rose-100 text-rose-800">
+                            {promo.discountLabel}
+                          </span>
+                        </div>
+
+                        <h3 className="font-bold text-xs sm:text-sm text-stone-900 leading-snug line-clamp-2">
+                          {promo.productName}
+                        </h3>
+
+                        <div className="text-[11px] text-stone-500">
+                          {promo.category}
+                          {promo.brandName ? ` • ${promo.brandName}` : ''}
+                        </div>
+                      </div>
+
+                      <div className="space-y-2 pt-2 border-t border-stone-200/70">
+                        <div className="flex items-baseline justify-between">
+                          <div className="flex items-baseline gap-1.5">
+                            <span className="text-lg font-black text-emerald-700">
+                              {promo.promoPrice.toFixed(2)} {countryCfg.currencySymbol}
+                            </span>
+                            {promo.originalPrice && (
+                              <span className="text-xs text-stone-400 line-through">
+                                {promo.originalPrice.toFixed(2)} {countryCfg.currencySymbol}
+                              </span>
+                            )}
+                          </div>
+                          {promo.unitPriceLabel && (
+                            <span className="text-[10px] font-semibold text-stone-600">
+                              {promo.unitPriceLabel}
+                            </span>
+                          )}
+                        </div>
+
+                        {closestStore && closestStore.distanceVerified !== false && closestStore.distanceKm > 0 && (
+                          <div className="text-[11px] text-stone-600 flex items-center gap-1 truncate">
+                            <MapPin className="w-3 h-3 text-emerald-600 shrink-0" />
+                            <span className="truncate">
+                              À {closestStore.distanceKm} km — {closestStore.name}
+                            </span>
+                          </div>
+                        )}
+
+                        <div className="flex items-center justify-between text-[10px] text-stone-400">
+                          <span>{promo.source}</span>
+                          <span>{promo.validUntil}</span>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </>
         )}
       </div>

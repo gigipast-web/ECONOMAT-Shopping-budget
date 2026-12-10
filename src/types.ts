@@ -92,9 +92,11 @@ export interface Store {
   lng?: number;
   placeId?: string;
   googleMapsUri?: string;
+  osmUri?: string;
+  openingHours?: string;
   rating?: number;
   userRatingCount?: number;
-  source?: 'google_places' | 'default';
+  source?: 'openstreetmap' | 'google_places' | 'default';
 }
 
 export interface GroundingSource {

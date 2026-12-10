@@ -1370,6 +1370,343 @@ app.get("/api/geo/ip", async (req, res) => {
   }
 });
 
+// 8d. Nearby supermarkets via OpenStreetMap Overpass API (free, no API key required)
+interface OsmStoreEntry {
+  osmId: string;
+  name: string;
+  brandRaw: string;
+  address: string;
+  postalCode: string;
+  city: string;
+  lat: number;
+  lng: number;
+  openingHours?: string;
+  osmUri: string;
+  directionsUri: string;
+  shopType: string;
+}
+
+const nearbyOsmCache = new Map<string, { expiresAt: number; stores: OsmStoreEntry[] }>();
+
+const NON_GROCERY_NAME_RX =
+  /\b(optique|opticien|voyages?|culturel|espace culturel|brico|jardi|auto|garage|station[- ]service|carburant|essence|parapharmacie|bijou|manege|presse|location|telecom|mobile|banque|assurance|fleuriste|cordonnerie|coiffure|lavage)\b/i;
+
+const ALLOWED_OSM_SHOP_TYPES = new Set([
+  "supermarket",
+  "hypermarket",
+  "convenience",
+  "organic",
+  "general",
+  "department_store",
+  "greengrocer",
+  "food",
+  "yes",
+]);
+
+function mapOsmTypeCode(code?: string): "node" | "way" | "relation" {
+  const c = String(code || "").toUpperCase();
+  if (c === "W" || c === "WAY") return "way";
+  if (c === "R" || c === "RELATION") return "relation";
+  return "node";
+}
+
+async function queryOverpassFast(lat: number, lng: number, radius: number): Promise<OsmStoreEntry[]> {
+  const query = `[out:json][timeout:6];(nwr["shop"~"^(supermarket|hypermarket)$"](around:${radius},${lat},${lng}););out center tags;`;
+  try {
+    const res = await fetch("https://overpass-api.de/api/interpreter", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
+        Accept: "application/json",
+        "User-Agent": "Economat-PWA/1.0 (contact@economat.app)",
+      },
+      body: `data=${encodeURIComponent(query)}`,
+      signal: AbortSignal.timeout(4500),
+    });
+    if (!res.ok) return [];
+    const ctype = res.headers.get("content-type") || "";
+    if (!ctype.includes("json")) return [];
+    const json = (await res.json()) as { elements?: any[] };
+    const elements = Array.isArray(json?.elements) ? json.elements : [];
+
+    const out: OsmStoreEntry[] = [];
+    for (const el of elements) {
+      const elLat = typeof el.lat === "number" ? el.lat : el.center?.lat;
+      const elLng = typeof el.lon === "number" ? el.lon : el.center?.lon;
+      if (typeof elLat !== "number" || typeof elLng !== "number") continue;
+
+      const tags: Record<string, string> = el.tags || {};
+      const rawName = tags.name || tags.brand || tags.operator || "";
+      if (!rawName || NON_GROCERY_NAME_RX.test(rawName)) continue;
+
+      const osmType = el.type || "node";
+      const osmId = `${osmType}/${el.id}`;
+      const streetLine = [tags["addr:housenumber"], tags["addr:street"]].filter(Boolean).join(" ");
+      const postal = tags["addr:postcode"] || "";
+      const cityName = tags["addr:city"] || tags["addr:town"] || tags["addr:village"] || "";
+      const cityLine = [postal, cityName].filter(Boolean).join(" ");
+      const formattedAddress =
+        [streetLine, cityLine].filter(Boolean).join(", ") || tags["addr:full"] || cityName || "";
+
+      out.push({
+        osmId,
+        name: rawName,
+        brandRaw: tags.brand || tags.operator || rawName,
+        address: formattedAddress,
+        postalCode: postal,
+        city: cityName,
+        lat: elLat,
+        lng: elLng,
+        openingHours: tags.opening_hours || undefined,
+        osmUri: `https://www.openstreetmap.org/${osmId}`,
+        directionsUri: `https://www.openstreetmap.org/directions?to=${encodeURIComponent(`${elLat},${elLng}`)}`,
+        shopType: tags.shop || "supermarket",
+      });
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+async function queryPhotonSupermarkets(
+  lat: number,
+  lng: number,
+  radius: number,
+  chains: string[]
+): Promise<OsmStoreEntry[]> {
+  const km = Math.max(2, radius / 1000);
+  const dLat = km / 111.32;
+  const dLng = km / (111.32 * Math.max(0.2, Math.cos((lat * Math.PI) / 180)));
+  const bbox = [
+    (lng - dLng).toFixed(5),
+    (lat - dLat).toFixed(5),
+    (lng + dLng).toFixed(5),
+    (lat + dLat).toFixed(5),
+  ].join(",");
+
+  const searchTerms = Array.from(
+    new Set([
+      ...chains.slice(0, 5),
+      "supermarket",
+    ])
+  ).filter(Boolean);
+
+  const results: OsmStoreEntry[] = [];
+  const seenOsmIds = new Set<string>();
+
+  // Query in batches of 2 to respect Photon rate limits cleanly
+  for (let i = 0; i < searchTerms.length; i += 2) {
+    const batch = searchTerms.slice(i, i + 2);
+    const batchResponses = await Promise.all(
+      batch.map(async (term) => {
+        try {
+          const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(
+            term
+          )}&lat=${encodeURIComponent(String(lat))}&lon=${encodeURIComponent(
+            String(lng)
+          )}&limit=12&bbox=${encodeURIComponent(bbox)}&osm_tag=shop`;
+          const res = await fetch(url, {
+            signal: AbortSignal.timeout(4500),
+            headers: {
+              Accept: "application/json",
+              "User-Agent": "Economat-PWA/1.0 (contact@economat.app)",
+            },
+          });
+          if (!res.ok) return [];
+          const ctype = res.headers.get("content-type") || "";
+          if (!ctype.includes("json")) return [];
+          const json = (await res.json()) as { features?: any[] };
+          return Array.isArray(json?.features) ? json.features : [];
+        } catch {
+          return [];
+        }
+      })
+    );
+
+    for (const features of batchResponses) {
+      for (const f of features) {
+        const coords = f?.geometry?.coordinates;
+        const props = f?.properties || {};
+        if (!Array.isArray(coords) || coords.length < 2) continue;
+
+        const elLng = Number(coords[0]);
+        const elLat = Number(coords[1]);
+        if (!Number.isFinite(elLat) || !Number.isFinite(elLng)) continue;
+
+        const shopType = String(props.osm_value || "supermarket").toLowerCase();
+        if (!ALLOWED_OSM_SHOP_TYPES.has(shopType)) continue;
+
+        const rawName = String(props.name || "").trim();
+        if (!rawName || NON_GROCERY_NAME_RX.test(rawName)) continue;
+
+        const osmType = mapOsmTypeCode(props.osm_type);
+        const osmId = `${osmType}/${props.osm_id || `${elLat.toFixed(5)}_${elLng.toFixed(5)}`}`;
+        if (seenOsmIds.has(osmId)) continue;
+        seenOsmIds.add(osmId);
+
+        const streetLine = [props.housenumber, props.street].filter(Boolean).join(" ");
+        const postal = String(props.postcode || "");
+        const cityName = String(props.city || props.locality || props.county || "");
+        const cityLine = [postal, cityName].filter(Boolean).join(" ");
+        const formattedAddress =
+          [streetLine, cityLine].filter(Boolean).join(", ") || cityName || "";
+
+        results.push({
+          osmId,
+          name: rawName,
+          brandRaw: rawName,
+          address: formattedAddress,
+          postalCode: postal,
+          city: cityName,
+          lat: elLat,
+          lng: elLng,
+          osmUri: props.osm_id ? `https://www.openstreetmap.org/${osmId}` : undefined as any,
+          directionsUri: `https://www.openstreetmap.org/directions?to=${encodeURIComponent(
+            `${elLat},${elLng}`
+          )}`,
+          shopType,
+        });
+      }
+    }
+
+    if (i + 2 < searchTerms.length) {
+      await new Promise((r) => setTimeout(r, 120));
+    }
+  }
+
+  return results;
+}
+
+async function queryNominatimSupermarkets(
+  lat: number,
+  lng: number,
+  radius: number
+): Promise<OsmStoreEntry[]> {
+  try {
+    const km = Math.max(2, radius / 1000);
+    const dLat = km / 111.32;
+    const dLng = km / (111.32 * Math.max(0.2, Math.cos((lat * Math.PI) / 180)));
+    const viewbox = [
+      (lng - dLng).toFixed(5),
+      (lat + dLat).toFixed(5),
+      (lng + dLng).toFixed(5),
+      (lat - dLat).toFixed(5),
+    ].join(",");
+
+    const nomUrl = `https://nominatim.openstreetmap.org/search?q=supermarket&format=json&limit=25&viewbox=${encodeURIComponent(
+      viewbox
+    )}&bounded=1&addressdetails=1`;
+    const res = await fetch(nomUrl, {
+      signal: AbortSignal.timeout(5000),
+      headers: {
+        Accept: "application/json",
+        "User-Agent": "Economat-PWA/1.0 (contact@economat.app)",
+      },
+    });
+    if (!res.ok) return [];
+    const data = (await res.json()) as any[];
+    if (!Array.isArray(data)) return [];
+
+    return data
+      .map((item) => {
+        const elLat = parseFloat(item.lat);
+        const elLng = parseFloat(item.lon);
+        const addr = item.address || {};
+        const rawName = String(item.name || item.display_name?.split(",")[0] || "").trim();
+        if (!Number.isFinite(elLat) || !Number.isFinite(elLng) || !rawName) return null;
+        if (NON_GROCERY_NAME_RX.test(rawName)) return null;
+
+        const osmType = item.osm_type || "node";
+        const osmId = `${osmType}/${item.osm_id || item.place_id}`;
+        const streetLine = [addr.house_number, addr.road].filter(Boolean).join(" ");
+        const postal = addr.postcode || "";
+        const cityName = addr.city || addr.town || addr.village || addr.municipality || "";
+        const formattedAddress =
+          [streetLine, [postal, cityName].filter(Boolean).join(" ")].filter(Boolean).join(", ") ||
+          cityName;
+
+        return {
+          osmId,
+          name: rawName,
+          brandRaw: rawName,
+          address: formattedAddress,
+          postalCode: postal,
+          city: cityName,
+          lat: elLat,
+          lng: elLng,
+          osmUri: `https://www.openstreetmap.org/${osmId}`,
+          directionsUri: `https://www.openstreetmap.org/directions?to=${encodeURIComponent(
+            `${elLat},${elLng}`
+          )}`,
+          shopType: item.type || "supermarket",
+        } as OsmStoreEntry;
+      })
+      .filter((x): x is OsmStoreEntry => x !== null);
+  } catch {
+    return [];
+  }
+}
+
+app.get("/api/stores/nearby", async (req, res) => {
+  try {
+    const lat = Number(req.query.lat);
+    const lng = Number(req.query.lng);
+    const rawRadius = Number(req.query.radius) || 15000;
+    const radius = Math.min(30000, Math.max(1000, Math.round(rawRadius)));
+    const rawChains = typeof req.query.chains === "string" ? req.query.chains : "";
+    const chains = rawChains
+      .split(",")
+      .map((c) => c.trim())
+      .filter(Boolean);
+    const effectiveChains =
+      chains.length > 0 ? chains : ["Lidl", "E.Leclerc", "Aldi", "Carrefour", "Intermarché"];
+
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
+      return res.status(400).json({ error: "Coordonnées géographiques invalides." });
+    }
+
+    const cacheKey = `${lat.toFixed(3)}:${lng.toFixed(3)}:${Math.round(radius / 500) * 500}:${effectiveChains.join(",")}`;
+    const cached = nearbyOsmCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      return res.json({ stores: cached.stores, source: "openstreetmap_cache" });
+    }
+
+    // 1. Try Photon OSM search (fast, indexed by chain + shop tags) and Overpass in parallel
+    const [photonStores, overpassStores] = await Promise.all([
+      queryPhotonSupermarkets(lat, lng, radius, effectiveChains),
+      queryOverpassFast(lat, lng, radius),
+    ]);
+
+    const mergedMap = new Map<string, OsmStoreEntry>();
+    for (const st of [...overpassStores, ...photonStores]) {
+      const dedupKey = st.osmId || `${st.name.toLowerCase()}:${st.lat.toFixed(4)}:${st.lng.toFixed(4)}`;
+      if (!mergedMap.has(dedupKey)) {
+        mergedMap.set(dedupKey, st);
+      }
+    }
+
+    let stores = Array.from(mergedMap.values());
+
+    // 2. Fallback to OpenStreetMap Nominatim if still empty
+    if (stores.length === 0) {
+      stores = await queryNominatimSupermarkets(lat, lng, radius);
+    }
+
+    if (stores.length > 0) {
+      nearbyOsmCache.set(cacheKey, {
+        expiresAt: Date.now() + 5 * 60 * 1000,
+        stores,
+      });
+    }
+
+    return res.json({ stores, source: "openstreetmap" });
+  } catch (error) {
+    console.error("Nearby OSM stores error:", error);
+    return res.status(500).json({ error: "Impossible de charger les supermarchés OpenStreetMap." });
+  }
+});
+
 function matchInternationalBrandName(rawLocation?: string): string | null {
   if (!rawLocation) return null;
   const normalized = rawLocation.toLowerCase();

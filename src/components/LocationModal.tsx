@@ -362,7 +362,9 @@ export const LocationModal: React.FC<LocationModalProps> = ({
                         </span>
                         <div className="text-[10px] text-emerald-700 font-semibold flex items-center gap-1 justify-end">
                           <CheckCircle2 className="w-3 h-3" />
-                          {s.source === 'google_places' ? 'Google Places' : 'Référencé'}
+                          {s.source === 'openstreetmap' || s.source === 'google_places'
+                            ? 'OpenStreetMap'
+                            : 'Référencé'}
                         </div>
                       </div>
                     </div>
@@ -374,7 +376,7 @@ export const LocationModal: React.FC<LocationModalProps> = ({
         })()}
 
         <div className="text-[11px] text-stone-400 text-center">
-          Détection en direct Europe &amp; États-Unis via Google Places, Zippopotam, Nominatim &amp; Open Prices.
+          Détection en direct Europe &amp; États-Unis via OpenStreetMap (Overpass &amp; Nominatim), Zippopotam &amp; Open Prices.
         </div>
       </div>
     </div>

@@ -185,13 +185,13 @@ const fr = {
   'loc.presetsLabel': 'Villes rapides ({country}) :',
   'loc.activeZone': 'Zone active :',
   'loc.detectedCount': '{count} enseigne(s) repérée(s)',
-  'loc.viewMapBtn': 'Voir sur la carte Google Maps',
+  'loc.viewMapBtn': 'Voir sur la carte OpenStreetMap',
   'loc.validateBtn': 'Valider cette zone',
   'loc.detectedAt': 'Détectés autour de {city} ({postalCode})',
 
   // Map View
   'map.title': 'Supermarchés & Promos autour de vous',
-  'map.subtitle': 'Google Maps Places & Open Prices en temps réel',
+  'map.subtitle': 'Carte OpenStreetMap & Open Prices en temps réel',
   'map.gpsBtn': 'Me localiser (GPS)',
   'map.searchPlaceholder': 'Code postal / ZIP',
   'map.radius3': 'Rayon 3 km',
@@ -205,7 +205,7 @@ const fr = {
   'map.goComparator': 'Comparer mon panier dans ces magasins',
   'map.noPromos': 'Aucune promotion trouvée pour ce filtre.',
   'map.loadingPromos': 'Chargement des promotions locales...',
-  'map.openInMaps': 'Itinéraire Google Maps',
+  'map.openInMaps': 'Itinéraire sur la carte',
   'map.distanceAway': 'à {km} km',
 
   // Budget Menu Generator
@@ -452,12 +452,12 @@ const en: TranslationDict = {
   'loc.presetsLabel': 'Quick cities ({country}):',
   'loc.activeZone': 'Active area:',
   'loc.detectedCount': '{count} store(s) detected',
-  'loc.viewMapBtn': 'View on Google Maps',
+  'loc.viewMapBtn': 'View on OpenStreetMap',
   'loc.validateBtn': 'Confirm this area',
   'loc.detectedAt': 'Detected near {city} ({postalCode})',
 
   'map.title': 'Nearby Supermarkets & Local Deals',
-  'map.subtitle': 'Google Maps Places & real-time Open Prices',
+  'map.subtitle': 'OpenStreetMap & real-time Open Prices',
   'map.gpsBtn': 'Locate me (GPS)',
   'map.searchPlaceholder': 'Postal / ZIP code',
   'map.radius3': '3 km radius',
@@ -471,7 +471,7 @@ const en: TranslationDict = {
   'map.goComparator': 'Compare my basket in these stores',
   'map.noPromos': 'No local deals found for this filter.',
   'map.loadingPromos': 'Loading local promotions...',
-  'map.openInMaps': 'Google Maps directions',
+  'map.openInMaps': 'Directions on map',
   'map.distanceAway': '{km} km away',
 
   'planner.badge': 'Économat signature feature',
@@ -709,12 +709,12 @@ const no: TranslationDict = {
   'loc.presetsLabel': 'Hurtigvalg byer ({country}):',
   'loc.activeZone': 'Aktivt område:',
   'loc.detectedCount': '{count} butikk(er) funnet',
-  'loc.viewMapBtn': 'Vis på Google Maps',
+  'loc.viewMapBtn': 'Vis på OpenStreetMap',
   'loc.validateBtn': 'Bekreft dette området',
   'loc.detectedAt': 'Funnet nær {city} ({postalCode})',
 
   'map.title': 'Butikker & Lokale Tilbud i nærheten',
-  'map.subtitle': 'Google Maps Places & sanntidspriser fra Open Prices',
+  'map.subtitle': 'OpenStreetMap & sanntidspriser fra Open Prices',
   'map.gpsBtn': 'Finn meg (GPS)',
   'map.searchPlaceholder': 'Postnummer',
   'map.radius3': 'Radius 3 km',
@@ -728,7 +728,7 @@ const no: TranslationDict = {
   'map.goComparator': 'Sammenlign handlekurv i disse butikkene',
   'map.noPromos': 'Ingen tilbud funnet for dette filteret.',
   'map.loadingPromos': 'Laster lokale tilbud...',
-  'map.openInMaps': 'Veibeskrivelse i Google Maps',
+  'map.openInMaps': 'Veibeskrivelse på kart',
   'map.distanceAway': '{km} km unna',
 
   'planner.badge': 'Économat signaturfunksjon',

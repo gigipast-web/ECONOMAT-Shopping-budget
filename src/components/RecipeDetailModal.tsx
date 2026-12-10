@@ -15,6 +15,7 @@ import { calculateCookingCost } from '../utils/calculator';
 import { NORMALIZED_PRODUCT_CATALOG } from '../data/initialData';
 import { useI18n } from '../i18n/I18nContext';
 import { localizeRecipe } from '../i18n/recipeTranslations';
+import { matchMealImageUrl } from '../utils/mealImageMatcher';
 
 interface RecipeDetailModalProps {
   recipe: Recipe | null;
@@ -106,8 +107,21 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
         {/* Header with image */}
         <div className="relative h-64 sm:h-80 overflow-hidden rounded-t-3xl bg-stone-100">
           <img
-            src={recipe.imageUrl}
-            alt={recipe.title}
+            src={
+              recipe.imageUrl ||
+              matchMealImageUrl(
+                {
+                  recipeId: recipe.id,
+                  title: localizedRecipe.title,
+                  description: localizedRecipe.description,
+                  category: recipe.category,
+                  keyIngredients: recipe.ingredients.map((i) => i.name),
+                },
+                [recipe],
+                language
+              )
+            }
+            alt={localizedRecipe.title}
             className="w-full h-full object-cover"
             referrerPolicy="no-referrer"
           />

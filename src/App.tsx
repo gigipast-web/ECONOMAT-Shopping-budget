@@ -38,7 +38,7 @@ import { LatLngPoint, useNearbyStores } from './hooks/useNearbyStores';
 import { CountryCode, SUPPORTED_COUNTRIES, getCountryConfig } from './data/countries';
 import { I18nProvider, normalizeAppLanguage, useI18n } from './i18n/I18nContext';
 import { SUPPORTED_LANGUAGES } from './i18n/translations';
-import { Utensils, X, Sparkles, AlertTriangle } from 'lucide-react';
+import { Utensils, X, Sparkles } from 'lucide-react';
 
 function getInitialUser(): UserProfile | null {
   const saved = localStorage.getItem('economat_user');
@@ -76,7 +76,6 @@ function EconomatAppContent() {
     countryCode === 'FR' ? INITIAL_STORES : buildCountryFallbackStores(countryCode)
   );
   const [allDetectedStores, setAllDetectedStores] = useState<StoreInfo[]>([]);
-  const [quotaExceeded, setQuotaExceeded] = useState<boolean>(false);
   const [isLogoModalOpen, setIsLogoModalOpen] = useState<boolean>(false);
   const [energySettings, setEnergySettings] = useState<UserEnergySettings>(() => {
     const saved = localStorage.getItem('economat_energy_settings');
@@ -186,13 +185,6 @@ function EconomatAppContent() {
   useEffect(() => {
     localStorage.setItem('economat_energy_settings', JSON.stringify(energySettings));
   }, [energySettings]);
-
-  // Listen for Case A Google Maps Platform quota exceeded signal
-  useEffect(() => {
-    const onQuotaExceeded = () => setQuotaExceeded(true);
-    window.addEventListener('gmp-quota-exceeded', onQuotaExceeded);
-    return () => window.removeEventListener('gmp-quota-exceeded', onQuotaExceeded);
-  }, []);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -538,26 +530,6 @@ function EconomatAppContent() {
         <div className="absolute -bottom-24 right-1/4 w-[28rem] h-[28rem] rounded-full bg-emerald-300/20 blur-3xl" />
       </div>
 
-      {/* Case A Quota Defense Sticky Banner */}
-      {quotaExceeded && (
-        <div className="sticky top-0 z-50 lg:pl-64 bg-amber-50 border-b border-amber-300 px-4 py-2.5 text-xs text-amber-950 flex flex-wrap items-center justify-between gap-2 shadow-sm">
-          <div className="flex items-center gap-2 font-semibold">
-            <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
-            <span>
-              Quota journalier Google Maps Platform atteint (clé démo). La carte est temporairement limitée, mais le comparateur et les promotions restent actifs.
-            </span>
-          </div>
-          <a
-            href="https://developers.google.com/maps/ai/ai-studio?utm_campaign=gmp_mcp_codeassist_v1_aistudio#quota_exceeded_errors"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="font-bold underline text-amber-900 hover:text-amber-700"
-          >
-            En savoir plus sur le quota →
-          </a>
-        </div>
-      )}
-
       {/* Primary Sticky Header with User & Subscription info */}
       <Header
         activeTab={activeTab}
@@ -647,7 +619,6 @@ function EconomatAppContent() {
             brandBestStores={stores}
             isDetecting={isDetecting}
             detectionError={detectionError}
-            quotaExceeded={quotaExceeded}
             onRadiusChange={handleRadiusChange}
             onDetectByPostalCode={handleDetectPostalCode}
             onDetectByCoordinates={handleDetectGps}

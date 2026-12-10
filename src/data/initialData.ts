@@ -19,6 +19,12 @@ import plateauFromagesImg from '../assets/images/plateau_fromages_francais_17967
 import tartePommesCrepesImg from '../assets/images/tarte_pommes_crepes_1796760218193.jpg';
 import mousseFondantChocolatImg from '../assets/images/mousse_fondant_chocolat_1796760218145.jpg';
 import quicheLorraineImg from '../assets/images/quiche_lorraine_salade_1796760218803.jpg';
+import colinPoireauxRizImg from '../assets/images/colin_poireaux_riz_1796930179116.jpg';
+import risottoChampignonsImg from '../assets/images/risotto_champignons_1796930179504.jpg';
+import patesCarbonaraImg from '../assets/images/pates_carbonara_1796930180980.jpg';
+import saucissesLentillesImg from '../assets/images/saucisses_lentilles_1796930179790.jpg';
+import courgettesFarciesImg from '../assets/images/courgettes_farcies_1796930179971.jpg';
+import poeleeCampagnardeImg from '../assets/images/poelee_campagnarde_1796930181087.jpg';
 
 export const COOKING_EQUIPMENTS: CookingEquipment[] = [
   {
@@ -438,7 +444,7 @@ export const INITIAL_RECIPES: Recipe[] = [
     cookingTempCelsius: 100,
     category: 'Rapide',
     isFavorite: true,
-    imageUrl: spaghettiBoloImg,
+    imageUrl: patesCarbonaraImg,
     ingredients: [
       { id: 'i121', name: 'Spaghetti blé dur', normalizedKey: 'pates_spaghetti', quantity: 400, unit: 'g', estimatedProductCategory: 'Épicerie salée' },
       { id: 'i122', name: 'Lardons fumés', normalizedKey: 'lardons_fumes', quantity: 200, unit: 'g', estimatedProductCategory: 'Boucherie' },
@@ -464,7 +470,7 @@ export const INITIAL_RECIPES: Recipe[] = [
     cookingTempCelsius: 100,
     category: 'Économique',
     isFavorite: false,
-    imageUrl: chiliConCarneImg,
+    imageUrl: saucissesLentillesImg,
     ingredients: [
       { id: 'i131', name: 'Saucisses de Toulouse / chipolatas', normalizedKey: 'saucisses_toulouse', quantity: 400, unit: 'g', estimatedProductCategory: 'Boucherie' },
       { id: 'i132', name: 'Lentilles vertes', normalizedKey: 'lentilles_vertes', quantity: 300, unit: 'g', estimatedProductCategory: 'Épicerie salée' },
@@ -490,7 +496,7 @@ export const INITIAL_RECIPES: Recipe[] = [
     cookingTempCelsius: 100,
     category: 'Équilibré',
     isFavorite: false,
-    imageUrl: pouletCurryImg,
+    imageUrl: colinPoireauxRizImg,
     ingredients: [
       { id: 'i141', name: 'Filets de colin', normalizedKey: 'filet_colin', quantity: 400, unit: 'g', estimatedProductCategory: 'Poissonnerie' },
       { id: 'i142', name: 'Poireaux', normalizedKey: 'poireaux', quantity: 500, unit: 'g', estimatedProductCategory: 'Fruits & Légumes' },
@@ -515,7 +521,7 @@ export const INITIAL_RECIPES: Recipe[] = [
     cookingTempCelsius: 100,
     category: 'Végétarien',
     isFavorite: false,
-    imageUrl: gratinDauphinoisImg,
+    imageUrl: risottoChampignonsImg,
     ingredients: [
       { id: 'i151', name: 'Riz', normalizedKey: 'riz', quantity: 320, unit: 'g', estimatedProductCategory: 'Épicerie salée' },
       { id: 'i152', name: 'Champignons de Paris', normalizedKey: 'champignons', quantity: 250, unit: 'g', estimatedProductCategory: 'Fruits & Légumes' },
@@ -619,7 +625,7 @@ export const INITIAL_RECIPES: Recipe[] = [
     cookingTempCelsius: 100,
     category: 'Familial',
     isFavorite: true,
-    imageUrl: pouletCurryImg,
+    imageUrl: patesCarbonaraImg,
     ingredients: [
       { id: 'i191', name: 'Blancs de poulet', normalizedKey: 'blancs_poulet', quantity: 500, unit: 'g', estimatedProductCategory: 'Boucherie' },
       { id: 'i192', name: 'Champignons de Paris', normalizedKey: 'champignons', quantity: 250, unit: 'g', estimatedProductCategory: 'Fruits & Légumes' },
@@ -645,7 +651,7 @@ export const INITIAL_RECIPES: Recipe[] = [
     cookingTempCelsius: 190,
     category: 'Économique',
     isFavorite: false,
-    imageUrl: chiliConCarneImg,
+    imageUrl: courgettesFarciesImg,
     ingredients: [
       { id: 'i201', name: 'Courgettes', normalizedKey: 'courgettes', quantity: 800, unit: 'g', estimatedProductCategory: 'Fruits & Légumes' },
       { id: 'i202', name: 'Viande hachée de bœuf', normalizedKey: 'viande_hachee', quantity: 350, unit: 'g', estimatedProductCategory: 'Boucherie' },
@@ -671,7 +677,7 @@ export const INITIAL_RECIPES: Recipe[] = [
     cookingTempCelsius: 160,
     category: 'Économique',
     isFavorite: false,
-    imageUrl: pouletRotiImg,
+    imageUrl: poeleeCampagnardeImg,
     ingredients: [
       { id: 'i211', name: 'Pommes de terre', normalizedKey: 'pommes_de_terre', quantity: 800, unit: 'g', estimatedProductCategory: 'Fruits & Légumes' },
       { id: 'i212', name: 'Lardons fumés', normalizedKey: 'lardons_fumes', quantity: 200, unit: 'g', estimatedProductCategory: 'Boucherie' },
