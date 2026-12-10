@@ -14,6 +14,7 @@ import { PantryItem, Recipe, UserEnergySettings } from '../types';
 import { calculateCookingCost } from '../utils/calculator';
 import { NORMALIZED_PRODUCT_CATALOG } from '../data/initialData';
 import { useI18n } from '../i18n/I18nContext';
+import { localizeRecipe } from '../i18n/recipeTranslations';
 
 interface RecipeListProps {
   recipes: Recipe[];
@@ -34,22 +35,28 @@ export const RecipeList: React.FC<RecipeListProps> = ({
   onOpenRecipeDetail,
   onOpenImportModal,
 }) => {
-  const { t } = useI18n();
+  const { language, t, formatFromEur } = useI18n();
   const [searchQuery, setSearchQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('all');
 
-  const filtered = recipes.filter((r) => {
-    const matchesSearch =
-      r.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      r.ingredients.some((i) => i.name.toLowerCase().includes(searchQuery.toLowerCase()));
-    const matchesCategory =
-      categoryFilter === 'all'
-        ? true
-        : categoryFilter === 'main'
-          ? !['starter', 'dessert', 'cheese'].includes(r.category)
-          : r.category === categoryFilter;
-    return matchesSearch && matchesCategory;
-  });
+  const filtered = recipes
+    .filter((r) => {
+      const localized = localizeRecipe(r, language);
+      const q = searchQuery.toLowerCase();
+      const matchesSearch =
+        localized.title.toLowerCase().includes(q) ||
+        localized.description.toLowerCase().includes(q) ||
+        r.title.toLowerCase().includes(q) ||
+        r.ingredients.some((i) => i.name.toLowerCase().includes(q));
+      const matchesCategory =
+        categoryFilter === 'all'
+          ? true
+          : categoryFilter === 'main'
+            ? !['starter', 'dessert', 'cheese'].includes(r.category)
+            : r.category === categoryFilter;
+      return matchesSearch && matchesCategory;
+    })
+    .map((r) => localizeRecipe(r, language));
 
   return (
     <div className="space-y-6">
@@ -179,15 +186,15 @@ export const RecipeList: React.FC<RecipeListProps> = ({
 
                   <div className="absolute top-3 right-3 bg-amber-500/90 text-white text-[10px] font-bold px-2 py-0.5 rounded-full shadow-xs flex items-center gap-1">
                     <Flame className="w-3 h-3" />
-                    Cuisson : ~{cooking.estimatedCost.toFixed(2)} €
+                    ~{formatFromEur(cooking.estimatedCost)}
                   </div>
 
                   <div className="absolute bottom-3 left-3 right-3 flex items-end justify-between text-white">
                     <span className="text-xs font-semibold text-emerald-200">
-                      {recipe.servings} personnes
+                      {recipe.servings} pers
                     </span>
                     <span className="text-lg font-black bg-emerald-700/90 px-2 py-0.5 rounded-lg">
-                      {costPerPerson.toFixed(2)} € <span className="text-[10px] font-normal">/ pers</span>
+                      {formatFromEur(costPerPerson)} <span className="text-[10px] font-normal">{t('planner.perServing')}</span>
                     </span>
                   </div>
                 </div>
@@ -227,7 +234,7 @@ export const RecipeList: React.FC<RecipeListProps> = ({
                   onClick={() => onOpenRecipeDetail(recipe)}
                   className="text-xs font-bold text-stone-600 hover:text-stone-900 py-1.5"
                 >
-                  Détail & Coûts →
+                  {t('recipes.viewDetail')} →
                 </button>
 
                 <button
@@ -242,12 +249,12 @@ export const RecipeList: React.FC<RecipeListProps> = ({
                   {isSelected ? (
                     <>
                       <Check className="w-3.5 h-3.5" />
-                      Dans le panier
+                      {t('recipes.inBasket')}
                     </>
                   ) : (
                     <>
                       <ShoppingBag className="w-3.5 h-3.5" />
-                      Comparer les prix
+                      {t('recipes.addToBasket')}
                     </>
                   )}
                 </button>

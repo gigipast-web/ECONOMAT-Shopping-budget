@@ -18,7 +18,10 @@ interface I18nContextValue {
   t: (key: TranslationKey, vars?: Record<string, string | number>) => string;
   getCountryName: (code: CountryCode) => string;
   formatFromEur: (eurAmount: number) => string;
+  formatLocalAmount: (localAmount: number) => string;
   formatRawAmount: (amount: number) => string;
+  formatUnitPriceFromEur: (eurAmount: number, comparableUnit: string) => string;
+  formatComparableUnitLabel: (comparableUnit: string) => string;
 }
 
 const I18nContext = createContext<I18nContextValue | null>(null);
@@ -57,8 +60,32 @@ export const I18nProvider: React.FC<I18nProviderProps> = ({
 
   const countryCfg = getCountryConfig(countryCode);
 
-  const value = useMemo<I18nContextValue>(
-    () => ({
+  const value = useMemo<I18nContextValue>(() => {
+    const formatLocalAmount = (localAmount: number) => {
+      const safeVal = Number.isFinite(localAmount) ? localAmount : 0;
+      const formatted =
+        countryCfg.currency === 'NOK' || countryCfg.currency === 'SEK'
+          ? Math.round(safeVal).toString()
+          : safeVal.toFixed(2);
+      return countryCfg.currency === 'USD'
+        ? `$${formatted}`
+        : countryCfg.currency === 'GBP'
+        ? `£${formatted}`
+        : `${formatted} ${countryCfg.currencySymbol}`;
+    };
+
+    const formatFromEur = (eurAmount: number) =>
+      formatLocalAmount(eurAmount * countryCfg.rateFromEur);
+
+    const formatComparableUnitLabel = (comparableUnit: string) =>
+      comparableUnit.replace(/€/g, countryCfg.currencySymbol);
+
+    const formatUnitPriceFromEur = (eurAmount: number, comparableUnit: string) => {
+      const unitSuffix = comparableUnit.replace(/^€/, '').trim();
+      return `${formatFromEur(eurAmount)}${unitSuffix}`;
+    };
+
+    return {
       language,
       setLanguage,
       countryCode,
@@ -70,18 +97,8 @@ export const I18nProvider: React.FC<I18nProviderProps> = ({
         COUNTRY_NAMES_BY_LANG[language]?.[code] ||
         COUNTRY_NAMES_BY_LANG.fr[code] ||
         getCountryConfig(code).name,
-      formatFromEur: (eurAmount) => {
-        const converted = eurAmount * countryCfg.rateFromEur;
-        const formatted =
-          countryCfg.currency === 'NOK' || countryCfg.currency === 'SEK'
-            ? Math.round(converted).toString()
-            : converted.toFixed(2);
-        return countryCfg.currency === 'USD'
-          ? `$${formatted}`
-          : countryCfg.currency === 'GBP'
-          ? `£${formatted}`
-          : `${formatted} ${countryCfg.currencySymbol}`;
-      },
+      formatFromEur,
+      formatLocalAmount,
       formatRawAmount: (amount) => {
         const formatted =
           countryCfg.currency === 'NOK' || countryCfg.currency === 'SEK'
@@ -97,9 +114,10 @@ export const I18nProvider: React.FC<I18nProviderProps> = ({
           ? `£${formatted}`
           : `${formatted} ${countryCfg.currencySymbol}`;
       },
-    }),
-    [language, countryCode, setCountryCode, countryCfg]
-  );
+      formatUnitPriceFromEur,
+      formatComparableUnitLabel,
+    };
+  }, [language, countryCode, setCountryCode, countryCfg]);
 
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
 };
@@ -118,7 +136,11 @@ export function useI18n(): I18nContextValue {
       t: (key, vars) => translate('fr', key, vars),
       getCountryName: (code) => getCountryConfig(code).name,
       formatFromEur: (eurAmount) => `${eurAmount.toFixed(2)} €`,
+      formatLocalAmount: (localAmount) => `${localAmount.toFixed(2)} €`,
       formatRawAmount: (amount) => `${amount} €`,
+      formatUnitPriceFromEur: (eurAmount, comparableUnit) =>
+        `${eurAmount.toFixed(2)} ${comparableUnit}`,
+      formatComparableUnitLabel: (comparableUnit) => comparableUnit,
     };
   }
   return ctx;

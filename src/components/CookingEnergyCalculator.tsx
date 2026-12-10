@@ -28,7 +28,7 @@ export const CookingEnergyCalculator: React.FC<CookingEnergyCalculatorProps> = (
   energySettings,
   onUpdateEnergySettings,
 }) => {
-  const { t } = useI18n();
+  const { t, formatFromEur } = useI18n();
   const [selectedMethod, setSelectedMethod] = useState<string>('oven_electric');
   const [durationHours, setDurationHours] = useState<number>(1);
   const [durationMinutes, setDurationMinutes] = useState<number>(15); // Default 1h15 (75 min)
@@ -548,7 +548,7 @@ export const CookingEnergyCalculator: React.FC<CookingEnergyCalculatorProps> = (
             <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-2">
               <div className="flex items-baseline gap-2">
                 <span className="text-4xl sm:text-5xl font-black text-white">
-                  {costResult.estimatedCost.toFixed(2)} €
+                  {formatFromEur(costResult.estimatedCost)}
                 </span>
                 <span className="text-xs text-stone-300">
                   d'énergie dépensée pour cette cuisson
@@ -805,7 +805,7 @@ export const CookingEnergyCalculator: React.FC<CookingEnergyCalculatorProps> = (
                       )}
                     </div>
                     <span className="font-bold text-stone-900">
-                      {sim.estimatedCost.toFixed(2)} €
+                      {formatFromEur(sim.estimatedCost)}
                     </span>
                   </div>
                 );

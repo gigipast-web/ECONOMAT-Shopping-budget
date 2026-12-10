@@ -16,7 +16,7 @@ import {
   INITIAL_STORES,
 } from './data/initialData';
 import { INITIAL_DEMO_USER } from './data/subscriptionData';
-import { deductRecipeIngredientsFromPantry } from './utils/calculator';
+import { deductRecipeIngredientsFromPantry, buildCountryFallbackStores } from './utils/calculator';
 import { Header } from './components/Header';
 import { HomeDashboard } from './components/HomeDashboard';
 import { BudgetMenuGenerator } from './components/BudgetMenuGenerator';
@@ -60,12 +60,21 @@ function EconomatAppContent() {
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(getInitialUser);
   // Navigation & State
   const [activeTab, setActiveTab] = useState<ActiveTab>('home');
-  const [postalCode, setPostalCode] = useState<string>(() => getInitialUser()?.postalCode || '');
-  const [detectedCity, setDetectedCity] = useState<string>(() => getInitialUser()?.city || '');
-  const [mapCenter, setMapCenter] = useState<LatLngPoint>({ lat: 46.603354, lng: 1.888334 });
+  const [postalCode, setPostalCode] = useState<string>(
+    () => getInitialUser()?.postalCode || (countryCode !== 'FR' ? getCountryConfig(countryCode).presets[0]?.code || '' : '')
+  );
+  const [detectedCity, setDetectedCity] = useState<string>(
+    () => getInitialUser()?.city || (countryCode !== 'FR' ? getCountryConfig(countryCode).presets[0]?.label || '' : '')
+  );
+  const [mapCenter, setMapCenter] = useState<LatLngPoint>(() => {
+    const preset = getCountryConfig(countryCode).presets[0];
+    return preset ? { lat: preset.lat, lng: preset.lng } : { lat: 46.603354, lng: 1.888334 };
+  });
   const [searchRadiusMeters, setSearchRadiusMeters] = useState<number>(20000);
   const [weeklyBudget, setWeeklyBudget] = useState<number>(60);
-  const [stores, setStores] = useState<StoreInfo[]>(INITIAL_STORES);
+  const [stores, setStores] = useState<StoreInfo[]>(() =>
+    countryCode === 'FR' ? INITIAL_STORES : buildCountryFallbackStores(countryCode)
+  );
   const [allDetectedStores, setAllDetectedStores] = useState<StoreInfo[]>([]);
   const [quotaExceeded, setQuotaExceeded] = useState<boolean>(false);
   const [isLogoModalOpen, setIsLogoModalOpen] = useState<boolean>(false);
@@ -145,16 +154,17 @@ function EconomatAppContent() {
     }
   }, [currentUser]);
 
-  // Automatically geocode user's registration postal code on initial load when present
+  // Automatically geocode user's registration postal code (or active non-FR country preset) on initial load
   useEffect(() => {
     const userPostal = currentUser?.postalCode?.trim();
     const userCity = currentUser?.city?.trim();
-    if (!userPostal) return;
+    const targetPostal = userPostal || (countryCode !== 'FR' ? getCountryConfig(countryCode).presets[0]?.code || '' : '');
+    if (!targetPostal) return;
     let cancelled = false;
-    detectByPostalCode(userPostal, searchRadiusMeters, countryCode).then((res) => {
+    detectByPostalCode(targetPostal, searchRadiusMeters, countryCode).then((res) => {
       if (cancelled || !res) return;
       setPostalCode(res.postalCode);
-      setDetectedCity(userCity || res.city);
+      setDetectedCity(userPostal ? userCity || res.city : res.city);
       setMapCenter(res.center);
       setAllDetectedStores(res.allDetectedStores);
       setStores(res.brandBestStores);
@@ -196,6 +206,18 @@ function EconomatAppContent() {
     const nextCfg = getCountryConfig(nextCountry);
     const nextLang = normalizeAppLanguage(nextCfg.language);
     setLanguage(nextLang);
+    const preset = nextCfg.presets[0];
+    if (preset) {
+      setPostalCode(preset.code);
+      setDetectedCity(preset.label);
+      setMapCenter({ lat: preset.lat, lng: preset.lng });
+    }
+    setAllDetectedStores([]);
+    setStores(
+      nextCountry === 'FR'
+        ? INITIAL_STORES
+        : buildCountryFallbackStores(nextCountry, preset?.code, preset?.label)
+    );
     const langMeta = SUPPORTED_LANGUAGES.find((l) => l.code === nextLang);
     if (langMeta) {
       showToast(`${nextCfg.flag} ${nextCfg.name} • ${langMeta.nativeName} (${nextCfg.currencySymbol})`);
@@ -595,6 +617,7 @@ function EconomatAppContent() {
             allRecipes={recipes}
             onApplyMenuToPlanner={handleApplyMenuToPlanner}
             energySettings={energySettings}
+            stores={stores}
           />
         )}
 

@@ -319,11 +319,20 @@ export const NearbyStoresMapView: React.FC<NearbyStoresMapViewProps> = ({
     let cancelled = false;
     setIsLoadingPromos(true);
 
+    const activeBrandNames = Array.from(
+      new Set([
+        ...countryCfg.popularChains.slice(0, 5),
+        ...brandBestStores.map((s) => s.brand).filter(Boolean),
+      ])
+    ).slice(0, 5);
+
     const url = `/api/promos/local?postalCode=${encodeURIComponent(
       postalCode
     )}&city=${encodeURIComponent(city)}&country=${encodeURIComponent(
       countryCode
-    )}&currency=${encodeURIComponent(countryCfg.currency)}`;
+    )}&currency=${encodeURIComponent(countryCfg.currency)}&brands=${encodeURIComponent(
+      activeBrandNames.join(',')
+    )}`;
 
     fetch(url)
       .then((r) => (r.ok ? r.json() : null))

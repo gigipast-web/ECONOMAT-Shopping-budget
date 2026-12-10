@@ -29,6 +29,7 @@ const FRANCE_TARGET_BRANDS: StoreBrand[] = [
 function matchStoreBrand(name: string, countryCode: string): StoreBrand | null {
   const lower = name.toLowerCase();
   if (lower.includes('lidl')) return 'Lidl';
+  if (lower.includes('hofer')) return 'HOFER (Aldi)';
   if (lower.includes('aldi')) return 'Aldi';
   if (lower.includes('leclerc')) return 'E.Leclerc';
   if (lower.includes('carrefour')) return 'Carrefour';
@@ -44,17 +45,21 @@ function matchStoreBrand(name: string, countryCode: string): StoreBrand | null {
   if (lower.includes('colruyt')) return 'Colruyt';
   if (lower.includes('delhaize')) return 'Delhaize';
   if (lower.includes('migros')) return 'Migros';
+  if (lower.includes('denner')) return 'Denner';
+  if (lower.includes('coop extra')) return 'Coop Extra';
   if (lower.includes('coop')) return 'Coop';
   if (lower.includes('rewe')) return 'REWE';
   if (lower.includes('edeka')) return 'EDEKA';
   if (lower.includes('kaufland')) return 'Kaufland';
   if (lower.includes('mercadona')) return 'Mercadona';
-  if (lower.includes('dia ')) return 'Dia';
+  if (/\bdia\b/.test(lower)) return 'Dia';
   if (lower.includes('esselunga')) return 'Esselunga';
   if (lower.includes('conad')) return 'Conad';
   if (lower.includes('tesco')) return 'Tesco';
   if (lower.includes('sainsbury')) return "Sainsbury's";
   if (lower.includes('asda')) return 'Asda';
+  if (lower.includes('dunnes')) return 'Dunnes Stores';
+  if (lower.includes('supervalu')) return 'SuperValu';
   if (lower.includes('albert heijn')) return 'Albert Heijn';
   if (lower.includes('jumbo')) return 'Jumbo';
   if (lower.includes('continente')) return 'Continente';
@@ -70,11 +75,11 @@ function matchStoreBrand(name: string, countryCode: string): StoreBrand | null {
   if (lower.includes('billa')) return 'BILLA';
   if (lower.includes('spar')) return 'SPAR';
   if (lower.includes('biedronka')) return 'Biedronka';
-  if (lower.includes('ica ')) return 'ICA';
-  if (lower.includes('rema 1000') || lower.includes('rema ')) return 'REMA 1000';
+  if (/\bica\b/.test(lower)) return 'ICA';
+  if (lower.includes('willys')) return 'Willys';
+  if (lower.includes('rema 1000') || /\brema\b/.test(lower)) return 'REMA 1000';
   if (lower.includes('kiwi')) return 'KIWI';
   if (lower.includes('meny')) return 'Meny';
-  if (lower.includes('coop extra')) return 'Coop Extra';
   if (lower.includes('bunnpris')) return 'Bunnpris';
   if (lower.includes('joker')) return 'Joker';
 

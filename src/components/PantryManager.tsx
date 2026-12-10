@@ -22,6 +22,7 @@ import {
 import { PantryItem, Recipe, UserEnergySettings } from '../types';
 import { computeAntiWasteRecipeSuggestions } from '../utils/calculator';
 import { useI18n } from '../i18n/I18nContext';
+import { localizeRecipe } from '../i18n/recipeTranslations';
 import { ProductScannerModal } from './ProductScannerModal';
 
 interface PantryManagerProps {
@@ -45,7 +46,7 @@ export const PantryManager: React.FC<PantryManagerProps> = ({
   onCookRecipe,
   onOpenRecipeDetail,
 }) => {
-  const { t } = useI18n();
+  const { language, t, formatFromEur } = useI18n();
   const [activeTab, setActiveTab] = useState<'inventory' | 'anti_waste'>('inventory');
   const [selectedStorage, setSelectedStorage] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -411,7 +412,8 @@ export const PantryManager: React.FC<PantryManagerProps> = ({
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {filteredSuggestions.map((sug) => {
-              const { recipe, matchPercentage, hasExpiringIngredients, expiringItemNames, moneySavedFromPantry, missingIngredients } = sug;
+              const { recipe: rawRecipe, matchPercentage, hasExpiringIngredients, expiringItemNames, moneySavedFromPantry, missingIngredients } = sug;
+              const recipe = localizeRecipe(rawRecipe, language);
 
               return (
                 <div
@@ -452,7 +454,7 @@ export const PantryManager: React.FC<PantryManagerProps> = ({
                           Économisé
                         </span>
                         <span className="text-sm font-black text-emerald-700">
-                          +{moneySavedFromPantry.toFixed(2)} €
+                          +{formatFromEur(moneySavedFromPantry)}
                         </span>
                       </div>
                     </div>
@@ -466,7 +468,7 @@ export const PantryManager: React.FC<PantryManagerProps> = ({
                       <div className="text-[11px] font-bold text-stone-700 flex justify-between">
                         <span>Ingrédients disponibles : {sug.ingredientsInPantryCount} / {sug.totalIngredientsCount}</span>
                         {missingIngredients.length === 0 ? (
-                          <span className="text-emerald-700 font-black">100% placard (0 € de courses !)</span>
+                          <span className="text-emerald-700 font-black">100% placard ({formatFromEur(0)} de courses !)</span>
                         ) : (
                           <span className="text-stone-500">Reste {missingIngredients.length} à acheter</span>
                         )}
@@ -487,7 +489,7 @@ export const PantryManager: React.FC<PantryManagerProps> = ({
                       onClick={() => onOpenRecipeDetail && onOpenRecipeDetail(recipe)}
                       className="text-xs font-bold text-stone-600 hover:text-stone-900 flex items-center gap-1"
                     >
-                      Détails de la recette
+                      {t('recipes.viewDetail')}
                       <ChevronRight className="w-3.5 h-3.5" />
                     </button>
 
@@ -498,7 +500,7 @@ export const PantryManager: React.FC<PantryManagerProps> = ({
                         className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl flex items-center gap-1.5 transition shadow-xs"
                       >
                         <Utensils className="w-3.5 h-3.5" />
-                        Cuisiner & Déduire du stock
+                        {t('pantry.cookNow')}
                       </button>
                     )}
                   </div>

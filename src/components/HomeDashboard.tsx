@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { ActiveTab, PantryItem, Recipe, UserEnergySettings, UserProfile } from '../types';
 import { useI18n } from '../i18n/I18nContext';
+import { localizeRecipe } from '../i18n/recipeTranslations';
 import { PWAInstallButton } from './PWAInstallButton';
 import heroBotanicalVeggies from '../assets/images/hero_botanical_veggies_1796327249719.jpg';
 
@@ -45,7 +46,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
   selectedRecipeIds,
   currentUser,
 }) => {
-  const { t, formatRawAmount, formatFromEur } = useI18n();
+  const { language, t, formatRawAmount, formatFromEur } = useI18n();
   const isClubMember = currentUser && currentUser.subscription.tier !== 'free';
   return (
     <div className="space-y-6">
@@ -277,7 +278,8 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {recipes.slice(0, 3).map((recipe) => {
+          {recipes.slice(0, 3).map((rawRecipe) => {
+            const recipe = localizeRecipe(rawRecipe, language);
             const isSelected = selectedRecipeIds.includes(recipe.id);
 
             return (

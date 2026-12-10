@@ -13,6 +13,8 @@ import {
 import { PantryItem, Recipe, UserEnergySettings } from '../types';
 import { calculateCookingCost } from '../utils/calculator';
 import { NORMALIZED_PRODUCT_CATALOG } from '../data/initialData';
+import { useI18n } from '../i18n/I18nContext';
+import { localizeRecipe } from '../i18n/recipeTranslations';
 
 interface RecipeDetailModalProps {
   recipe: Recipe | null;
@@ -33,10 +35,13 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
   onToggleBasket,
   onCookRecipe,
 }) => {
+  const { language, t, formatFromEur } = useI18n();
+  const [currentServings, setCurrentServings] = useState<number>(recipe?.servings || 4);
+
   if (!recipe) return null;
 
-  const [currentServings, setCurrentServings] = useState<number>(recipe.servings);
-  const scale = currentServings / recipe.servings;
+  const localizedRecipe = localizeRecipe(recipe, language);
+  const scale = currentServings / localizedRecipe.servings;
 
   const cookingCost = calculateCookingCost(
     recipe.cookingMethod,
@@ -117,9 +122,9 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
 
           <div className="absolute bottom-4 left-4 right-4 text-white">
             <span className="text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-emerald-600/90 inline-block mb-1.5">
-              {recipe.category || 'Plat familial'}
+              {localizedRecipe.category}
             </span>
-            <h2 className="text-xl sm:text-2xl font-black">{recipe.title}</h2>
+            <h2 className="text-xl sm:text-2xl font-black">{localizedRecipe.title}</h2>
           </div>
         </div>
 
@@ -142,7 +147,7 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
               </span>
               <div className="text-sm font-bold text-amber-900 flex items-center justify-center gap-1 mt-1">
                 <Flame className="w-4 h-4 text-amber-600" />
-                {cookingCost.estimatedCost.toFixed(2)} €
+                {formatFromEur(cookingCost.estimatedCost)}
               </div>
             </div>
 
@@ -151,7 +156,7 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
                 Coût réel / assiette
               </span>
               <div className="text-base font-black text-emerald-900 mt-1">
-                {costPerPerson.toFixed(2)} € <span className="text-xs font-normal">/ pers</span>
+                {formatFromEur(costPerPerson)} <span className="text-xs font-normal">/ pers</span>
               </div>
             </div>
 
@@ -160,7 +165,7 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
                 Débours en caisse
               </span>
               <div className="text-sm font-bold text-stone-900 mt-1">
-                ~{totalCashCost.toFixed(2)} €
+                ~{formatFromEur(totalCashCost)}
               </div>
             </div>
           </div>
@@ -227,7 +232,7 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
                       </span>
                       {ing.inStock && (
                         <span className="ml-2 text-[10px] bg-emerald-100 text-emerald-800 font-semibold px-1.5 py-0.2 rounded">
-                          Déjà en stock (0 €)
+                          Déjà en stock ({formatFromEur(0)})
                         </span>
                       )}
                     </div>
@@ -235,11 +240,11 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
 
                   <div className="text-right">
                     <span className="font-bold text-stone-800">
-                      {ing.inStock ? '0,00 €' : `${ing.portionCost.toFixed(2)} €`}
+                      {ing.inStock ? formatFromEur(0) : formatFromEur(ing.portionCost)}
                     </span>
                     {!ing.inStock && ing.cashCost > ing.portionCost && (
                       <span className="text-[10px] text-stone-400 block">
-                        (Paquet caisse : {ing.cashCost.toFixed(2)} €)
+                        (Paquet caisse : {formatFromEur(ing.cashCost)})
                       </span>
                     )}
                   </div>
@@ -268,27 +273,26 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
               onClick={onClose}
               className="px-4 py-2.5 text-xs font-bold text-stone-600 hover:bg-stone-100 rounded-xl"
             >
-              Fermer
+              {t('common.close')}
             </button>
 
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
               {onCookRecipe && (
                 <button
                   onClick={() => {
-                    onCookRecipe(recipe, currentServings);
+                    onCookRecipe(localizedRecipe, currentServings);
                     onClose();
                   }}
                   className="px-4 py-2.5 rounded-xl font-bold text-xs bg-stone-900 hover:bg-stone-800 text-white flex items-center justify-center gap-2 transition shadow-xs"
-                  title="Déduit automatiquement les ingrédients utilisés de votre inventaire d'économat"
                 >
                   <Utensils className="w-4 h-4 text-emerald-400" />
-                  Cuisiner ({currentServings}p) & Déduire du stock
+                  {t('recipes.cookBtn')} ({currentServings}p)
                 </button>
               )}
 
               <button
                 onClick={() => {
-                  onToggleBasket(recipe.id);
+                  onToggleBasket(localizedRecipe.id);
                   onClose();
                 }}
                 className={`px-5 py-2.5 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition shadow-sm ${
@@ -298,7 +302,7 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
                 }`}
               >
                 <ShoppingBag className="w-4 h-4" />
-                {isInBasket ? 'Retirer du panier' : 'Ajouter au comparateur de courses'}
+                {isInBasket ? t('recipes.inBasket') : t('recipes.addToBasket')}
               </button>
             </div>
           </div>

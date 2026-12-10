@@ -35,6 +35,7 @@ import {
   purchaseSubscriptionViaGooglePlay,
 } from '../services/googlePlayBilling';
 import heroBotanicalVeggies from '../assets/images/hero_botanical_veggies_1796327249719.jpg';
+import { useI18n } from '../i18n/I18nContext';
 
 interface SubscriptionClubViewProps {
   currentUser: UserProfile | null;
@@ -53,6 +54,7 @@ export const SubscriptionClubView: React.FC<SubscriptionClubViewProps> = ({
   onVerifyGooglePlayPurchase,
   onNotify,
 }) => {
+  const { formatFromEur, formatRawAmount, formatLocalAmount, rateFromEur } = useI18n();
   const [billingCycle, setBillingCycle] = useState<'monthly' | 'annual'>('annual');
   const [calcWeeklyBudget, setCalcWeeklyBudget] = useState<number>(currentUser?.weeklyBudgetGoal || 80);
   const [selectedPlanForCheckout, setSelectedPlanForCheckout] = useState<SubscriptionPlan | null>(null);
@@ -117,7 +119,7 @@ export const SubscriptionClubView: React.FC<SubscriptionClubViewProps> = ({
   // Average basket optimization with Économat multi-store & unit pricing is ~15% to 20%
   const monthlyBudget = calcWeeklyBudget * 4.33;
   const estimatedMonthlySavings = Math.round(monthlyBudget * 0.165);
-  const clubMonthlyCost = billingCycle === 'annual' ? 3.25 : 4.99;
+  const clubMonthlyCost = (billingCycle === 'annual' ? 3.25 : 4.99) * rateFromEur;
   const netMonthlyGain = estimatedMonthlySavings - clubMonthlyCost;
 
   const isSubscribed = currentUser && currentUser.subscription.tier !== 'free';
@@ -252,7 +254,7 @@ export const SubscriptionClubView: React.FC<SubscriptionClubViewProps> = ({
 
           <h1 className="text-3xl sm:text-4xl lg:text-5xl font-black tracking-tight leading-tight">
             Mangez mieux, payez moins :{' '}
-            <span className="text-yellow-300">jusqu’à 85 € d’économies</span> par mois sur vos courses.
+            <span className="text-yellow-300">jusqu’à {formatFromEur(85)} d’économies</span> par mois sur vos courses.
           </h1>
 
           <p className="text-emerald-100 text-sm sm:text-base leading-relaxed max-w-2xl">
@@ -376,7 +378,7 @@ export const SubscriptionClubView: React.FC<SubscriptionClubViewProps> = ({
             <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200">
               <span className="text-emerald-800 font-medium block">Économies constatées</span>
               <span className="text-base font-black text-emerald-900 mt-0.5 block">
-                ~184,50 € <span className="text-xs font-normal text-emerald-700">cette année</span>
+                ~{formatFromEur(184.5)} <span className="text-xs font-normal text-emerald-700">cette année</span>
               </span>
             </div>
           </div>
@@ -404,7 +406,7 @@ export const SubscriptionClubView: React.FC<SubscriptionClubViewProps> = ({
                 Votre budget courses actuel par semaine :
               </label>
               <span className="text-lg font-black text-emerald-800 bg-white px-3 py-1 rounded-xl border border-emerald-300 shadow-2xs">
-                {calcWeeklyBudget} € / sem.
+                {formatRawAmount(calcWeeklyBudget)} / sem.
               </span>
             </div>
 
@@ -418,10 +420,10 @@ export const SubscriptionClubView: React.FC<SubscriptionClubViewProps> = ({
               className="w-full h-2.5 bg-stone-200 rounded-lg appearance-none cursor-pointer accent-emerald-600"
             />
             <div className="flex justify-between text-[11px] text-stone-500 font-medium">
-              <span>30 € (Solo)</span>
-              <span>80 € (Couple / Duo)</span>
-              <span>150 € (Famille 4 pers.)</span>
-              <span>250 € (Grande tablée)</span>
+              <span>{formatRawAmount(30)} (Solo)</span>
+              <span>{formatRawAmount(80)} (Couple / Duo)</span>
+              <span>{formatRawAmount(150)} (Famille 4 pers.)</span>
+              <span>{formatRawAmount(250)} (Grande tablée)</span>
             </div>
           </div>
 
@@ -429,16 +431,16 @@ export const SubscriptionClubView: React.FC<SubscriptionClubViewProps> = ({
             <div>
               <div className="text-xs text-stone-500 font-medium">Économie moyenne estimée</div>
               <div className="text-3xl font-black text-emerald-700 mt-1">
-                +{estimatedMonthlySavings} € <span className="text-sm font-semibold text-stone-500">/ mois</span>
+                +{formatRawAmount(estimatedMonthlySavings)} <span className="text-sm font-semibold text-stone-500">/ mois</span>
               </div>
               <div className="text-xs text-stone-600 mt-2">
-                Soit ~<strong className="text-stone-900">{estimatedMonthlySavings * 12} €</strong> d’économies par an en mutualisant vos achats et en traquant les prix au kilo.
+                Soit ~<strong className="text-stone-900">{formatRawAmount(estimatedMonthlySavings * 12)}</strong> d’économies par an en mutualisant vos achats et en traquant les prix au kilo.
               </div>
             </div>
 
             <div className="mt-4 pt-3 border-t border-stone-100 flex items-center justify-between text-xs font-bold text-emerald-900">
               <span>Gain net après abonnement Club :</span>
-              <span className="text-sm font-black text-emerald-800">+{netMonthlyGain.toFixed(2)} €/mois</span>
+              <span className="text-sm font-black text-emerald-800">+{formatLocalAmount(netMonthlyGain)}/mois</span>
             </div>
           </div>
         </div>

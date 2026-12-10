@@ -15,6 +15,8 @@ import {
 } from 'lucide-react';
 import { UserProfile, StoreBrand, SubscriptionTier } from '../types';
 import { SUBSCRIPTION_PLANS, INITIAL_DEMO_USER, DEMO_FREE_USER } from '../data/subscriptionData';
+import { getCountryConfig } from '../data/countries';
+import { useI18n } from '../i18n/I18nContext';
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -24,8 +26,6 @@ interface AuthModalProps {
   initialSelectedTier?: SubscriptionTier;
 }
 
-const AVAILABLE_STORES: StoreBrand[] = ['Lidl', 'E.Leclerc', 'Aldi', 'Intermarché', 'Carrefour'];
-
 export const AuthModal: React.FC<AuthModalProps> = ({
   isOpen,
   onClose,
@@ -33,6 +33,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   onAuthSuccess,
   initialSelectedTier = 'club_premium',
 }) => {
+  const { countryCode } = useI18n();
+  const availableStores: StoreBrand[] = getCountryConfig(countryCode).popularChains.slice(0, 5);
   const [mode, setMode] = useState<'register' | 'login'>(initialMode);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -45,7 +47,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [city, setCity] = useState('');
   const [postalCode, setPostalCode] = useState('');
   const [householdSize, setHouseholdSize] = useState<number>(3);
-  const [selectedStores, setSelectedStores] = useState<StoreBrand[]>(['E.Leclerc', 'Lidl']);
+  const [selectedStores, setSelectedStores] = useState<StoreBrand[]>(() => availableStores.slice(0, 2));
   const [chosenTier, setChosenTier] = useState<SubscriptionTier>(initialSelectedTier);
   const [billingCycle, setBillingCycle] = useState<'monthly' | 'annual'>('annual');
 
@@ -54,9 +56,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const handlePostalChange = async (value: string) => {
     setPostalCode(value);
     const trimmed = value.trim();
-    if (/^\d{5}$/.test(trimmed) && !city.trim()) {
+    if (trimmed.length >= 4 && !city.trim()) {
       try {
-        const res = await fetch(`/api/geo/postal?codePostal=${encodeURIComponent(trimmed)}&country=FR`);
+        const res = await fetch(
+          `/api/geo/postal?codePostal=${encodeURIComponent(trimmed)}&country=${encodeURIComponent(countryCode)}`
+        );
         if (res.ok) {
           const data = await res.json();
           if (data?.city) {
@@ -404,7 +408,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   Vos magasins habituels :
                 </label>
                 <div className="flex flex-wrap gap-2">
-                  {AVAILABLE_STORES.map((s) => {
+                  {availableStores.map((s) => {
                     const isSelected = selectedStores.includes(s);
                     return (
                       <button

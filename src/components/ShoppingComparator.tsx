@@ -35,10 +35,14 @@ import {
   aggregateIngredients,
   calculateCookingCost,
   computeBasketComparison,
+  getActiveStoreBrandsForCountry,
+  getOffersForCountryBrands,
+  resolveStoreOfferForBrand,
 } from '../utils/calculator';
 import { NORMALIZED_PRODUCT_CATALOG } from '../data/initialData';
 import { getCountryConfig } from '../data/countries';
 import { useI18n } from '../i18n/I18nContext';
+import { localizeRecipe } from '../i18n/recipeTranslations';
 import { PrintShoppingListModal, PrintableBuyItem } from './PrintShoppingListModal';
 
 interface ShoppingComparatorProps {
@@ -66,9 +70,20 @@ export const ShoppingComparator: React.FC<ShoppingComparatorProps> = ({
   onRemoveRecipe,
   onAddRecipe,
 }) => {
-  const { t, countryCode, currencySymbol } = useI18n();
+  const {
+    language,
+    t,
+    countryCode,
+    currencySymbol,
+    formatFromEur,
+    formatLocalAmount,
+    formatUnitPriceFromEur,
+    formatComparableUnitLabel,
+  } = useI18n();
   const [basketMode, setBasketMode] = useState<'single_store' | 'multi_store' | 'unit_pricing'>('single_store');
-  const [selectedSingleStore, setSelectedSingleStore] = useState<StoreBrand>('E.Leclerc');
+  const [selectedSingleStore, setSelectedSingleStore] = useState<StoreBrand>(
+    () => getActiveStoreBrandsForCountry(countryCode, stores)[0] || 'Lidl'
+  );
   const [customServingsMap, setCustomServingsMap] = useState<Record<string, number>>({});
   const [inspectingIngredientKey, setInspectingIngredientKey] = useState<string | null>(null);
   const [isPrintModalOpen, setIsPrintModalOpen] = useState(false);
@@ -104,17 +119,33 @@ export const ShoppingComparator: React.FC<ShoppingComparatorProps> = ({
     pantryItems
   );
 
+  const activeCountryBrands = getActiveStoreBrandsForCountry(countryCode, stores);
+
   // 3. Compute comparison between single-store baskets and multi-store optimization
   const comparison = computeBasketComparison(
     aggregatedIngredients,
     totalCookingCost,
     allRecipes,
-    stores
+    stores,
+    countryCode
   );
+
+  // Keep selectedSingleStore aligned with the active country's supermarkets
+  useEffect(() => {
+    const validBrands = comparison.singleStores.map((s) => s.storeBrand);
+    if (validBrands.length > 0 && !validBrands.includes(selectedSingleStore)) {
+      setSelectedSingleStore(validBrands[0]);
+    }
+  }, [countryCode, comparison.singleStores, selectedSingleStore]);
 
   const selectedStoreSummary = comparison.singleStores.find(
     (s) => s.storeBrand === selectedSingleStore
   ) || comparison.singleStores[0];
+
+  const selectedStoreRankIndex = Math.max(
+    0,
+    activeCountryBrands.indexOf(selectedStoreSummary?.storeBrand)
+  );
 
   const totalPeopleServed = selectedRecipes.reduce((sum, r) => {
     return sum + (customServingsMap[r.id] || r.servings);
@@ -124,6 +155,9 @@ export const ShoppingComparator: React.FC<ShoppingComparatorProps> = ({
   const activeInspectionProduct = inspectingIngredientKey
     ? NORMALIZED_PRODUCT_CATALOG[inspectingIngredientKey]
     : null;
+  const activeInspectionOffers = activeInspectionProduct
+    ? getOffersForCountryBrands(activeInspectionProduct, activeCountryBrands, countryCode)
+    : [];
 
   useEffect(() => {
     if (basketMode !== 'single_store' || !selectedStoreSummary) return;
@@ -268,7 +302,8 @@ export const ShoppingComparator: React.FC<ShoppingComparatorProps> = ({
             </span>
           </div>
           <div className="flex flex-wrap gap-2.5">
-            {selectedRecipes.map((recipe) => {
+            {selectedRecipes.map((rawRecipe) => {
+              const recipe = localizeRecipe(rawRecipe, language);
               const currentServings = customServingsMap[recipe.id] || recipe.servings;
               return (
                 <div
@@ -324,16 +359,19 @@ export const ShoppingComparator: React.FC<ShoppingComparatorProps> = ({
               Sélectionnez des recettes depuis l'onglet « Mes Recettes » ou le générateur pour comparer les magasins et les conditionnements.
             </p>
           </div>
-          <div className="pt-2 flex justify-center gap-2">
-            {allRecipes.slice(0, 3).map((r) => (
-              <button
-                key={r.id}
-                onClick={() => onAddRecipe(r.id)}
-                className="px-3 py-1.5 text-xs bg-stone-100 hover:bg-emerald-50 hover:text-emerald-800 border border-stone-200 rounded-xl font-medium transition"
-              >
-                + {r.title}
-              </button>
-            ))}
+          <div className="pt-2 flex flex-wrap justify-center gap-2">
+            {allRecipes.slice(0, 3).map((rawR) => {
+              const r = localizeRecipe(rawR, language);
+              return (
+                <button
+                  key={r.id}
+                  onClick={() => onAddRecipe(r.id)}
+                  className="px-3 py-1.5 text-xs bg-stone-100 hover:bg-emerald-50 hover:text-emerald-800 border border-stone-200 rounded-xl font-medium transition"
+                >
+                  + {r.title}
+                </button>
+              );
+            })}
           </div>
         </div>
       )}
@@ -394,15 +432,20 @@ export const ShoppingComparator: React.FC<ShoppingComparatorProps> = ({
                   const isSelected = selectedSingleStore === store.storeBrand;
                   const isCheapest = store.storeBrand === comparison.singleStores[0].storeBrand;
 
+                  const brandKey = store.storeBrand.toLowerCase();
                   const brandBadgeStyle =
-                    store.storeBrand === 'Lidl'
+                    brandKey === 'lidl'
                       ? 'bg-yellow-400 text-blue-900 border-yellow-500'
-                      : store.storeBrand === 'Aldi'
+                      : brandKey === 'aldi' || brandKey.includes('hofer') || brandKey.includes('walmart') || brandKey.includes('tesco') || brandKey.includes('rema')
                       ? 'bg-sky-800 text-white border-sky-900'
-                      : store.storeBrand === 'E.Leclerc'
+                      : brandKey === 'e.leclerc' || brandKey.includes('albert heijn') || brandKey.includes('delhaize')
                       ? 'bg-blue-600 text-white border-blue-700'
-                      : store.storeBrand === 'Carrefour'
+                      : brandKey === 'carrefour' || brandKey.includes('colruyt') || brandKey.includes('esselunga')
                       ? 'bg-cyan-700 text-white border-cyan-800'
+                      : brandKey.includes('kiwi') || brandKey.includes('mercadona') || brandKey.includes('whole foods') || brandKey.includes('pingo doce')
+                      ? 'bg-emerald-700 text-white border-emerald-800'
+                      : brandKey.includes('coop') || brandKey.includes('migros') || brandKey.includes('sainsbury')
+                      ? 'bg-orange-600 text-white border-orange-700'
                       : 'bg-red-600 text-white border-red-700';
 
                   return (
@@ -443,26 +486,26 @@ export const ShoppingComparator: React.FC<ShoppingComparatorProps> = ({
                           <div className="flex justify-between items-baseline">
                             <span className="text-xs text-stone-600">Débours en caisse :</span>
                             <span className="text-lg font-black text-stone-900">
-                              {store.totalCashCheckout.toFixed(2)} €
+                              {formatFromEur(store.totalCashCheckout)}
                             </span>
                           </div>
 
                           <div className="flex justify-between items-baseline">
                             <span className="text-xs text-stone-500">Coût réel portions :</span>
                             <span className="text-sm font-bold text-emerald-700">
-                              {store.totalRecipeCost.toFixed(2)} €
+                              {formatFromEur(store.totalRecipeCost)}
                             </span>
                           </div>
 
                           <div className="flex justify-between items-baseline text-stone-500 text-[11px]">
                             <span>Énergie cuisson estimée :</span>
-                            <span>{store.cookingEnergyCost.toFixed(2)} €</span>
+                            <span>{formatFromEur(store.cookingEnergyCost)}</span>
                           </div>
 
                           <div className="pt-2 border-t border-stone-100 flex justify-between items-baseline font-bold text-xs text-stone-900">
                             <span>Coût total repas cuisiné :</span>
                             <span className="text-emerald-900">
-                              {store.totalMealCostWithCooking.toFixed(2)} €
+                              {formatFromEur(store.totalMealCostWithCooking)}
                             </span>
                           </div>
                         </div>
@@ -509,7 +552,7 @@ export const ShoppingComparator: React.FC<ShoppingComparatorProps> = ({
                         Total caisse :
                       </span>
                       <div className="text-lg font-black text-emerald-700">
-                        {selectedStoreSummary.totalCashCheckout.toFixed(2)} €
+                        {formatFromEur(selectedStoreSummary.totalCashCheckout)}
                       </div>
                     </div>
                   </div>
@@ -563,11 +606,11 @@ export const ShoppingComparator: React.FC<ShoppingComparatorProps> = ({
                             <div className="flex items-baseline justify-between pt-1">
                               <div className="flex items-baseline gap-1.5">
                                 <span className="text-sm font-black text-emerald-700">
-                                  {promo.promoPrice.toFixed(2)} {currencySymbol}
+                                  {formatLocalAmount(promo.promoPrice)}
                                 </span>
                                 {promo.originalPrice && (
                                   <span className="text-[11px] text-stone-400 line-through">
-                                    {promo.originalPrice.toFixed(2)} {currencySymbol}
+                                    {formatLocalAmount(promo.originalPrice)}
                                   </span>
                                 )}
                               </div>
@@ -623,8 +666,11 @@ export const ShoppingComparator: React.FC<ShoppingComparatorProps> = ({
                       {aggregatedIngredients.map((item) => {
                         const inPantryFull = item.netToBuy <= 0;
                         const productRef = NORMALIZED_PRODUCT_CATALOG[item.normalizedKey];
-                        const offer = productRef?.storeOffers.find(
-                          (o) => o.storeBrand === selectedStoreSummary.storeBrand
+                        const offer = resolveStoreOfferForBrand(
+                          productRef,
+                          selectedStoreSummary.storeBrand,
+                          countryCode,
+                          selectedStoreRankIndex
                         );
 
                         if (inPantryFull) {
@@ -640,7 +686,7 @@ export const ShoppingComparator: React.FC<ShoppingComparatorProps> = ({
                                 </span>
                               </td>
                               <td className="py-3 px-2 text-right font-bold text-emerald-700">
-                                0,00 €
+                                {formatFromEur(0)}
                               </td>
                             </tr>
                           );
@@ -656,7 +702,7 @@ export const ShoppingComparator: React.FC<ShoppingComparatorProps> = ({
                                 Produit équivalent de base
                               </td>
                               <td className="py-3 px-2 text-right font-semibold text-stone-700">
-                                ~2,00 €
+                                ~{formatFromEur(2)}
                               </td>
                             </tr>
                           );
@@ -702,7 +748,7 @@ export const ShoppingComparator: React.FC<ShoppingComparatorProps> = ({
                             {/* Unit Price */}
                             <td className="py-3 px-2">
                               <span className="font-black text-stone-900 text-xs">
-                                {offer.pricePerComparableUnit.toFixed(2)} {offer.comparableUnit}
+                                {formatUnitPriceFromEur(offer.pricePerComparableUnit, offer.comparableUnit)}
                               </span>
                             </td>
 
@@ -729,12 +775,12 @@ export const ShoppingComparator: React.FC<ShoppingComparatorProps> = ({
                             </td>
 
                             <td className="py-3 px-2 text-right font-medium text-stone-600">
-                              {portionCost.toFixed(2)} €
+                              {formatFromEur(portionCost)}
                             </td>
 
                             <td className="py-3 px-2 text-right">
                               <div className="font-black text-stone-900">
-                                {cashCost.toFixed(2)} €
+                                {formatFromEur(cashCost)}
                               </div>
                               {packsNeeded > 1 && (
                                 <div className="text-[10px] text-stone-400">
@@ -764,7 +810,7 @@ export const ShoppingComparator: React.FC<ShoppingComparatorProps> = ({
                       Arbitrage économique & déplacement
                     </span>
                     <h3 className="text-xl font-black">
-                      Panier Multi-Magasins : {comparison.optimizedMultiStore.totalCashCheckout.toFixed(2)} €
+                      Panier Multi-Magasins : {formatFromEur(comparison.optimizedMultiStore.totalCashCheckout)}
                     </h3>
                     <p className="text-xs text-emerald-100 max-w-xl">
                       En achetant chaque ingrédient au magasin le moins cher de votre zone ({detectedCity || postalCode || 'locale'}), vous réalisez une économie directe. L’application vous indique si le déplacement en vaut la chandelle.
@@ -778,7 +824,7 @@ export const ShoppingComparator: React.FC<ShoppingComparatorProps> = ({
                       </div>
                       <div className="text-2xl font-black text-emerald-300">
                         {comparison.optimizedMultiStore.savingsVsCheapestSingle > 0
-                          ? `+${comparison.optimizedMultiStore.savingsVsCheapestSingle.toFixed(2)} €`
+                          ? `+${formatFromEur(comparison.optimizedMultiStore.savingsVsCheapestSingle)}`
                           : 'Déjà optimal'}
                       </div>
                     </div>
@@ -800,8 +846,8 @@ export const ShoppingComparator: React.FC<ShoppingComparatorProps> = ({
                   <span>
                     <strong>Arbitrage Économat :</strong>{' '}
                     {comparison.optimizedMultiStore.savingsVsCheapestSingle > 3.0
-                      ? `L’économie de ${comparison.optimizedMultiStore.savingsVsCheapestSingle.toFixed(2)} € compense largement le déplacement supplémentaire de ${comparison.optimizedMultiStore.extraDistanceKm} km.`
-                      : `L’économie est modeste (~${comparison.optimizedMultiStore.savingsVsCheapestSingle.toFixed(2)} €). L’option « Un seul magasin » chez ${comparison.singleStores[0]?.storeBrand || 'Leclerc'} reste plus confortable.`}
+                      ? `L’économie de ${formatFromEur(comparison.optimizedMultiStore.savingsVsCheapestSingle)} compense largement le déplacement supplémentaire de ${comparison.optimizedMultiStore.extraDistanceKm} km.`
+                      : `L’économie est modeste (~${formatFromEur(comparison.optimizedMultiStore.savingsVsCheapestSingle)}). L’option « Un seul magasin » chez ${comparison.singleStores[0]?.storeBrand || activeCountryBrands[0] || ''} reste plus confortable.`}
                   </span>
                 </div>
               </div>
@@ -839,7 +885,7 @@ export const ShoppingComparator: React.FC<ShoppingComparatorProps> = ({
                             </span>
                           </div>
                           <span className="text-base font-black text-emerald-700">
-                            {store.subtotal.toFixed(2)} €
+                            {formatFromEur(store.subtotal)}
                           </span>
                         </div>
 
@@ -848,7 +894,7 @@ export const ShoppingComparator: React.FC<ShoppingComparatorProps> = ({
                             <li key={idx} className="text-xs space-y-0.5">
                               <div className="flex justify-between font-semibold text-stone-800">
                                 <span>{item.ingredientName}</span>
-                                <span>{item.price.toFixed(2)} €</span>
+                                <span>{formatFromEur(item.price)}</span>
                               </div>
                               <div className="text-[11px] text-stone-500 line-clamp-1">
                                 {item.productName}
@@ -884,7 +930,7 @@ export const ShoppingComparator: React.FC<ShoppingComparatorProps> = ({
                     Comparateur unitaire & conditionnements
                   </span>
                   <h3 className="text-xl font-black">
-                    Prix au kilo (€/kg) et formats de paquets
+                    Prix au kilo ({currencySymbol}/kg) et formats de paquets
                   </h3>
                   <p className="text-xs text-blue-100 max-w-2xl">
                     Acheter un paquet plus grand est-il toujours rentable ? Économat compare le coût unitaire au kilo ou au litre entre les formats 500g, 1kg, 2.5kg ou lots familiaux à travers toutes les enseignes.
@@ -896,7 +942,11 @@ export const ShoppingComparator: React.FC<ShoppingComparatorProps> = ({
               <div className="space-y-4">
                 {aggregatedIngredients.map((item) => {
                   const productRef = NORMALIZED_PRODUCT_CATALOG[item.normalizedKey];
-                  const offers = productRef?.storeOffers || [];
+                  const offers = getOffersForCountryBrands(
+                    productRef,
+                    activeCountryBrands,
+                    countryCode
+                  );
                   const sortedByUnitPrice = [...offers].sort(
                     (a, b) => a.pricePerComparableUnit - b.pricePerComparableUnit
                   );
@@ -927,7 +977,7 @@ export const ShoppingComparator: React.FC<ShoppingComparatorProps> = ({
                             </span>
                           </div>
                           <span className="text-[11px] text-stone-500">
-                            Catégorie : {productRef?.category || 'Épicerie'} • Unité de référence : {productRef?.comparableUnit || '€/kg'}
+                            Catégorie : {productRef?.category || 'Épicerie'} • Unité de référence : {formatComparableUnitLabel(productRef?.comparableUnit || '€/kg')}
                           </span>
                         </div>
 
@@ -978,14 +1028,14 @@ export const ShoppingComparator: React.FC<ShoppingComparatorProps> = ({
                                 <div>
                                   <span className="text-[10px] text-stone-500 block">Prix au kilo/l</span>
                                   <span className={`text-base font-black ${isBest ? 'text-emerald-800' : 'text-stone-900'}`}>
-                                    {offer.pricePerComparableUnit.toFixed(2)} {offer.comparableUnit}
+                                    {formatUnitPriceFromEur(offer.pricePerComparableUnit, offer.comparableUnit)}
                                   </span>
                                 </div>
 
                                 <div className="text-right">
                                   <span className="text-[10px] text-stone-400 block">Prix du paquet</span>
                                   <span className="text-xs font-bold text-stone-700">
-                                    {offer.price.toFixed(2)} €
+                                    {formatFromEur(offer.price)}
                                   </span>
                                 </div>
                               </div>
@@ -1066,7 +1116,7 @@ export const ShoppingComparator: React.FC<ShoppingComparatorProps> = ({
                     {activeInspectionProduct.displayName}
                   </h3>
                   <span className="text-xs text-stone-500">
-                    Comparatif des formats et prix au kilo ({activeInspectionProduct.comparableUnit})
+                    Comparatif des formats et prix au kilo ({formatComparableUnitLabel(activeInspectionProduct.comparableUnit)})
                   </span>
                 </div>
               </div>
@@ -1080,7 +1130,7 @@ export const ShoppingComparator: React.FC<ShoppingComparatorProps> = ({
             </div>
 
             <div className="space-y-3">
-              {activeInspectionProduct.storeOffers.map((offer, idx) => (
+              {activeInspectionOffers.map((offer, idx) => (
                 <div
                   key={idx}
                   className="p-3.5 rounded-2xl border border-stone-200 bg-stone-50 hover:bg-stone-100/70 transition flex items-center justify-between text-xs"
@@ -1099,10 +1149,10 @@ export const ShoppingComparator: React.FC<ShoppingComparatorProps> = ({
 
                   <div className="text-right shrink-0">
                     <div className="font-black text-emerald-800 text-sm">
-                      {offer.pricePerComparableUnit.toFixed(2)} {offer.comparableUnit}
+                      {formatUnitPriceFromEur(offer.pricePerComparableUnit, offer.comparableUnit)}
                     </div>
                     <div className="text-[11px] text-stone-500">
-                      Paquet : {offer.price.toFixed(2)} €
+                      Paquet : {formatFromEur(offer.price)}
                     </div>
                   </div>
                 </div>
@@ -1134,8 +1184,11 @@ export const ShoppingComparator: React.FC<ShoppingComparatorProps> = ({
           .filter((item) => item.netToBuy > 0)
           .forEach((item) => {
             const productRef = NORMALIZED_PRODUCT_CATALOG[item.normalizedKey];
-            const offer = productRef?.storeOffers.find(
-              (o) => o.storeBrand === selectedStoreSummary.storeBrand
+            const offer = resolveStoreOfferForBrand(
+              productRef,
+              selectedStoreSummary.storeBrand,
+              countryCode,
+              selectedStoreRankIndex
             );
 
             if (!offer) {
@@ -1172,14 +1225,14 @@ export const ShoppingComparator: React.FC<ShoppingComparatorProps> = ({
           <PrintShoppingListModal
             isOpen={isPrintModalOpen}
             onClose={() => setIsPrintModalOpen(false)}
-            title="Liste de courses — Menu de la semaine"
+            title={t('planner.printTitle')}
             subtitle={
               isMultiStore
-                ? `Optimisation Multi-Magasins • ${detectedCity ? (postalCode ? `${detectedCity} (${postalCode})` : detectedCity) : postalCode || 'Ma zone'}`
-                : `Courses chez ${selectedStoreSummary.storeBrand} • ${detectedCity ? (postalCode ? `${detectedCity} (${postalCode})` : detectedCity) : postalCode || 'Ma zone'}`
+                ? `${t('comp.multiStore')} • ${detectedCity ? (postalCode ? `${detectedCity} (${postalCode})` : detectedCity) : postalCode || ''}`
+                : `${selectedStoreSummary.storeBrand} • ${detectedCity ? (postalCode ? `${detectedCity} (${postalCode})` : detectedCity) : postalCode || ''}`
             }
             meals={selectedRecipes.map((r) => ({
-              title: r.title,
+              title: localizeRecipe(r, language).title,
               servings: customServingsMap[r.id] || r.servings,
             }))}
             itemsToBuy={printableItemsToBuy}

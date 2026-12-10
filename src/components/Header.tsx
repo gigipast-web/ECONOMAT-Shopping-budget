@@ -57,7 +57,7 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenLogoModal,
 }) => {
   const countryCfg = getCountryConfig(countryCode);
-  const { language, setLanguage, t, formatRawAmount } = useI18n();
+  const { language, setLanguage, t, formatRawAmount, rateFromEur } = useI18n();
   const [isEditingBudget, setIsEditingBudget] = useState(false);
   const [budgetInput, setBudgetInput] = useState(weeklyBudget.toString());
   const [isMobileDrawerOpen, setIsMobileDrawerOpen] = useState(false);
@@ -71,7 +71,8 @@ export const Header: React.FC<HeaderProps> = ({
     setIsEditingBudget(false);
   };
 
-  const budgetRatio = Math.min(100, Math.round((currentSpent / weeklyBudget) * 100));
+  const convertedSpent = currentSpent * rateFromEur;
+  const budgetRatio = Math.min(100, Math.round((convertedSpent / weeklyBudget) * 100));
   const isClubMember = currentUser && currentUser.subscription.tier !== 'free';
 
   const activeScreenTitle: Record<ActiveTab, string> = {
@@ -185,7 +186,7 @@ export const Header: React.FC<HeaderProps> = ({
                 Économat
               </span>
               <span className="text-[11px] text-stone-500 font-medium">
-                Courses &amp; cuisine
+                {t('brand.subtitle')}
               </span>
             </div>
           </button>
@@ -304,7 +305,7 @@ export const Header: React.FC<HeaderProps> = ({
                 </button>
               )}
               <a href="/privacy-policy" className="hover:text-emerald-700 transition">
-                Confidentialité
+                {t('footer.privacy')}
               </a>
             </div>
           </div>
@@ -380,7 +381,7 @@ export const Header: React.FC<HeaderProps> = ({
                   title="Modifier le budget hebdomadaire"
                 >
                   <span className="font-bold text-stone-900">
-                    {currentSpent.toFixed(0)} / {weeklyBudget.toFixed(0)} {countryCfg.currencySymbol}
+                    {formatRawAmount(Math.round(convertedSpent))} / {formatRawAmount(weeklyBudget)}
                   </span>
                   <span className="w-8 bg-stone-200 h-1.5 rounded-full overflow-hidden hidden md:inline-block">
                     <span
@@ -435,7 +436,7 @@ export const Header: React.FC<HeaderProps> = ({
             }`}
           >
             <Home className="w-5 h-5" />
-            <span>Accueil</span>
+            <span>{t('nav.mobileHome')}</span>
           </button>
 
           <button
@@ -448,7 +449,7 @@ export const Header: React.FC<HeaderProps> = ({
             }`}
           >
             <ChefHat className="w-5 h-5" />
-            <span>Menus</span>
+            <span>{t('nav.mobileMenus')}</span>
           </button>
 
           <button
@@ -468,7 +469,7 @@ export const Header: React.FC<HeaderProps> = ({
                 </span>
               )}
             </div>
-            <span>Courses</span>
+            <span>{t('nav.mobileShopping')}</span>
           </button>
 
           <button
@@ -481,7 +482,7 @@ export const Header: React.FC<HeaderProps> = ({
             }`}
           >
             <MapPin className="w-5 h-5" />
-            <span>Magasins</span>
+            <span>{t('nav.mobileStores')}</span>
           </button>
 
           <button
@@ -494,7 +495,7 @@ export const Header: React.FC<HeaderProps> = ({
             }`}
           >
             <LayoutGrid className="w-5 h-5" />
-            <span>Plus</span>
+            <span>{t('nav.mobileMore')}</span>
           </button>
         </div>
       </nav>
@@ -511,13 +512,13 @@ export const Header: React.FC<HeaderProps> = ({
           >
             <div className="flex items-center justify-between pb-2 border-b border-stone-100">
               <span className="font-extrabold text-sm text-stone-900">
-                Outils &amp; Réglages
+                {t('nav.toolsAndSettings')}
               </span>
               <button
                 type="button"
                 onClick={() => setIsMobileDrawerOpen(false)}
                 className="p-1.5 rounded-lg bg-stone-100 text-stone-600"
-                aria-label="Fermer"
+                aria-label={t('common.close')}
               >
                 <X className="w-4 h-4" />
               </button>
@@ -581,7 +582,7 @@ export const Header: React.FC<HeaderProps> = ({
               <div className="flex items-center justify-between gap-2 text-xs">
                 <span className="font-semibold text-stone-700 flex items-center gap-1.5">
                   <Languages className="w-4 h-4 text-emerald-600" />
-                  Langue
+                  {t('nav.languageLabel')}
                 </span>
                 <select
                   value={language}
@@ -618,7 +619,7 @@ export const Header: React.FC<HeaderProps> = ({
                     className="flex items-center gap-1 hover:text-emerald-700 font-medium"
                   >
                     <Shield className="w-3.5 h-3.5" />
-                    Confidentialité
+                    {t('footer.privacy')}
                   </a>
                 </div>
               </div>

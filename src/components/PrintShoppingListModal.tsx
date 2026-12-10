@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Printer, Download, X, Check, ShoppingBag, Utensils, PackageCheck } from 'lucide-react';
+import { useI18n } from '../i18n/I18nContext';
+import { LANGUAGE_INTL_LOCALE } from '../i18n/recipeTranslations';
 
 export interface PrintableMealEntry {
   label?: string;
@@ -43,6 +45,7 @@ interface PrintShoppingListModalProps {
   itemsInPantry?: PrintablePantryItem[];
   estimatedTotal?: number;
   multiStoreGroups?: PrintableStoreGroup[];
+  pricesAreAlreadyLocal?: boolean;
 }
 
 export const PrintShoppingListModal: React.FC<PrintShoppingListModalProps> = ({
@@ -55,9 +58,14 @@ export const PrintShoppingListModal: React.FC<PrintShoppingListModalProps> = ({
   itemsInPantry = [],
   estimatedTotal,
   multiStoreGroups,
+  pricesAreAlreadyLocal = false,
 }) => {
+  const { language, t, formatFromEur, formatLocalAmount } = useI18n();
   const [checkedMap, setCheckedMap] = useState<Record<string, boolean>>({});
   const [downloadedTxt, setDownloadedTxt] = useState(false);
+
+  const formatPrice = (val: number) =>
+    pricesAreAlreadyLocal ? formatLocalAmount(val) : formatFromEur(val);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -69,12 +77,15 @@ export const PrintShoppingListModal: React.FC<PrintShoppingListModalProps> = ({
 
   if (!isOpen) return null;
 
-  const todayFormatted = new Date().toLocaleDateString('fr-FR', {
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-  });
+  const todayFormatted = new Date().toLocaleDateString(
+    LANGUAGE_INTL_LOCALE[language] || 'fr-FR',
+    {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+    }
+  );
 
   const toggleItem = (key: string) => {
     setCheckedMap((prev) => ({ ...prev, [key]: !prev[key] }));
@@ -107,9 +118,9 @@ export const PrintShoppingListModal: React.FC<PrintShoppingListModalProps> = ({
     if (multiStoreGroups && multiStoreGroups.length > 0) {
       lines.push('LISTE DE COURSES PAR MAGASIN :');
       multiStoreGroups.forEach((group) => {
-        lines.push(`\n[ ${group.storeBrand} — ${group.storeName} | Sous-total : ${group.subtotal.toFixed(2)} € ]`);
+        lines.push(`\n[ ${group.storeBrand} — ${group.storeName} | Sous-total : ${formatPrice(group.subtotal)} ]`);
         group.items.forEach((it) => {
-          lines.push(`  [ ] ${it.ingredientName} (${it.productName}) — ${it.price.toFixed(2)} €`);
+          lines.push(`  [ ] ${it.ingredientName} (${it.productName}) — ${formatPrice(it.price)}`);
         });
       });
     } else {
@@ -119,7 +130,7 @@ export const PrintShoppingListModal: React.FC<PrintShoppingListModalProps> = ({
       } else {
         itemsToBuy.forEach((item) => {
           const prod = item.productLabel ? ` | ${item.productLabel}` : '';
-          const price = item.estimatedPrice !== undefined ? ` — ${item.estimatedPrice.toFixed(2)} €` : '';
+          const price = item.estimatedPrice !== undefined ? ` — ${formatPrice(item.estimatedPrice)}` : '';
           lines.push(`[ ] ${item.name} (${item.quantityLabel})${prod}${price}`);
         });
       }
@@ -135,7 +146,7 @@ export const PrintShoppingListModal: React.FC<PrintShoppingListModalProps> = ({
 
     if (estimatedTotal !== undefined) {
       lines.push('');
-      lines.push(`TOTAL ESTIMÉ EN CAISSE : ${estimatedTotal.toFixed(2)} €`);
+      lines.push(`TOTAL ESTIMÉ EN CAISSE : ${formatPrice(estimatedTotal)}`);
     }
 
     const blob = new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8' });
@@ -188,14 +199,14 @@ export const PrintShoppingListModal: React.FC<PrintShoppingListModalProps> = ({
               className="px-4 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-stone-950 text-xs font-extrabold flex items-center gap-1.5 transition shadow-xs cursor-pointer"
             >
               <Printer className="w-4 h-4" />
-              <span>Imprimer / PDF</span>
+              <span>{t('common.print')} / PDF</span>
             </button>
 
             <button
               type="button"
               onClick={onClose}
               className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white transition cursor-pointer"
-              aria-label="Fermer"
+              aria-label={t('common.close')}
             >
               <X className="w-4 h-4" />
             </button>
@@ -229,7 +240,7 @@ export const PrintShoppingListModal: React.FC<PrintShoppingListModalProps> = ({
               <div className="capitalize font-semibold text-stone-700">{todayFormatted}</div>
               {estimatedTotal !== undefined && (
                 <div className="mt-1 inline-block px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900 font-black">
-                  Total estimé : {estimatedTotal.toFixed(2)} €
+                  {t('comp.totalEstimated')} : {formatPrice(estimatedTotal)}
                 </div>
               )}
             </div>
@@ -278,7 +289,7 @@ export const PrintShoppingListModal: React.FC<PrintShoppingListModalProps> = ({
                         <div className="text-[11px] text-stone-500">{group.storeName}</div>
                       </div>
                       <div className="text-sm font-black text-emerald-800">
-                        {group.subtotal.toFixed(2)} €
+                        {formatPrice(group.subtotal)}
                       </div>
                     </div>
 
@@ -308,7 +319,7 @@ export const PrintShoppingListModal: React.FC<PrintShoppingListModalProps> = ({
                               </div>
                             </div>
                             <span className="font-bold text-stone-800 shrink-0">
-                              {item.price.toFixed(2)} €
+                              {formatPrice(item.price)}
                             </span>
                           </li>
                         );
@@ -322,7 +333,7 @@ export const PrintShoppingListModal: React.FC<PrintShoppingListModalProps> = ({
             <div className="space-y-3">
               <h3 className="text-xs font-extrabold uppercase tracking-wider text-stone-700 flex items-center gap-1.5">
                 <ShoppingBag className="w-3.5 h-3.5 text-emerald-700" />
-                Articles à acheter ({itemsToBuy.length})
+                {t('comp.ingredientsToBuy')} ({itemsToBuy.length})
               </h3>
 
               {itemsToBuy.length === 0 ? (
@@ -371,7 +382,7 @@ export const PrintShoppingListModal: React.FC<PrintShoppingListModalProps> = ({
                           )}
                           {item.estimatedPrice !== undefined && (
                             <span className="font-bold text-stone-900 min-w-[52px] text-right">
-                              {item.estimatedPrice.toFixed(2)} €
+                              {formatPrice(item.estimatedPrice)}
                             </span>
                           )}
                         </div>
@@ -388,7 +399,7 @@ export const PrintShoppingListModal: React.FC<PrintShoppingListModalProps> = ({
             <div className="pt-2 space-y-2 break-inside-avoid">
               <h3 className="text-xs font-extrabold uppercase tracking-wider text-emerald-800 flex items-center gap-1.5">
                 <PackageCheck className="w-3.5 h-3.5 text-emerald-700" />
-                Déjà en stock dans votre placard ({itemsInPantry.length}) — Ne pas racheter
+                {t('comp.alreadyInPantry')} ({itemsInPantry.length})
               </h3>
               <div className="flex flex-wrap gap-2">
                 {itemsInPantry.map((p, idx) => (

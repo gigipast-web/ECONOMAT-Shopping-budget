@@ -207,7 +207,33 @@ app.post("/api/menu/generate-budget", async (req, res) => {
       previousMealTitles = [],
       language = "fr",
       currencySymbol = "€",
+      countryCode = "FR",
+      storeBrands = [],
     } = req.body;
+
+    const serverDefaultBrandsByCountry: Record<string, string[]> = {
+      FR: ["Lidl", "E.Leclerc", "Aldi", "Intermarché", "Carrefour"],
+      US: ["Walmart", "Target", "Aldi", "Lidl", "Trader Joe's"],
+      BE: ["Colruyt", "Delhaize", "Carrefour", "Aldi", "Lidl"],
+      CH: ["Migros", "Coop", "Aldi", "Lidl", "Denner"],
+      DE: ["Lidl", "Aldi", "REWE", "EDEKA", "Kaufland"],
+      ES: ["Mercadona", "Carrefour", "Lidl", "Aldi", "Dia"],
+      IT: ["Esselunga", "Conad", "Coop", "Carrefour", "Lidl"],
+      GB: ["Tesco", "Sainsbury's", "Aldi", "Lidl", "Asda"],
+      PT: ["Continente", "Pingo Doce", "Lidl", "Aldi", "Auchan"],
+      NL: ["Albert Heijn", "Jumbo", "Lidl", "Aldi"],
+      LU: ["Cactus", "Delhaize", "Auchan", "Lidl", "Aldi"],
+      AT: ["BILLA", "SPAR", "HOFER (Aldi)", "Lidl"],
+      IE: ["Tesco", "Dunnes Stores", "SuperValu", "Aldi", "Lidl"],
+      PL: ["Biedronka", "Lidl", "Carrefour", "Auchan"],
+      SE: ["ICA", "Coop", "Willys", "Lidl"],
+      NO: ["REMA 1000", "KIWI", "Meny", "Coop Extra", "Bunnpris"],
+    };
+    const normalizedCountry = String(countryCode || "FR").toUpperCase();
+    const targetBrands: string[] =
+      Array.isArray(storeBrands) && storeBrands.length > 0
+        ? storeBrands.slice(0, 5).map((b: unknown) => String(b).trim()).filter(Boolean)
+        : serverDefaultBrandsByCountry[normalizedCountry] || serverDefaultBrandsByCountry.FR;
 
     const languageNameMap: Record<string, string> = {
       fr: "French",
@@ -251,6 +277,8 @@ app.post("/api/menu/generate-budget", async (req, res) => {
     const prompt = `You are the budget meal planning assistant for Économat.
 IMPORTANT: Write ALL text fields (summary, day labels, meal titles, starter, cheese, dessert, descriptions, keyIngredients, sharedIngredientsTips, antiWasteAdvice) strictly in ${targetLanguage}.
 Generate an optimized meal plan with:
+- Country: ${normalizedCountry}
+- Supermarkets to compare checkout totals in: ${targetBrands.join(", ")}
 - Maximum target budget: ${budget} ${currencySymbol}
 - Household size: ${servings} people
 - Meal schedule: ${mealPeriodInstruction}
@@ -259,10 +287,10 @@ ${coursesInstruction}
 - Pantry items already available: ${pantryItems.length > 0 ? pantryItems.join(", ") : "None yet (buy everything)"}
 
 Goals:
-1. Propose tasty, balanced, family-friendly meals adapted to the user's region/language.
+1. Propose tasty, balanced, family-friendly meals adapted to ${normalizedCountry} and ${targetLanguage}.
 2. STRICT VARIETY & ZERO REPETITION: Every single meal slot (${totalMealsToPlan} slots) MUST have a completely different main dish title. Vary bases and cooking styles across the week (pasta, rice, gratins, savory tarts/quiches, stir-fries, stews/lentils, poultry, eggs/vegetarian, etc.) and rotate starters and desserts so no two consecutive meals repeat.${avoidPreviousInstruction}
 3. Overlap shared staple ingredients (e.g., 1 bag of onions, carrots, potatoes, cream, eggs, flour, apples, shared cheese platter) across different recipes to cut waste and cost.
-4. Deduct what is already available in the pantry and estimate realistic checkout totals in ${currencySymbol} within the ${budget} ${currencySymbol} budget.`;
+4. Deduct what is already available in the pantry and estimate realistic checkout totals in ${currencySymbol} within the ${budget} ${currencySymbol} budget for EACH of these supermarkets in ${normalizedCountry}: ${targetBrands.join(", ")}. Populate estimatedBudget.storeEstimates with exact brand names matching [${targetBrands.join(", ")}].`;
 
     const response = await ai.models.generateContent({
       model: "gemini-3.8-flash",
@@ -303,14 +331,20 @@ Goals:
             estimatedBudget: {
               type: Type.OBJECT,
               properties: {
-                lidl: { type: Type.NUMBER },
-                leclerc: { type: Type.NUMBER },
-                aldi: { type: Type.NUMBER },
-                intermarche: { type: Type.NUMBER },
-                carrefour: { type: Type.NUMBER },
+                storeEstimates: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      brand: { type: Type.STRING },
+                      amount: { type: Type.NUMBER },
+                    },
+                    required: ["brand", "amount"],
+                  },
+                },
                 cookingEnergyEstimated: { type: Type.NUMBER },
               },
-              required: ["lidl", "leclerc", "aldi", "intermarche", "carrefour"],
+              required: ["storeEstimates"],
             },
           },
           required: ["meals", "sharedIngredientsTips", "estimatedBudget"],
@@ -1340,10 +1374,13 @@ function matchInternationalBrandName(rawLocation?: string): string | null {
   if (!rawLocation) return null;
   const normalized = rawLocation.toLowerCase();
   if (normalized.includes("lidl")) return "Lidl";
+  if (normalized.includes("hofer")) return "HOFER (Aldi)";
   if (normalized.includes("aldi")) return "Aldi";
   if (normalized.includes("leclerc")) return "E.Leclerc";
   if (normalized.includes("carrefour")) return "Carrefour";
   if (normalized.includes("intermarch") || normalized.includes("intermarche")) return "Intermarché";
+  if (normalized.includes("auchan")) return "Auchan";
+  if (normalized.includes("super u") || normalized.includes("hyper u") || normalized.includes("système u") || normalized.includes("systeme u") || normalized.includes("u express")) return "Système U";
   if (normalized.includes("walmart")) return "Walmart";
   if (normalized.includes("target")) return "Target";
   if (normalized.includes("trader joe")) return "Trader Joe's";
@@ -1353,17 +1390,32 @@ function matchInternationalBrandName(rawLocation?: string): string | null {
   if (normalized.includes("colruyt")) return "Colruyt";
   if (normalized.includes("delhaize")) return "Delhaize";
   if (normalized.includes("migros")) return "Migros";
+  if (normalized.includes("denner")) return "Denner";
+  if (normalized.includes("coop extra")) return "Coop Extra";
   if (normalized.includes("coop")) return "Coop";
   if (normalized.includes("rewe")) return "REWE";
   if (normalized.includes("edeka")) return "EDEKA";
+  if (normalized.includes("kaufland")) return "Kaufland";
   if (normalized.includes("mercadona")) return "Mercadona";
+  if (/\bdia\b/.test(normalized)) return "Dia";
   if (normalized.includes("esselunga")) return "Esselunga";
   if (normalized.includes("conad")) return "Conad";
   if (normalized.includes("tesco")) return "Tesco";
   if (normalized.includes("sainsbury")) return "Sainsbury's";
+  if (normalized.includes("asda")) return "Asda";
+  if (normalized.includes("dunnes")) return "Dunnes Stores";
+  if (normalized.includes("supervalu")) return "SuperValu";
   if (normalized.includes("albert heijn")) return "Albert Heijn";
+  if (normalized.includes("jumbo")) return "Jumbo";
   if (normalized.includes("continente")) return "Continente";
-  if (normalized.includes("rema 1000") || normalized.includes("rema")) return "REMA 1000";
+  if (normalized.includes("pingo doce")) return "Pingo Doce";
+  if (normalized.includes("cactus")) return "Cactus";
+  if (normalized.includes("billa")) return "BILLA";
+  if (normalized.includes("spar")) return "SPAR";
+  if (normalized.includes("biedronka")) return "Biedronka";
+  if (/\bica\b/.test(normalized)) return "ICA";
+  if (normalized.includes("willys")) return "Willys";
+  if (normalized.includes("rema 1000") || /\brema\b/.test(normalized)) return "REMA 1000";
   if (normalized.includes("kiwi")) return "KIWI";
   if (normalized.includes("meny")) return "Meny";
   if (normalized.includes("bunnpris")) return "Bunnpris";
@@ -1383,19 +1435,37 @@ app.get("/api/promos/local", async (req, res) => {
     const currency = ["EUR", "USD", "GBP", "CHF", "PLN", "SEK", "NOK"].includes(rawCurrency) ? rawCurrency : "EUR";
     const currencySymbol =
       currency === "USD" ? "$" : currency === "GBP" ? "£" : currency === "CHF" ? "CHF" : currency === "PLN" ? "zł" : currency === "SEK" || currency === "NOK" ? "kr" : "€";
+    const currencyRateFromEur: Record<string, number> = {
+      EUR: 1,
+      USD: 1.08,
+      GBP: 0.85,
+      CHF: 0.95,
+      PLN: 4.3,
+      SEK: 11.4,
+      NOK: 11.7,
+    };
+    const rate = currencyRateFromEur[currency] || 1;
+    const toLocalPrice = (eurVal: number) => Math.round(eurVal * rate * 100) / 100;
 
     const rawCity = typeof req.query.city === "string" ? req.query.city.trim().slice(0, 60) : "";
     const city = rawCity || `Zone ${postalCode}`;
 
     const defaultBrandsByCountry: Record<string, string[]> = {
-      FR: ["Lidl", "Aldi", "E.Leclerc", "Carrefour", "Intermarché"],
-      US: ["Walmart", "Aldi", "Target", "Trader Joe's", "Lidl"],
+      FR: ["Lidl", "E.Leclerc", "Aldi", "Intermarché", "Carrefour"],
+      US: ["Walmart", "Target", "Aldi", "Lidl", "Trader Joe's"],
       BE: ["Colruyt", "Delhaize", "Carrefour", "Aldi", "Lidl"],
-      CH: ["Migros", "Coop", "Aldi", "Lidl"],
-      DE: ["Lidl", "Aldi", "REWE", "EDEKA"],
-      ES: ["Mercadona", "Carrefour", "Lidl", "Aldi"],
-      IT: ["Esselunga", "Conad", "Coop", "Lidl", "Carrefour"],
-      GB: ["Tesco", "Sainsbury's", "Aldi", "Lidl"],
+      CH: ["Migros", "Coop", "Aldi", "Lidl", "Denner"],
+      DE: ["Lidl", "Aldi", "REWE", "EDEKA", "Kaufland"],
+      ES: ["Mercadona", "Carrefour", "Lidl", "Aldi", "Dia"],
+      IT: ["Esselunga", "Conad", "Coop", "Carrefour", "Lidl"],
+      GB: ["Tesco", "Sainsbury's", "Aldi", "Lidl", "Asda"],
+      PT: ["Continente", "Pingo Doce", "Lidl", "Aldi", "Auchan"],
+      NL: ["Albert Heijn", "Jumbo", "Lidl", "Aldi"],
+      LU: ["Cactus", "Delhaize", "Auchan", "Lidl", "Aldi"],
+      AT: ["BILLA", "SPAR", "HOFER (Aldi)", "Lidl"],
+      IE: ["Tesco", "Dunnes Stores", "SuperValu", "Aldi", "Lidl"],
+      PL: ["Biedronka", "Lidl", "Carrefour", "Auchan"],
+      SE: ["ICA", "Coop", "Willys", "Lidl"],
       NO: ["REMA 1000", "KIWI", "Meny", "Coop Extra", "Bunnpris"],
     };
 
@@ -1404,7 +1474,7 @@ app.get("/api/promos/local", async (req, res) => {
     const activeBrands =
       requestedBrands.length > 0
         ? requestedBrands
-        : defaultBrandsByCountry[country] || ["Lidl", "Aldi", "Carrefour"];
+        : defaultBrandsByCountry[country] || defaultBrandsByCountry.FR;
 
     const openPricesPromos: Array<{
       id: string;
@@ -1670,10 +1740,10 @@ app.get("/api/promos/local", async (req, res) => {
               storeBrand: activeBrands[0] || "Lidl",
               productName: "Filets de poulet frais (format familial 1 kg)",
               category: "Boucherie & Volaille",
-              promoPrice: 8.29,
-              originalPrice: 10.49,
+              promoPrice: toLocalPrice(8.29),
+              originalPrice: toLocalPrice(10.49),
               discountLabel: "-21%",
-              unitPriceLabel: `8.29 ${currencySymbol}/kg`,
+              unitPriceLabel: `${toLocalPrice(8.29)} ${currencySymbol}/kg`,
               validUntil: validUntilStr,
               source: "Catalogue enseigne" as const,
               dateRecorded: today,
@@ -1681,13 +1751,13 @@ app.get("/api/promos/local", async (req, res) => {
             },
             {
               id: `cat-eu-2-${postalCode}`,
-              storeBrand: activeBrands[1] || "Aldi",
+              storeBrand: activeBrands[1] || activeBrands[0] || "Aldi",
               productName: "Huile d’olive vierge extra 1 L",
               category: "Épicerie salée",
-              promoPrice: 5.99,
-              originalPrice: 7.79,
+              promoPrice: toLocalPrice(5.99),
+              originalPrice: toLocalPrice(7.79),
               discountLabel: "-23%",
-              unitPriceLabel: `5.99 ${currencySymbol}/L`,
+              unitPriceLabel: `${toLocalPrice(5.99)} ${currencySymbol}/L`,
               validUntil: validUntilStr,
               source: "Catalogue enseigne" as const,
               dateRecorded: today,
@@ -1695,13 +1765,13 @@ app.get("/api/promos/local", async (req, res) => {
             },
             {
               id: `cat-eu-3-${postalCode}`,
-              storeBrand: activeBrands[2] || activeBrands[0] || "Carrefour",
+              storeBrand: activeBrands[2] || activeBrands[0] || "Coop",
               productName: "Riz basmati long grain (2 kg)",
               category: "Épicerie salée",
-              promoPrice: 2.95,
-              originalPrice: 3.95,
+              promoPrice: toLocalPrice(2.95),
+              originalPrice: toLocalPrice(3.95),
               discountLabel: "-25%",
-              unitPriceLabel: `1.48 ${currencySymbol}/kg`,
+              unitPriceLabel: `${toLocalPrice(1.48)} ${currencySymbol}/kg`,
               validUntil: validUntilStr,
               source: "Catalogue enseigne" as const,
               dateRecorded: today,
@@ -1712,9 +1782,10 @@ app.get("/api/promos/local", async (req, res) => {
               storeBrand: activeBrands[3] || activeBrands[0] || "Lidl",
               productName: "12 Œufs frais plein air",
               category: "Œufs & Crèmerie",
-              promoPrice: 2.59,
-              originalPrice: 3.30,
+              promoPrice: toLocalPrice(2.59),
+              originalPrice: toLocalPrice(3.30),
               discountLabel: "-22%",
+              unitPriceLabel: `${toLocalPrice(0.22)} ${currencySymbol}/u`,
               validUntil: validUntilStr,
               source: "Catalogue enseigne" as const,
               dateRecorded: today,
@@ -1763,6 +1834,8 @@ app.get("/api/promos/store", async (req, res) => {
       NL: "EUR",
       PT: "EUR",
       AT: "EUR",
+      LU: "EUR",
+      IE: "EUR",
       US: "USD",
       GB: "GBP",
       CH: "CHF",

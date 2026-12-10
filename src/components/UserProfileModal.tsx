@@ -14,6 +14,8 @@ import {
 } from 'lucide-react';
 import { UserProfile, StoreBrand } from '../types';
 import { SUBSCRIPTION_PLANS } from '../data/subscriptionData';
+import { getCountryConfig } from '../data/countries';
+import { useI18n } from '../i18n/I18nContext';
 
 interface UserProfileModalProps {
   isOpen: boolean;
@@ -24,8 +26,6 @@ interface UserProfileModalProps {
   onNavigateToClub: () => void;
 }
 
-const AVAILABLE_STORES: StoreBrand[] = ['Lidl', 'E.Leclerc', 'Aldi', 'Intermarché', 'Carrefour'];
-
 export const UserProfileModal: React.FC<UserProfileModalProps> = ({
   isOpen,
   onClose,
@@ -34,12 +34,16 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
   onLogout,
   onNavigateToClub,
 }) => {
+  const { countryCode } = useI18n();
+  const availableStores: StoreBrand[] = getCountryConfig(countryCode).popularChains.slice(0, 5);
   const [firstName, setFirstName] = useState(user.firstName);
   const [lastName, setLastName] = useState(user.lastName);
   const [city, setCity] = useState(user.city || '');
   const [postalCode, setPostalCode] = useState(user.postalCode || '');
   const [householdSize, setHouseholdSize] = useState(user.householdSize);
-  const [favoriteStores, setFavoriteStores] = useState<StoreBrand[]>(user.favoriteStores || ['E.Leclerc', 'Lidl']);
+  const [favoriteStores, setFavoriteStores] = useState<StoreBrand[]>(
+    user.favoriteStores || availableStores.slice(0, 2)
+  );
   const [weeklyBudgetGoal, setWeeklyBudgetGoal] = useState(user.weeklyBudgetGoal || 60);
   const [isSaving, setIsSaving] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
@@ -49,9 +53,11 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
   const handlePostalChange = async (value: string) => {
     setPostalCode(value);
     const trimmed = value.trim();
-    if (/^\d{5}$/.test(trimmed) && !city.trim()) {
+    if (trimmed.length >= 4 && !city.trim()) {
       try {
-        const res = await fetch(`/api/geo/postal?codePostal=${encodeURIComponent(trimmed)}&country=FR`);
+        const res = await fetch(
+          `/api/geo/postal?codePostal=${encodeURIComponent(trimmed)}&country=${encodeURIComponent(countryCode)}`
+        );
         if (res.ok) {
           const data = await res.json();
           if (data?.city) {
@@ -254,7 +260,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
               Enseignes préférées :
             </label>
             <div className="flex flex-wrap gap-2">
-              {AVAILABLE_STORES.map((s) => {
+              {availableStores.map((s) => {
                 const isSelected = favoriteStores.includes(s);
                 return (
                   <button
