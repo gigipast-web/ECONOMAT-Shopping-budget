@@ -58,8 +58,21 @@ function EconomatAppContent() {
   const { countryCode, setCountryCode, setLanguage, t } = useI18n();
   // Authentication & Subscription State (initialized first so active zone uses registration city)
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(getInitialUser);
-  // Navigation & State
-  const [activeTab, setActiveTab] = useState<ActiveTab>('home');
+  // Navigation & State (supports PWA shortcut URLs like /?tab=comparator)
+  const [activeTab, setActiveTab] = useState<ActiveTab>(() => {
+    const validTabs: ActiveTab[] = [
+      'home',
+      'planner',
+      'comparator',
+      'stores_map',
+      'recipes',
+      'pantry',
+      'energy_cooking',
+      'club',
+    ];
+    const param = new URLSearchParams(window.location.search).get('tab') as ActiveTab | null;
+    return param && validTabs.includes(param) ? param : 'home';
+  });
   const [postalCode, setPostalCode] = useState<string>(
     () => getInitialUser()?.postalCode || (countryCode !== 'FR' ? getCountryConfig(countryCode).presets[0]?.code || '' : '')
   );

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { WifiOff, Wifi, X } from 'lucide-react';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
 
@@ -6,11 +6,15 @@ export const OfflineIndicator: React.FC = () => {
   const isOnline = useOnlineStatus();
   const [dismissed, setDismissed] = useState(false);
   const [justReconnected, setJustReconnected] = useState(false);
+  const wasOfflineRef = useRef(false);
 
   useEffect(() => {
     if (!isOnline) {
+      wasOfflineRef.current = true;
       setDismissed(false);
-    } else {
+      setJustReconnected(false);
+    } else if (wasOfflineRef.current) {
+      wasOfflineRef.current = false;
       setJustReconnected(true);
       const timer = setTimeout(() => {
         setJustReconnected(false);
