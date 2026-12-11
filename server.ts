@@ -2777,18 +2777,29 @@ app.get(["/manifest.json", "/manifest.webmanifest"], (_req, res) => {
   res.sendFile(resolvePublicOrDistFile("manifest.json"));
 });
 
-app.get("/.well-known/assetlinks.json", (_req, res) => {
+function normalizeSha256Fingerprint(raw: string): string | null {
+  const cleaned = raw.trim().replace(/\s+/g, "").toUpperCase();
+  if (/^([A-F0-9]{2}:){31}[A-F0-9]{2}$/.test(cleaned)) {
+    return cleaned;
+  }
+  if (/^[A-F0-9]{64}$/.test(cleaned)) {
+    return cleaned.match(/.{2}/g)?.join(":") || null;
+  }
+  return null;
+}
+
+app.get(["/.well-known/assetlinks.json", "/api/.well-known/assetlinks.json"], (_req, res) => {
   res.setHeader("Content-Type", "application/json; charset=utf-8");
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Cache-Control", "public, max-age=300");
 
-  const envPackage = process.env.TWA_PACKAGE_NAME?.trim();
-  const envFingerprints = process.env.TWA_SHA256_FINGERPRINTS
-    ?.split(",")
-    .map((fp) => fp.trim())
-    .filter((fp) => /^[A-Fa-f0-9:]{95}$/.test(fp));
+  const envPackage = process.env.TWA_PACKAGE_NAME?.trim() || "app.economat.twa";
+  const envFingerprints = (process.env.TWA_SHA256_FINGERPRINTS || "")
+    .split(/[,;\n]+/)
+    .map(normalizeSha256Fingerprint)
+    .filter((fp): fp is string => Boolean(fp));
 
-  if (envPackage && envFingerprints && envFingerprints.length > 0) {
+  if (envFingerprints.length > 0) {
     return res.json([
       {
         relation: ["delegate_permission/common.handle_all_urls"],
@@ -2801,7 +2812,23 @@ app.get("/.well-known/assetlinks.json", (_req, res) => {
     ]);
   }
 
-  return res.sendFile(resolvePublicOrDistFile(".well-known", "assetlinks.json"));
+  const filePath = resolvePublicOrDistFile(".well-known", "assetlinks.json");
+  if (fs.existsSync(filePath)) {
+    return res.sendFile(filePath);
+  }
+
+  return res.json([
+    {
+      relation: ["delegate_permission/common.handle_all_urls"],
+      target: {
+        namespace: "android_app",
+        package_name: envPackage,
+        sha256_cert_fingerprints: [
+          "00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00",
+        ],
+      },
+    },
+  ]);
 });
 
 app.get(["/privacy-policy", "/privacy-policy.html"], (_req, res) => {

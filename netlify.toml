@@ -6,6 +6,13 @@
 [functions]
   node_bundler = "esbuild"
   external_node_modules = ["vite", "esbuild", "lightningcss"]
+  included_files = ["dist/.well-known/assetlinks.json", "public/.well-known/assetlinks.json"]
+
+[[redirects]]
+  from = "/.well-known/assetlinks.json"
+  to = "/.netlify/functions/api/.well-known/assetlinks.json"
+  status = 200
+  force = true
 
 [[redirects]]
   from = "/api/*"

@@ -54,25 +54,68 @@ function getInitialUser(): UserProfile | null {
   }
 }
 
+const PATH_TO_TAB: Record<string, ActiveTab> = {
+  home: 'home',
+  accueil: 'home',
+  planner: 'planner',
+  menu: 'planner',
+  menus: 'planner',
+  comparator: 'comparator',
+  comparateur: 'comparator',
+  panier: 'comparator',
+  stores_map: 'stores_map',
+  stores: 'stores_map',
+  carte: 'stores_map',
+  magasins: 'stores_map',
+  recipes: 'recipes',
+  recettes: 'recipes',
+  pantry: 'pantry',
+  placard: 'pantry',
+  stocks: 'pantry',
+  energy_cooking: 'energy_cooking',
+  energy: 'energy_cooking',
+  energie: 'energy_cooking',
+  cuisson: 'energy_cooking',
+  club: 'club',
+};
+
+function resolveDeepLinkFromLocation(): { tab: ActiveTab; recipeId: string | null } {
+  const url = new URL(window.location.href);
+  const queryTab = url.searchParams.get('tab')?.toLowerCase();
+  const queryRecipe = url.searchParams.get('recipe') || url.searchParams.get('recette');
+
+  const pathSegments = url.pathname
+    .replace(/^\/+|\/+$/g, '')
+    .toLowerCase()
+    .split('/')
+    .filter(Boolean);
+
+  const hashClean = url.hash.replace(/^#\/?/, '').toLowerCase();
+  const hashTab = hashClean.startsWith('tab=') ? hashClean.slice(4) : hashClean;
+
+  const resolvedTab =
+    (queryTab && PATH_TO_TAB[queryTab]) ||
+    (pathSegments[0] && PATH_TO_TAB[pathSegments[0]]) ||
+    (hashTab && PATH_TO_TAB[hashTab]) ||
+    (queryRecipe ? 'recipes' : 'home');
+
+  const pathRecipeId =
+    (pathSegments[0] === 'recettes' || pathSegments[0] === 'recipes') && pathSegments[1]
+      ? pathSegments[1]
+      : null;
+
+  return {
+    tab: resolvedTab,
+    recipeId: queryRecipe || pathRecipeId,
+  };
+}
+
 function EconomatAppContent() {
   const { countryCode, setCountryCode, setLanguage, t } = useI18n();
   // Authentication & Subscription State (initialized first so active zone uses registration city)
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(getInitialUser);
-  // Navigation & State (supports PWA shortcut URLs like /?tab=comparator)
-  const [activeTab, setActiveTab] = useState<ActiveTab>(() => {
-    const validTabs: ActiveTab[] = [
-      'home',
-      'planner',
-      'comparator',
-      'stores_map',
-      'recipes',
-      'pantry',
-      'energy_cooking',
-      'club',
-    ];
-    const param = new URLSearchParams(window.location.search).get('tab') as ActiveTab | null;
-    return param && validTabs.includes(param) ? param : 'home';
-  });
+  // Navigation & State (supports PWA shortcut URLs & path/query deep links)
+  const [activeTab, setActiveTab] = useState<ActiveTab>(() => resolveDeepLinkFromLocation().tab);
   const [postalCode, setPostalCode] = useState<string>(
     () => getInitialUser()?.postalCode || (countryCode !== 'FR' ? getCountryConfig(countryCode).presets[0]?.code || '' : '')
   );
@@ -198,6 +241,54 @@ function EconomatAppContent() {
   useEffect(() => {
     localStorage.setItem('economat_energy_settings', JSON.stringify(energySettings));
   }, [energySettings]);
+
+  // Open recipe modal automatically if deep-linked via ?recipe=... or /recettes/<id>
+  useEffect(() => {
+    const { recipeId } = resolveDeepLinkFromLocation();
+    if (recipeId) {
+      const matched = recipes.find((r) => r.id.toLowerCase() === recipeId.toLowerCase());
+      if (matched) {
+        setActiveRecipeForDetail(matched);
+      }
+    }
+
+    const handlePopState = () => {
+      const next = resolveDeepLinkFromLocation();
+      setActiveTab(next.tab);
+      if (next.recipeId) {
+        const matched = recipes.find((r) => r.id.toLowerCase() === next.recipeId!.toLowerCase());
+        setActiveRecipeForDetail(matched || null);
+      }
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  // Keep browser URL synchronized with active tab & recipe for shareable deep links
+  useEffect(() => {
+    const currentUrl = new URL(window.location.href);
+    const currentTabParam = currentUrl.searchParams.get('tab');
+    const desiredTabParam = activeTab === 'home' ? null : activeTab;
+    const currentRecipeParam = currentUrl.searchParams.get('recipe');
+    const desiredRecipeParam =
+      activeRecipeForDetail && activeTab === 'recipes' ? activeRecipeForDetail.id : null;
+
+    if (
+      currentTabParam !== desiredTabParam ||
+      currentRecipeParam !== desiredRecipeParam ||
+      currentUrl.pathname !== '/'
+    ) {
+      const nextUrl = new URL(window.location.origin + '/');
+      if (desiredTabParam) {
+        nextUrl.searchParams.set('tab', desiredTabParam);
+      }
+      if (desiredRecipeParam) {
+        nextUrl.searchParams.set('recipe', desiredRecipeParam);
+      }
+      window.history.replaceState(null, '', nextUrl.pathname + nextUrl.search);
+    }
+  }, [activeTab, activeRecipeForDetail]);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
