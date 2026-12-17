@@ -182,8 +182,17 @@ function EconomatAppContent() {
     return saved ? JSON.parse(saved) : INITIAL_PANTRY_ITEMS;
   });
 
-  // Selected recipes in comparator basket (seed with first 2 recipes)
-  const [selectedRecipeIds, setSelectedRecipeIds] = useState<string[]>(['rec-1', 'rec-2']);
+  // Selected recipes in comparator basket (starts empty until user adds recipes or generates a menu)
+  const [selectedRecipeIds, setSelectedRecipeIds] = useState<string[]>(() => {
+    const saved = localStorage.getItem('economat_selected_recipes');
+    if (!saved) return [];
+    try {
+      const parsed = JSON.parse(saved);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
 
   // Modals state
   const [activeRecipeForDetail, setActiveRecipeForDetail] = useState<Recipe | null>(null);
@@ -241,6 +250,10 @@ function EconomatAppContent() {
   useEffect(() => {
     localStorage.setItem('economat_energy_settings', JSON.stringify(energySettings));
   }, [energySettings]);
+
+  useEffect(() => {
+    localStorage.setItem('economat_selected_recipes', JSON.stringify(selectedRecipeIds));
+  }, [selectedRecipeIds]);
 
   // Open recipe modal automatically if deep-linked via ?recipe=... or /recettes/<id>
   useEffect(() => {
