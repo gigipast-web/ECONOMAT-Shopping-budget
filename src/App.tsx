@@ -948,8 +948,8 @@ function EconomatAppContent() {
 
 export default function App() {
   const [countryCode, setCountryCode] = useState<CountryCode>(() => {
-    const saved = localStorage.getItem('economat_country');
-    if (saved && SUPPORTED_COUNTRIES.some((c) => c.code === saved)) {
+    const saved = localStorage.getItem('economat_country')?.trim().toUpperCase();
+    if (saved && /^[A-Z]{2}$/.test(saved)) {
       return saved as CountryCode;
     }
     return 'FR';

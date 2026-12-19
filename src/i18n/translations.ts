@@ -176,7 +176,7 @@ const fr = {
   // Location Modal
   'loc.title': 'Pays & Zone de courses',
   'loc.subtitle': 'Europe & États-Unis • Devise, langue, supermarchés et promos locales',
-  'loc.countryLabel': 'Pays (Europe & États-Unis)',
+  'loc.countryLabel': 'Pays (Monde entier)',
   'loc.currencyLabel': 'Devise :',
   'loc.langNote': 'Langue active :',
   'loc.gpsBtn': 'Utiliser ma position GPS actuelle',
@@ -443,7 +443,7 @@ const en: TranslationDict = {
 
   'loc.title': 'Country & Shopping Area',
   'loc.subtitle': 'Europe & United States • Currency, language, supermarkets & local deals',
-  'loc.countryLabel': 'Country (Europe & United States)',
+  'loc.countryLabel': 'Country (Worldwide)',
   'loc.currencyLabel': 'Currency:',
   'loc.langNote': 'Active language:',
   'loc.gpsBtn': 'Use my current GPS location',
@@ -700,7 +700,7 @@ const no: TranslationDict = {
 
   'loc.title': 'Land & Handleområde',
   'loc.subtitle': 'Europa & USA • Valuta, språk, dagligvarebutikker og lokale tilbud',
-  'loc.countryLabel': 'Land (Europa & USA)',
+  'loc.countryLabel': 'Land (Hele verden)',
   'loc.currencyLabel': 'Valuta:',
   'loc.langNote': 'Aktivt språk:',
   'loc.gpsBtn': 'Bruk min nåværende GPS-posisjon',
@@ -1068,7 +1068,7 @@ const de: TranslationDict = {
   'home.featuredTitle': 'Beliebte & günstige Rezepte',
   'home.featuredViewAll': 'Alle Rezepte ansehen',
   'loc.title': 'Land & Einkaufsregion',
-  'loc.countryLabel': 'Land (Europa & USA)',
+  'loc.countryLabel': 'Land (Weltweit)',
   'loc.gpsBtn': 'Aktuellen GPS-Standort verwenden',
   'loc.searchBtn': 'Suchen',
   'loc.validateBtn': 'Region bestätigen',

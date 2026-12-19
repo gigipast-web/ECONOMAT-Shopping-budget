@@ -1021,22 +1021,75 @@ app.post("/api/billing/google-play/verify", async (req, res) => {
 });
 
 // -------------------------------------------------------------
-// Géolocalisation par code postal (Europe & États-Unis) & Radar Promotions
+// Taux de change mondiaux en direct (cache 12h, sans clé API)
 // -------------------------------------------------------------
-const ALLOWED_COUNTRIES = new Set([
-  "FR", "BE", "CH", "LU", "DE", "ES", "IT", "PT", "NL", "GB", "IE", "AT", "PL", "SE", "NO", "US",
-]);
+const SERVER_FALLBACK_RATES_FROM_EUR: Record<string, number> = {
+  EUR: 1, USD: 1.08, GBP: 0.85, CHF: 0.95, CAD: 1.5, AUD: 1.65, NZD: 1.8,
+  JPY: 165, CNY: 7.8, KRW: 1490, INR: 91, BRL: 6.1, MXN: 21.5, ARS: 1120,
+  CLP: 1030, COP: 4650, PEN: 4.05, UYU: 44.5, PLN: 4.3, SEK: 11.4, NOK: 11.7,
+  DKK: 7.46, ISK: 149, CZK: 25.2, HUF: 405, RON: 4.98, BGN: 1.96, RSD: 117,
+  UAH: 44.5, RUB: 105, TRY: 37.5, MAD: 10.8, DZD: 144, TND: 3.35, EGP: 53,
+  ZAR: 19.6, NGN: 1760, KES: 139, GHS: 16.5, XOF: 655.96, XAF: 655.96,
+  XPF: 119.33, MUR: 50, MGA: 4950, AED: 3.97, SAR: 4.05, QAR: 3.93,
+  KWD: 0.33, BHD: 0.41, OMR: 0.42, JOD: 0.77, ILS: 3.95, PKR: 300, BDT: 129,
+  LKR: 318, THB: 36.8, VND: 27400, IDR: 17100, MYR: 4.75, SGD: 1.44,
+  PHP: 62.5, HKD: 8.4, TWD: 34.8,
+};
 
+let fxRatesCache: { expiresAt: number; rates: Record<string, number>; source: string } | null = null;
+
+async function getLiveEurRates(): Promise<{ rates: Record<string, number>; source: string }> {
+  if (fxRatesCache && fxRatesCache.expiresAt > Date.now()) {
+    return { rates: fxRatesCache.rates, source: fxRatesCache.source };
+  }
+  try {
+    const r = await fetch("https://open.er-api.com/v6/latest/EUR", {
+      signal: AbortSignal.timeout(4500),
+      headers: { Accept: "application/json", "User-Agent": "Economat-PWA/1.0" },
+    });
+    if (r.ok) {
+      const json = (await r.json()) as { result?: string; rates?: Record<string, number> };
+      if (json && json.rates && typeof json.rates === "object" && json.rates.USD) {
+        const merged = { ...SERVER_FALLBACK_RATES_FROM_EUR, ...json.rates, EUR: 1 };
+        fxRatesCache = {
+          expiresAt: Date.now() + 12 * 60 * 60 * 1000,
+          rates: merged,
+          source: "open.er-api.com",
+        };
+        return { rates: merged, source: "open.er-api.com" };
+      }
+    }
+  } catch {
+    // Graceful fallback to built-in reference rates
+  }
+  return { rates: SERVER_FALLBACK_RATES_FROM_EUR, source: "fallback" };
+}
+
+app.get("/api/currency/rates", async (_req, res) => {
+  const data = await getLiveEurRates();
+  res.setHeader("Cache-Control", "public, max-age=3600");
+  return res.json({ base: "EUR", ...data });
+});
+
+function normalizeIsoCountry(raw?: string | null): string {
+  const clean = typeof raw === "string" ? raw.trim().toUpperCase() : "FR";
+  return /^[A-Z]{2}$/.test(clean) ? clean : "FR";
+}
+
+// -------------------------------------------------------------
+// Géolocalisation mondiale (code postal ou ville) & Radar Promotions
+// -------------------------------------------------------------
 app.get("/api/geo/postal", async (req, res) => {
   try {
     const rawCode = typeof req.query.codePostal === "string" ? req.query.codePostal.trim() : "";
     const rawCountry =
       typeof req.query.country === "string" ? req.query.country.trim().toUpperCase() : "FR";
-    const country = ALLOWED_COUNTRIES.has(rawCountry) ? rawCountry : "FR";
+    const country = normalizeIsoCountry(rawCountry);
 
-    if (!rawCode || !/^[A-Za-z0-9\s-]{2,12}$/.test(rawCode)) {
-      return res.status(400).json({ error: "Code postal / ZIP invalide." });
+    if (!rawCode || rawCode.length < 2 || rawCode.length > 60) {
+      return res.status(400).json({ error: "Code postal ou nom de ville invalide." });
     }
+    const looksLikePostal = /^[A-Za-z0-9\s-]{2,12}$/.test(rawCode) && /\d/.test(rawCode);
 
     // 1. France fast official API (sorted by population so main town is picked)
     if (country === "FR" && /^\d{5}$/.test(rawCode)) {
@@ -1116,77 +1169,91 @@ app.get("/api/geo/postal", async (req, res) => {
       }
     }
 
-    // 2. Zippopotam global postal lookup (Europe & US)
-    const zipCodeParam =
-      country === "GB" ? rawCode.split(/\s+/)[0] : country === "NL" ? rawCode.replace(/\s+/g, "").slice(0, 4) : rawCode;
-    try {
-      const zipRes = await fetch(
-        `https://api.zippopotam.us/${country.toLowerCase()}/${encodeURIComponent(zipCodeParam)}`,
-        {
-          signal: AbortSignal.timeout(4000),
-          headers: { Accept: "application/json", "User-Agent": "Economat-PWA/1.0" },
+    // 2. Zippopotam global postal lookup (only when input looks like a postal code)
+    if (looksLikePostal) {
+      const zipCodeParam =
+        country === "GB" ? rawCode.split(/\s+/)[0] : country === "NL" ? rawCode.replace(/\s+/g, "").slice(0, 4) : rawCode;
+      try {
+        const zipRes = await fetch(
+          `https://api.zippopotam.us/${country.toLowerCase()}/${encodeURIComponent(zipCodeParam)}`,
+          {
+            signal: AbortSignal.timeout(4000),
+            headers: { Accept: "application/json", "User-Agent": "Economat-PWA/1.0" },
+          }
+        );
+        if (zipRes.ok) {
+          const zipJson = (await zipRes.json()) as {
+            places?: Array<{
+              "place name"?: string;
+              latitude?: string;
+              longitude?: string;
+            }>;
+          };
+          const place = zipJson.places?.[0];
+          if (place && place.latitude && place.longitude) {
+            return res.json({
+              postalCode: rawCode.toUpperCase(),
+              countryCode: country,
+              city: place["place name"] || rawCode,
+              lat: parseFloat(place.latitude),
+              lng: parseFloat(place.longitude),
+            });
+          }
         }
-      );
-      if (zipRes.ok) {
-        const zipJson = (await zipRes.json()) as {
-          places?: Array<{
-            "place name"?: string;
-            latitude?: string;
-            longitude?: string;
-          }>;
-        };
-        const place = zipJson.places?.[0];
-        if (place && place.latitude && place.longitude) {
-          return res.json({
-            postalCode: rawCode.toUpperCase(),
-            countryCode: country,
-            city: place["place name"] || rawCode,
-            lat: parseFloat(place.latitude),
-            lng: parseFloat(place.longitude),
-          });
-        }
+      } catch {
+        // Fallback to Nominatim below
       }
-    } catch {
-      // Fallback to Nominatim below
     }
 
-    // 3. OpenStreetMap Nominatim fallback for all European & US postal codes
-    try {
-      const nomUrl = new URL("https://nominatim.openstreetmap.org/search");
-      nomUrl.searchParams.set("postalcode", rawCode);
-      nomUrl.searchParams.set("countrycodes", country.toLowerCase());
-      nomUrl.searchParams.set("format", "json");
-      nomUrl.searchParams.set("limit", "1");
+    // 3. OpenStreetMap Nominatim global fallback (supports postal codes AND city names worldwide)
+    const nomQueries: URL[] = [];
+    if (looksLikePostal) {
+      const byPostal = new URL("https://nominatim.openstreetmap.org/search");
+      byPostal.searchParams.set("postalcode", rawCode);
+      byPostal.searchParams.set("countrycodes", country.toLowerCase());
+      byPostal.searchParams.set("format", "json");
+      byPostal.searchParams.set("limit", "1");
+      nomQueries.push(byPostal);
+    }
+    const byQuery = new URL("https://nominatim.openstreetmap.org/search");
+    byQuery.searchParams.set("q", rawCode);
+    byQuery.searchParams.set("countrycodes", country.toLowerCase());
+    byQuery.searchParams.set("format", "json");
+    byQuery.searchParams.set("limit", "1");
+    nomQueries.push(byQuery);
 
-      const nomRes = await fetch(nomUrl.toString(), {
-        signal: AbortSignal.timeout(5000),
-        headers: { Accept: "application/json", "User-Agent": "Economat-PWA/1.0 (contact@economat.app)" },
-      });
+    for (const nomUrl of nomQueries) {
+      try {
+        const nomRes = await fetch(nomUrl.toString(), {
+          signal: AbortSignal.timeout(5000),
+          headers: { Accept: "application/json", "User-Agent": "Economat-PWA/1.0 (contact@economat.app)" },
+        });
 
-      if (nomRes.ok) {
-        const nomData = (await nomRes.json()) as Array<{
-          display_name?: string;
-          lat?: string;
-          lon?: string;
-        }>;
-        const first = Array.isArray(nomData) ? nomData[0] : undefined;
-        if (first && first.lat && first.lon) {
-          const cityPart = (first.display_name || rawCode).split(",")[0]?.trim() || rawCode;
-          return res.json({
-            postalCode: rawCode.toUpperCase(),
-            countryCode: country,
-            city: cityPart,
-            lat: parseFloat(first.lat),
-            lng: parseFloat(first.lon),
-          });
+        if (nomRes.ok) {
+          const nomData = (await nomRes.json()) as Array<{
+            display_name?: string;
+            lat?: string;
+            lon?: string;
+          }>;
+          const first = Array.isArray(nomData) ? nomData[0] : undefined;
+          if (first && first.lat && first.lon) {
+            const cityPart = (first.display_name || rawCode).split(",")[0]?.trim() || rawCode;
+            return res.json({
+              postalCode: looksLikePostal ? rawCode.toUpperCase() : "",
+              countryCode: country,
+              city: cityPart,
+              lat: parseFloat(first.lat),
+              lng: parseFloat(first.lon),
+            });
+          }
         }
+      } catch {
+        // Try next query variant
       }
-    } catch {
-      // Fall through to 404 below
     }
 
     return res.status(404).json({
-      error: `Code postal / ZIP « ${rawCode} » introuvable pour le pays ${country}.`,
+      error: `Lieu ou code postal « ${rawCode} » introuvable pour le pays ${country}.`,
     });
   } catch (error) {
     console.error("Geo postal lookup error:", error);
@@ -1757,6 +1824,32 @@ function matchInternationalBrandName(rawLocation?: string): string | null {
   if (normalized.includes("meny")) return "Meny";
   if (normalized.includes("bunnpris")) return "Bunnpris";
   if (normalized.includes("joker")) return "Joker";
+  if (normalized.includes("loblaws")) return "Loblaws";
+  if (normalized.includes("sobeys")) return "Sobeys";
+  if (/\biga\b/.test(normalized)) return "IGA";
+  if (/\bmetro\b/.test(normalized)) return "Metro";
+  if (normalized.includes("soriana")) return "Soriana";
+  if (normalized.includes("chedraui")) return "Chedraui";
+  if (normalized.includes("marjane")) return "Marjane";
+  if (normalized.includes("aswak assalam")) return "Aswak Assalam";
+  if (/\bbim\b/.test(normalized)) return "BIM";
+  if (normalized.includes("shoprite")) return "Shoprite";
+  if (normalized.includes("pick n pay")) return "Pick n Pay";
+  if (normalized.includes("checkers")) return "Checkers";
+  if (normalized.includes("woolworths")) return "Woolworths";
+  if (normalized.includes("coles")) return "Coles";
+  if (normalized.includes("aeon")) return "AEON";
+  if (normalized.includes("pão de açúcar") || normalized.includes("pao de acucar")) return "Pão de Açúcar";
+  if (normalized.includes("atacadão") || normalized.includes("atacadao")) return "Atacadão";
+  if (normalized.includes("éxito") || normalized.includes("exito")) return "Éxito";
+  if (normalized.includes("spinneys")) return "Spinneys";
+  if (normalized.includes("lulu")) return "Lulu";
+  if (normalized.includes("fairprice")) return "FairPrice";
+  if (normalized.includes("big c")) return "Big C";
+  if (normalized.includes("konzum")) return "Konzum";
+  if (normalized.includes("mercator")) return "Mercator";
+  if (normalized.includes("rimi")) return "Rimi";
+  if (normalized.includes("maxima")) return "Maxima";
   return rawLocation.split(/[-–,|]/)[0]?.trim() || null;
 }
 
@@ -1766,22 +1859,20 @@ app.get("/api/promos/local", async (req, res) => {
     const postalCode = rawPostal || "75015";
     const rawCountry =
       typeof req.query.country === "string" ? req.query.country.trim().toUpperCase() : "FR";
-    const country = ALLOWED_COUNTRIES.has(rawCountry) ? rawCountry : "FR";
+    const country = normalizeIsoCountry(rawCountry);
     const rawCurrency =
       typeof req.query.currency === "string" ? req.query.currency.trim().toUpperCase() : "EUR";
-    const currency = ["EUR", "USD", "GBP", "CHF", "PLN", "SEK", "NOK"].includes(rawCurrency) ? rawCurrency : "EUR";
-    const currencySymbol =
-      currency === "USD" ? "$" : currency === "GBP" ? "£" : currency === "CHF" ? "CHF" : currency === "PLN" ? "zł" : currency === "SEK" || currency === "NOK" ? "kr" : "€";
-    const currencyRateFromEur: Record<string, number> = {
-      EUR: 1,
-      USD: 1.08,
-      GBP: 0.85,
-      CHF: 0.95,
-      PLN: 4.3,
-      SEK: 11.4,
-      NOK: 11.7,
+    const currency = /^[A-Z]{3}$/.test(rawCurrency) ? rawCurrency : "EUR";
+    const currencySymbolMap: Record<string, string> = {
+      EUR: "€", USD: "$", GBP: "£", CHF: "CHF", CAD: "CA$", AUD: "A$", NZD: "NZ$",
+      JPY: "¥", CNY: "¥", KRW: "₩", INR: "₹", BRL: "R$", MXN: "MX$", PLN: "zł",
+      SEK: "kr", NOK: "kr", DKK: "kr", CZK: "Kč", HUF: "Ft", RON: "lei", TRY: "₺",
+      MAD: "DH", DZD: "DA", TND: "DT", EGP: "E£", ZAR: "R", NGN: "₦", XOF: "FCFA",
+      XAF: "FCFA", XPF: "CFP", AED: "AED", SAR: "SAR", SGD: "S$", HKD: "HK$",
     };
-    const rate = currencyRateFromEur[currency] || 1;
+    const currencySymbol = currencySymbolMap[currency] || currency;
+    const { rates } = await getLiveEurRates();
+    const rate = rates[currency] || SERVER_FALLBACK_RATES_FROM_EUR[currency] || 1;
     const toLocalPrice = (eurVal: number) => Math.round(eurVal * rate * 100) / 100;
 
     const rawCity = typeof req.query.city === "string" ? req.query.city.trim().slice(0, 60) : "";
@@ -2161,31 +2252,18 @@ app.get("/api/promos/store", async (req, res) => {
     const rawCity = typeof req.query.city === "string" ? req.query.city.trim().slice(0, 60) : "";
     const rawCountry =
       typeof req.query.country === "string" ? req.query.country.trim().toUpperCase() : "FR";
-    const country = ALLOWED_COUNTRIES.has(rawCountry) ? rawCountry : "FR";
+    const country = normalizeIsoCountry(rawCountry);
     const countryDefaultCurrency: Record<string, string> = {
-      FR: "EUR",
-      BE: "EUR",
-      DE: "EUR",
-      ES: "EUR",
-      IT: "EUR",
-      NL: "EUR",
-      PT: "EUR",
-      AT: "EUR",
-      LU: "EUR",
-      IE: "EUR",
-      US: "USD",
-      GB: "GBP",
-      CH: "CHF",
-      PL: "PLN",
-      SE: "SEK",
-      NO: "NOK",
+      FR: "EUR", BE: "EUR", DE: "EUR", ES: "EUR", IT: "EUR", NL: "EUR", PT: "EUR",
+      AT: "EUR", LU: "EUR", IE: "EUR", US: "USD", GB: "GBP", CH: "CHF", PL: "PLN",
+      SE: "SEK", NO: "NOK", CA: "CAD", AU: "AUD", NZ: "NZD", JP: "JPY", BR: "BRL",
+      MX: "MXN", MA: "MAD", DZ: "DZD", TN: "TND", SN: "XOF", CI: "XOF", CM: "XAF",
+      ZA: "ZAR", AE: "AED", SA: "SAR", IN: "INR", CN: "CNY", KR: "KRW",
     };
     const rawCurrency =
       typeof req.query.currency === "string" ? req.query.currency.trim().toUpperCase() : "";
     const inferredCurrency = rawCurrency || countryDefaultCurrency[country] || "EUR";
-    const currency = ["EUR", "USD", "GBP", "CHF", "PLN", "SEK", "NOK"].includes(inferredCurrency)
-      ? inferredCurrency
-      : "EUR";
+    const currency = /^[A-Z]{3}$/.test(inferredCurrency) ? inferredCurrency : "EUR";
     const forceRefresh = req.query.force === "true";
 
     const brand = rawBrand || rawStoreName || "Supermarché";

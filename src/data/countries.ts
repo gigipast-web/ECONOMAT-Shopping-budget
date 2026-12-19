@@ -1,20 +1,21 @@
-export type CountryCode =
-  | 'FR'
-  | 'BE'
-  | 'CH'
-  | 'LU'
-  | 'DE'
-  | 'ES'
-  | 'IT'
-  | 'PT'
-  | 'NL'
-  | 'GB'
-  | 'IE'
-  | 'AT'
-  | 'PL'
-  | 'SE'
-  | 'NO'
-  | 'US';
+export type CountryCode = string;
+
+export type CountryRegion =
+  | 'Europe'
+  | 'Amérique du Nord'
+  | 'Amérique latine & Caraïbes'
+  | 'Afrique'
+  | 'Asie & Moyen-Orient'
+  | 'Océanie';
+
+export const COUNTRY_REGIONS: CountryRegion[] = [
+  'Europe',
+  'Amérique du Nord',
+  'Amérique latine & Caraïbes',
+  'Afrique',
+  'Asie & Moyen-Orient',
+  'Océanie',
+];
 
 export interface CountryPresetCity {
   code: string;
@@ -26,9 +27,9 @@ export interface CountryPresetCity {
 export interface CountryConfig {
   code: CountryCode;
   name: string;
-  regionLabel: 'Europe' | 'Amérique du Nord';
+  regionLabel: CountryRegion;
   flag: string;
-  currency: 'EUR' | 'USD' | 'GBP' | 'CHF' | 'PLN' | 'SEK' | 'NOK';
+  currency: string;
   currencySymbol: string;
   rateFromEur: number;
   language: string;
@@ -39,7 +40,345 @@ export interface CountryConfig {
   presets: CountryPresetCity[];
 }
 
-export const SUPPORTED_COUNTRIES: CountryConfig[] = [
+export function isoToFlag(code: string): string {
+  const clean = (code || '').trim().toUpperCase();
+  if (!/^[A-Z]{2}$/.test(clean)) return '🌍';
+  const offset = 127397;
+  return String.fromCodePoint(clean.charCodeAt(0) + offset, clean.charCodeAt(1) + offset);
+}
+
+export const CURRENCY_SYMBOLS: Record<string, string> = {
+  EUR: '€',
+  USD: '$',
+  GBP: '£',
+  CHF: 'CHF',
+  CAD: 'CA$',
+  AUD: 'A$',
+  NZD: 'NZ$',
+  JPY: '¥',
+  CNY: '¥',
+  KRW: '₩',
+  INR: '₹',
+  BRL: 'R$',
+  MXN: 'MX$',
+  ARS: 'AR$',
+  CLP: 'CLP$',
+  COP: 'COP$',
+  PEN: 'S/',
+  UYU: '$U',
+  PLN: 'zł',
+  SEK: 'kr',
+  NOK: 'kr',
+  DKK: 'kr',
+  ISK: 'kr',
+  CZK: 'Kč',
+  HUF: 'Ft',
+  RON: 'lei',
+  BGN: 'лв',
+  RSD: 'RSD',
+  UAH: '₴',
+  RUB: '₽',
+  TRY: '₺',
+  GEL: '₾',
+  MAD: 'DH',
+  DZD: 'DA',
+  TND: 'DT',
+  EGP: 'E£',
+  ZAR: 'R',
+  NGN: '₦',
+  KES: 'KSh',
+  GHS: '₵',
+  XOF: 'FCFA',
+  XAF: 'FCFA',
+  XPF: 'CFP',
+  MUR: 'Rs',
+  MGA: 'Ar',
+  AED: 'AED',
+  SAR: 'SAR',
+  QAR: 'QAR',
+  KWD: 'KD',
+  BHD: 'BD',
+  OMR: 'OMR',
+  JOD: 'JD',
+  ILS: '₪',
+  LBP: 'L£',
+  IQD: 'IQD',
+  IRR: 'IRR',
+  PKR: 'Rs',
+  BDT: '৳',
+  LKR: 'Rs',
+  NPR: 'Rs',
+  THB: '฿',
+  VND: '₫',
+  IDR: 'Rp',
+  MYR: 'RM',
+  SGD: 'S$',
+  PHP: '₱',
+  HKD: 'HK$',
+  TWD: 'NT$',
+  KHR: '៛',
+  LAK: '₭',
+  MMK: 'K',
+  KZT: '₸',
+  UZS: 'soʻm',
+  AMD: '֏',
+  AZN: '₼',
+  BYN: 'Br',
+  MDL: 'L',
+  ALL: 'L',
+  MKD: 'ден',
+  BAM: 'KM',
+  GTQ: 'Q',
+  CRC: '₡',
+  PYG: '₲',
+  DOP: 'RD$',
+  JMD: 'J$',
+  TTD: 'TT$',
+  BOB: 'Bs',
+  PAB: 'B/.',
+  HNL: 'L',
+  NIO: 'C$',
+  HTG: 'G',
+  CUP: 'CUP',
+  FJD: 'FJ$',
+  PGK: 'K',
+  MZN: 'MT',
+  AOA: 'Kz',
+  ETB: 'Br',
+  TZS: 'TSh',
+  UGX: 'USh',
+  RWF: 'RF',
+  BWP: 'P',
+  NAD: 'N$',
+  ZMW: 'ZK',
+  SCR: 'SR',
+  GNF: 'FG',
+  CDF: 'FC',
+  CVE: 'Esc',
+  AFN: '؋',
+  BND: 'B$',
+  BZD: 'BZ$',
+  BBD: 'Bds$',
+  BSD: 'B$',
+  GYD: 'G$',
+  SRD: 'SRD',
+  XCD: 'EC$',
+  MVR: 'Rf',
+  MNT: '₮',
+  TJS: 'SM',
+  TMT: 'm',
+  KGS: 'с',
+  SYP: 'SYP',
+  YER: 'YER',
+  SDG: 'SDG',
+  LYD: 'LYD',
+  MRU: 'UM',
+  GMD: 'D',
+  SLL: 'Le',
+  LRD: 'L$',
+  SOS: 'Sh',
+  DJF: 'Fdj',
+  KMF: 'CF',
+  SZL: 'E',
+  LSL: 'L',
+  MWK: 'MK',
+  STN: 'Db',
+  BIF: 'FBu',
+  ERN: 'Nfk',
+  SSP: 'SSP',
+  ZWL: 'Z$',
+  BTN: 'Nu',
+  WST: 'WS$',
+  TOP: 'T$',
+  VUV: 'VT',
+  SBD: 'SI$',
+  VES: 'Bs.S',
+};
+
+// Reference fallback rates relative to 1 EUR (overridden live by GET /api/currency/rates)
+export const DEFAULT_CURRENCY_RATES_FROM_EUR: Record<string, number> = {
+  EUR: 1,
+  USD: 1.08,
+  GBP: 0.85,
+  CHF: 0.95,
+  CAD: 1.5,
+  AUD: 1.65,
+  NZD: 1.8,
+  JPY: 165,
+  CNY: 7.8,
+  KRW: 1490,
+  INR: 91,
+  BRL: 6.1,
+  MXN: 21.5,
+  ARS: 1120,
+  CLP: 1030,
+  COP: 4650,
+  PEN: 4.05,
+  UYU: 44.5,
+  PLN: 4.3,
+  SEK: 11.4,
+  NOK: 11.7,
+  DKK: 7.46,
+  ISK: 149,
+  CZK: 25.2,
+  HUF: 405,
+  RON: 4.98,
+  BGN: 1.96,
+  RSD: 117,
+  UAH: 44.5,
+  RUB: 105,
+  TRY: 37.5,
+  GEL: 2.95,
+  MAD: 10.8,
+  DZD: 144,
+  TND: 3.35,
+  EGP: 53,
+  ZAR: 19.6,
+  NGN: 1760,
+  KES: 139,
+  GHS: 16.5,
+  XOF: 655.96,
+  XAF: 655.96,
+  XPF: 119.33,
+  MUR: 50,
+  MGA: 4950,
+  AED: 3.97,
+  SAR: 4.05,
+  QAR: 3.93,
+  KWD: 0.33,
+  BHD: 0.41,
+  OMR: 0.42,
+  JOD: 0.77,
+  ILS: 3.95,
+  LBP: 96500,
+  IQD: 1415,
+  IRR: 45500,
+  PKR: 300,
+  BDT: 129,
+  LKR: 318,
+  NPR: 145,
+  THB: 36.8,
+  VND: 27400,
+  IDR: 17100,
+  MYR: 4.75,
+  SGD: 1.44,
+  PHP: 62.5,
+  HKD: 8.4,
+  TWD: 34.8,
+  KHR: 4400,
+  LAK: 23700,
+  MMK: 2270,
+  KZT: 535,
+  UZS: 13800,
+  AMD: 420,
+  AZN: 1.84,
+  BYN: 3.55,
+  MDL: 19.3,
+  ALL: 99,
+  MKD: 61.5,
+  BAM: 1.96,
+  GTQ: 8.35,
+  CRC: 555,
+  PYG: 8300,
+  DOP: 65,
+  JMD: 169,
+  TTD: 7.3,
+  BOB: 7.45,
+  PAB: 1.08,
+  HNL: 27,
+  NIO: 39.7,
+  HTG: 142,
+  CUP: 25.9,
+  FJD: 2.45,
+  PGK: 4.3,
+  MZN: 69,
+  AOA: 980,
+  ETB: 132,
+  TZS: 2920,
+  UGX: 4000,
+  RWF: 1480,
+  BWP: 14.5,
+  NAD: 19.6,
+  ZMW: 29,
+  SCR: 14.8,
+  GNF: 9300,
+  CDF: 3080,
+  CVE: 110.27,
+  AFN: 75,
+  BND: 1.44,
+  BZD: 2.16,
+  BBD: 2.16,
+  BSD: 1.08,
+  GYD: 226,
+  SRD: 37,
+  XCD: 2.92,
+  MVR: 16.6,
+  MNT: 3680,
+  TJS: 11.5,
+  TMT: 3.78,
+  KGS: 93,
+  SYP: 14000,
+  YER: 270,
+  SDG: 648,
+  LYD: 5.2,
+  MRU: 43,
+  GMD: 76,
+  SLL: 24.5,
+  LRD: 207,
+  SOS: 617,
+  DJF: 192,
+  KMF: 492,
+  SZL: 19.6,
+  LSL: 19.6,
+  MWK: 1875,
+  STN: 24.5,
+  BIF: 3150,
+  ERN: 16.2,
+  SSP: 4000,
+  ZWL: 27,
+  BTN: 91,
+  WST: 2.95,
+  TOP: 2.55,
+  VUV: 129,
+  SBD: 9,
+  VES: 47,
+};
+
+const ZERO_DECIMAL_CURRENCIES = new Set([
+  'JPY', 'KRW', 'VND', 'IDR', 'CLP', 'COP', 'PYG', 'XOF', 'XAF', 'XPF',
+  'ISK', 'HUF', 'KMF', 'DJF', 'GNF', 'RWF', 'BIF', 'UGX', 'TZS', 'MGA',
+  'IRR', 'IQD', 'LBP', 'LAK', 'KHR', 'MMK', 'UZS', 'SYP', 'YER', 'ARS',
+  'NOK', 'SEK', 'DKK', 'CRC', 'CDF', 'SLL', 'SOS', 'MNT', 'NGN',
+]);
+
+const THREE_DECIMAL_CURRENCIES = new Set(['KWD', 'BHD', 'OMR', 'TND', 'JOD', 'LYD']);
+
+export function getCurrencySymbol(currency: string): string {
+  const code = (currency || 'EUR').toUpperCase();
+  return CURRENCY_SYMBOLS[code] || code;
+}
+
+export function getCurrencyFractionDigits(currency: string): number {
+  const code = (currency || 'EUR').toUpperCase();
+  if (ZERO_DECIMAL_CURRENCIES.has(code)) return 0;
+  if (THREE_DECIMAL_CURRENCIES.has(code)) return 3;
+  return 2;
+}
+
+export function getCurrencyRateFromEur(
+  currency: string,
+  liveRates?: Record<string, number> | null
+): number {
+  const code = (currency || 'EUR').toUpperCase();
+  if (code === 'EUR') return 1;
+  const live = liveRates?.[code];
+  if (typeof live === 'number' && Number.isFinite(live) && live > 0) {
+    return live;
+  }
+  return DEFAULT_CURRENCY_RATES_FROM_EUR[code] || 1;
+}
+
+const PRIORITY_COUNTRIES: CountryConfig[] = [
   {
     code: 'FR',
     name: 'France',
@@ -62,7 +401,7 @@ export const SUPPORTED_COUNTRIES: CountryConfig[] = [
   },
   {
     code: 'US',
-    name: 'États-Unis (USA)',
+    name: 'États-Unis',
     regionLabel: 'Amérique du Nord',
     flag: '🇺🇸',
     currency: 'USD',
@@ -70,7 +409,7 @@ export const SUPPORTED_COUNTRIES: CountryConfig[] = [
     rateFromEur: 1.08,
     language: 'en',
     postalLabel: 'ZIP Code',
-    postalPlaceholder: 'Ex : 10001, 90001, 60601...',
+    postalPlaceholder: 'Ex : 10001, 90001, New York...',
     postalHint: '5 digits ZIP',
     popularChains: ['Walmart', 'Target', 'Aldi', 'Lidl', "Trader Joe's", 'Whole Foods', 'Kroger'],
     presets: [
@@ -90,7 +429,7 @@ export const SUPPORTED_COUNTRIES: CountryConfig[] = [
     rateFromEur: 1,
     language: 'fr',
     postalLabel: 'Code postal',
-    postalPlaceholder: 'Ex : 1000, 4000, 2000...',
+    postalPlaceholder: 'Ex : 1000, 4000, Bruxelles...',
     postalHint: '4 chiffres',
     popularChains: ['Colruyt', 'Delhaize', 'Carrefour', 'Aldi', 'Lidl'],
     presets: [
@@ -109,7 +448,7 @@ export const SUPPORTED_COUNTRIES: CountryConfig[] = [
     rateFromEur: 0.95,
     language: 'fr',
     postalLabel: 'NPA / Code postal',
-    postalPlaceholder: 'Ex : 1201, 1003, 8001...',
+    postalPlaceholder: 'Ex : 1201, 1003, Genève...',
     postalHint: '4 chiffres',
     popularChains: ['Migros', 'Coop', 'Aldi', 'Lidl', 'Denner'],
     presets: [
@@ -128,7 +467,7 @@ export const SUPPORTED_COUNTRIES: CountryConfig[] = [
     rateFromEur: 1,
     language: 'de',
     postalLabel: 'Postleitzahl',
-    postalPlaceholder: 'Ex : 10115, 80331...',
+    postalPlaceholder: 'Ex : 10115, 80331, Berlin...',
     postalHint: '5 chiffres',
     popularChains: ['Lidl', 'Aldi', 'REWE', 'EDEKA', 'Kaufland'],
     presets: [
@@ -146,7 +485,7 @@ export const SUPPORTED_COUNTRIES: CountryConfig[] = [
     rateFromEur: 1,
     language: 'es',
     postalLabel: 'Código postal',
-    postalPlaceholder: 'Ex : 28001, 08001...',
+    postalPlaceholder: 'Ex : 28001, 08001, Madrid...',
     postalHint: '5 chiffres',
     popularChains: ['Mercadona', 'Carrefour', 'Lidl', 'Aldi', 'Dia'],
     presets: [
@@ -164,7 +503,7 @@ export const SUPPORTED_COUNTRIES: CountryConfig[] = [
     rateFromEur: 1,
     language: 'it',
     postalLabel: 'CAP / Code postal',
-    postalPlaceholder: 'Ex : 00184, 20121...',
+    postalPlaceholder: 'Ex : 00184, 20121, Rome...',
     postalHint: '5 chiffres',
     popularChains: ['Esselunga', 'Conad', 'Coop', 'Carrefour', 'Lidl'],
     presets: [
@@ -182,7 +521,7 @@ export const SUPPORTED_COUNTRIES: CountryConfig[] = [
     rateFromEur: 0.85,
     language: 'en',
     postalLabel: 'Postcode',
-    postalPlaceholder: 'Ex : SW1A 1AA, M1 1AE...',
+    postalPlaceholder: 'Ex : SW1A 1AA, London...',
     postalHint: 'UK Postcode',
     popularChains: ['Tesco', "Sainsbury's", 'Aldi', 'Lidl', 'Asda'],
     presets: [
@@ -200,7 +539,7 @@ export const SUPPORTED_COUNTRIES: CountryConfig[] = [
     rateFromEur: 1,
     language: 'pt',
     postalLabel: 'Código postal',
-    postalPlaceholder: 'Ex : 1100-148, 4000-007...',
+    postalPlaceholder: 'Ex : 1100-148, Lisboa...',
     postalHint: '4+3 chiffres',
     popularChains: ['Continente', 'Pingo Doce', 'Lidl', 'Aldi', 'Auchan'],
     presets: [
@@ -218,7 +557,7 @@ export const SUPPORTED_COUNTRIES: CountryConfig[] = [
     rateFromEur: 1,
     language: 'nl',
     postalLabel: 'Postcode',
-    postalPlaceholder: 'Ex : 1012, 3011...',
+    postalPlaceholder: 'Ex : 1012, Amsterdam...',
     postalHint: '4 chiffres',
     popularChains: ['Albert Heijn', 'Jumbo', 'Lidl', 'Aldi'],
     presets: [
@@ -236,12 +575,10 @@ export const SUPPORTED_COUNTRIES: CountryConfig[] = [
     rateFromEur: 1,
     language: 'fr',
     postalLabel: 'Code postal',
-    postalPlaceholder: 'Ex : 1111, 4001...',
+    postalPlaceholder: 'Ex : 1111, Luxembourg...',
     postalHint: '4 chiffres',
     popularChains: ['Cactus', 'Delhaize', 'Auchan', 'Lidl', 'Aldi'],
-    presets: [
-      { code: '1111', label: 'Luxembourg-Ville', lat: 49.6116, lng: 6.1319 },
-    ],
+    presets: [{ code: '1111', label: 'Luxembourg-Ville', lat: 49.6116, lng: 6.1319 }],
   },
   {
     code: 'AT',
@@ -253,12 +590,10 @@ export const SUPPORTED_COUNTRIES: CountryConfig[] = [
     rateFromEur: 1,
     language: 'de',
     postalLabel: 'PLZ',
-    postalPlaceholder: 'Ex : 1010, 5020...',
+    postalPlaceholder: 'Ex : 1010, Wien...',
     postalHint: '4 chiffres',
     popularChains: ['BILLA', 'SPAR', 'HOFER (Aldi)', 'Lidl'],
-    presets: [
-      { code: '1010', label: 'Vienne', lat: 48.2082, lng: 16.3738 },
-    ],
+    presets: [{ code: '1010', label: 'Vienne', lat: 48.2082, lng: 16.3738 }],
   },
   {
     code: 'IE',
@@ -270,12 +605,10 @@ export const SUPPORTED_COUNTRIES: CountryConfig[] = [
     rateFromEur: 1,
     language: 'en',
     postalLabel: 'Eircode',
-    postalPlaceholder: 'Ex : D01, T12...',
+    postalPlaceholder: 'Ex : D01, Dublin...',
     postalHint: 'Eircode',
     popularChains: ['Tesco', 'Dunnes Stores', 'SuperValu', 'Aldi', 'Lidl'],
-    presets: [
-      { code: 'D01', label: 'Dublin', lat: 53.3498, lng: -6.2603 },
-    ],
+    presets: [{ code: 'D01', label: 'Dublin', lat: 53.3498, lng: -6.2603 }],
   },
   {
     code: 'PL',
@@ -287,12 +620,10 @@ export const SUPPORTED_COUNTRIES: CountryConfig[] = [
     rateFromEur: 4.3,
     language: 'pl',
     postalLabel: 'Kod pocztowy',
-    postalPlaceholder: 'Ex : 00-001, 31-001...',
+    postalPlaceholder: 'Ex : 00-001, Varsovie...',
     postalHint: 'XX-XXX',
     popularChains: ['Biedronka', 'Lidl', 'Carrefour', 'Auchan'],
-    presets: [
-      { code: '00-001', label: 'Varsovie', lat: 52.2297, lng: 21.0122 },
-    ],
+    presets: [{ code: '00-001', label: 'Varsovie', lat: 52.2297, lng: 21.0122 }],
   },
   {
     code: 'SE',
@@ -304,12 +635,10 @@ export const SUPPORTED_COUNTRIES: CountryConfig[] = [
     rateFromEur: 11.4,
     language: 'sv',
     postalLabel: 'Postnummer',
-    postalPlaceholder: 'Ex : 11122, 41101...',
+    postalPlaceholder: 'Ex : 11122, Stockholm...',
     postalHint: '5 chiffres',
     popularChains: ['ICA', 'Coop', 'Willys', 'Lidl'],
-    presets: [
-      { code: '11122', label: 'Stockholm', lat: 59.3293, lng: 18.0686 },
-    ],
+    presets: [{ code: '11122', label: 'Stockholm', lat: 59.3293, lng: 18.0686 }],
   },
   {
     code: 'NO',
@@ -321,7 +650,7 @@ export const SUPPORTED_COUNTRIES: CountryConfig[] = [
     rateFromEur: 11.7,
     language: 'no',
     postalLabel: 'Postnummer',
-    postalPlaceholder: 'Ex : 0150, 5003, 7010...',
+    postalPlaceholder: 'Ex : 0150, Oslo...',
     postalHint: '4 chiffres',
     popularChains: ['REMA 1000', 'KIWI', 'Meny', 'Coop Extra', 'Bunnpris'],
     presets: [
@@ -332,8 +661,297 @@ export const SUPPORTED_COUNTRIES: CountryConfig[] = [
   },
 ];
 
+// Compact tuple: [iso, frName, region, currency, lang, city, lat, lng, postalOrEmpty, chains[]]
+type WorldTuple = [
+  string,
+  string,
+  CountryRegion,
+  string,
+  string,
+  string,
+  number,
+  number,
+  string,
+  string[]
+];
+
+const WORLD_COUNTRIES_DATA: WorldTuple[] = [
+  // Europe (rest)
+  ['AD', 'Andorre', 'Europe', 'EUR', 'fr', 'Andorre-la-Vieille', 42.5063, 1.5218, 'AD500', ['Carrefour', 'Caprabo', 'E.Leclerc']],
+  ['AL', 'Albanie', 'Europe', 'ALL', 'en', 'Tirana', 41.3275, 19.8187, '1001', ['SPAR', 'Conad', 'Big Market']],
+  ['BA', 'Bosnie-Herzégovine', 'Europe', 'BAM', 'en', 'Sarajevo', 43.8563, 18.4131, '71000', ['Bingo', 'Konzum', 'Mercator']],
+  ['BG', 'Bulgarie', 'Europe', 'BGN', 'en', 'Sofia', 42.6977, 23.3219, '1000', ['Lidl', 'Kaufland', 'BILLA', 'Fantastico']],
+  ['BY', 'Biélorussie', 'Europe', 'BYN', 'en', 'Minsk', 53.9006, 27.559, '220030', ['Euroopt', 'Sosedi', 'Santa']],
+  ['CY', 'Chypre', 'Europe', 'EUR', 'en', 'Nicosie', 35.1856, 33.3823, '1010', ['Lidl', 'Alphamega', 'Sklavenitis']],
+  ['CZ', 'Tchéquie', 'Europe', 'CZK', 'en', 'Prague', 50.0755, 14.4378, '110 00', ['Lidl', 'Kaufland', 'Albert', 'Tesco', 'BILLA']],
+  ['DK', 'Danemark', 'Europe', 'DKK', 'en', 'Copenhague', 55.6761, 12.5683, '1050', ['Netto', 'REMA 1000', 'Lidl', 'Føtex', 'Coop']],
+  ['EE', 'Estonie', 'Europe', 'EUR', 'en', 'Tallinn', 59.437, 24.7536, '10111', ['Rimi', 'Selver', 'Coop', 'Maxima', 'Lidl']],
+  ['FI', 'Finlande', 'Europe', 'EUR', 'sv', 'Helsinki', 60.1699, 24.9384, '00100', ['K-Citymarket', 'Prisma', 'Lidl', 'S-Market']],
+  ['GR', 'Grèce', 'Europe', 'EUR', 'en', 'Athènes', 37.9838, 23.7275, '10557', ['Lidl', 'Sklavenitis', 'AB Vassilopoulos', 'My Market']],
+  ['HR', 'Croatie', 'Europe', 'EUR', 'en', 'Zagreb', 45.815, 15.9819, '10000', ['Konzum', 'Lidl', 'Kaufland', 'Plodine', 'SPAR']],
+  ['HU', 'Hongrie', 'Europe', 'HUF', 'en', 'Budapest', 47.4979, 19.0402, '1051', ['Lidl', 'Aldi', 'Tesco', 'SPAR', 'Auchan']],
+  ['IS', 'Islande', 'Europe', 'ISK', 'en', 'Reykjavik', 64.1466, -21.9426, '101', ['Bónus', 'Krónan', 'Nettó']],
+  ['LI', 'Liechtenstein', 'Europe', 'CHF', 'de', 'Vaduz', 47.141, 9.5209, '9490', ['Migros', 'Coop', 'Denner']],
+  ['LT', 'Lituanie', 'Europe', 'EUR', 'en', 'Vilnius', 54.6872, 25.2797, '01100', ['Maxima', 'Lidl', 'Rimi', 'IKI']],
+  ['LV', 'Lettonie', 'Europe', 'EUR', 'en', 'Riga', 56.9496, 24.1052, 'LV-1050', ['Rimi', 'Maxima', 'Lidl', 'Top!']],
+  ['MC', 'Monaco', 'Europe', 'EUR', 'fr', 'Monaco', 43.7384, 7.4246, '98000', ['Carrefour', 'Casino', 'U Express']],
+  ['MD', 'Moldavie', 'Europe', 'MDL', 'en', 'Chișinău', 47.0105, 28.8638, 'MD-2001', ['Linella', 'Kaufland', 'Nr1']],
+  ['ME', 'Monténégro', 'Europe', 'EUR', 'en', 'Podgorica', 42.4304, 19.2594, '81000', ['Voli', 'HD Laković', 'Idea']],
+  ['MK', 'Macédoine du Nord', 'Europe', 'MKD', 'en', 'Skopje', 41.9981, 21.4254, '1000', ['Vero', 'Tinex', 'KAM', 'Ramstore']],
+  ['MT', 'Malte', 'Europe', 'EUR', 'en', 'La Valette', 35.8989, 14.5146, 'VLT 1117', ['Lidl', 'Welbee’s', 'Greens', 'Pama']],
+  ['RO', 'Roumanie', 'Europe', 'RON', 'en', 'Bucarest', 44.4268, 26.1025, '010011', ['Lidl', 'Kaufland', 'Carrefour', 'Mega Image', 'Auchan']],
+  ['RS', 'Serbie', 'Europe', 'RSD', 'en', 'Belgrade', 44.7866, 20.4489, '11000', ['Lidl', 'Maxi', 'Idea', 'Univerexport']],
+  ['RU', 'Russie', 'Europe', 'RUB', 'en', 'Moscou', 55.7558, 37.6173, '101000', ['Pyaterochka', 'Magnit', 'Perekrestok', 'Lenta', 'Auchan']],
+  ['SI', 'Slovénie', 'Europe', 'EUR', 'en', 'Ljubljana', 46.0569, 14.5058, '1000', ['Mercator', 'Lidl', 'Hofer', 'SPAR', 'Tuš']],
+  ['SK', 'Slovaquie', 'Europe', 'EUR', 'en', 'Bratislava', 48.1486, 17.1077, '811 01', ['Lidl', 'Kaufland', 'Tesco', 'BILLA', 'COOP']],
+  ['SM', 'Saint-Marin', 'Europe', 'EUR', 'it', 'Saint-Marin', 43.9356, 12.4473, '47890', ['Conad', 'Coop']],
+  ['TR', 'Turquie', 'Europe', 'TRY', 'en', 'Istanbul', 41.0082, 28.9784, '34000', ['BIM', 'A101', 'Migros', 'ŞOK', 'CarrefourSA']],
+  ['UA', 'Ukraine', 'Europe', 'UAH', 'en', 'Kyiv', 50.4501, 30.5234, '01001', ['Silpo', 'ATB', 'Novus', 'Auchan']],
+  ['VA', 'Vatican', 'Europe', 'EUR', 'it', 'Vatican', 41.9029, 12.4534, '00120', ['Conad', 'Carrefour']],
+  ['XK', 'Kosovo', 'Europe', 'EUR', 'en', 'Pristina', 42.6629, 21.1655, '10000', ['Viva Fresh', 'ETC', 'Interex']],
+
+  // Amérique du Nord
+  ['CA', 'Canada', 'Amérique du Nord', 'CAD', 'fr', 'Montréal', 45.5017, -73.5673, 'H2Y 1C6', ['Loblaws', 'Metro', 'Sobeys', 'IGA', 'Walmart', 'Costco']],
+  ['MX', 'Mexique', 'Amérique du Nord', 'MXN', 'es', 'Mexico', 19.4326, -99.1332, '06000', ['Walmart', 'Soriana', 'Chedraui', 'La Comer', 'Bodega Aurrera']],
+  ['BM', 'Bermudes', 'Amérique du Nord', 'USD', 'en', 'Hamilton', 32.2948, -64.7814, 'HM 11', ['MarketPlace', 'Lindo’s']],
+  ['GL', 'Groenland', 'Amérique du Nord', 'DKK', 'en', 'Nuuk', 64.1814, -51.6941, '3900', ['Pisiffik', 'Brugseni']],
+  ['PM', 'Saint-Pierre-et-Miquelon', 'Amérique du Nord', 'EUR', 'fr', 'Saint-Pierre', 46.7791, -56.1773, '97500', ['U Express', 'Supermarché']],
+
+  // Amérique latine & Caraïbes
+  ['AG', 'Antigua-et-Barbuda', 'Amérique latine & Caraïbes', 'XCD', 'en', "Saint John's", 17.1274, -61.8468, '', ['Epicurean', 'First Choice']],
+  ['AR', 'Argentine', 'Amérique latine & Caraïbes', 'ARS', 'es', 'Buenos Aires', -34.6037, -58.3816, 'C1002', ['Carrefour', 'Coto', 'Jumbo', 'Dia', 'Disco']],
+  ['BB', 'Barbade', 'Amérique latine & Caraïbes', 'BBD', 'en', 'Bridgetown', 13.0969, -59.6145, 'BB11000', ['Massy Stores', 'Popular']],
+  ['BO', 'Bolivie', 'Amérique latine & Caraïbes', 'BOB', 'es', 'La Paz', -16.4897, -68.1193, '', ['Hipermaxi', 'Ketal', 'Fidalga']],
+  ['BR', 'Brésil', 'Amérique latine & Caraïbes', 'BRL', 'pt', 'São Paulo', -23.5505, -46.6333, '01001-000', ['Carrefour', 'Pão de Açúcar', 'Assaí', 'Atacadão', 'Extra']],
+  ['BS', 'Bahamas', 'Amérique latine & Caraïbes', 'BSD', 'en', 'Nassau', 25.0443, -77.3504, '', ['Super Value', 'Fresh Market']],
+  ['BZ', 'Belize', 'Amérique latine & Caraïbes', 'BZD', 'en', 'Belize City', 17.5046, -88.1962, '', ['Brodies', 'Save-U']],
+  ['CL', 'Chili', 'Amérique latine & Caraïbes', 'CLP', 'es', 'Santiago', -33.4489, -70.6693, '8320000', ['Lider', 'Jumbo', 'Unimarc', 'Santa Isabel', 'Tottus']],
+  ['CO', 'Colombie', 'Amérique latine & Caraïbes', 'COP', 'es', 'Bogotá', 4.711, -74.0721, '110111', ['Éxito', 'Jumbo', 'Carulla', 'D1', 'Ara']],
+  ['CR', 'Costa Rica', 'Amérique latine & Caraïbes', 'CRC', 'es', 'San José', 9.9281, -84.0907, '10101', ['Walmart', 'Auto Mercado', 'Más x Menos', 'Palí']],
+  ['CU', 'Cuba', 'Amérique latine & Caraïbes', 'CUP', 'es', 'La Havane', 23.1136, -82.3666, '10100', ['Tiendas Caribe', 'CIMEX']],
+  ['DM', 'Dominique', 'Amérique latine & Caraïbes', 'XCD', 'en', 'Roseau', 15.3017, -61.3881, '', ['Astaphans', 'Save-A-Lot']],
+  ['DO', 'République dominicaine', 'Amérique latine & Caraïbes', 'DOP', 'es', 'Saint-Domingue', 18.4861, -69.9312, '10101', ['Supermercados Nacional', 'Jumbo', 'La Sirena', 'Bravo']],
+  ['EC', 'Équateur', 'Amérique latine & Caraïbes', 'USD', 'es', 'Quito', -0.1807, -78.4678, '170150', ['Supermaxi', 'Mi Comisariato', 'Tía', 'Coral']],
+  ['GD', 'Grenade', 'Amérique latine & Caraïbes', 'XCD', 'en', "Saint George's", 12.0561, -61.7488, '', ['IGA', 'Real Value']],
+  ['GF', 'Guyane française', 'Amérique latine & Caraïbes', 'EUR', 'fr', 'Cayenne', 4.9224, -52.3135, '97300', ['Carrefour', 'Super U', 'Leader Price']],
+  ['GP', 'Guadeloupe', 'Amérique latine & Caraïbes', 'EUR', 'fr', 'Pointe-à-Pitre', 16.2411, -61.5331, '97110', ['Carrefour', 'Super U', 'E.Leclerc', 'Leader Price']],
+  ['GT', 'Guatemala', 'Amérique latine & Caraïbes', 'GTQ', 'es', 'Guatemala', 14.6349, -90.5069, '01001', ['Walmart', 'Paiz', 'La Torre', 'Maxi Despensa']],
+  ['GY', 'Guyana', 'Amérique latine & Caraïbes', 'GYD', 'en', 'Georgetown', 6.8013, -58.1551, '', ['Massy Stores', 'Bounty']],
+  ['HN', 'Honduras', 'Amérique latine & Caraïbes', 'HNL', 'es', 'Tegucigalpa', 14.0723, -87.1921, '11101', ['Walmart', 'La Colonia', 'Paiz']],
+  ['HT', 'Haïti', 'Amérique latine & Caraïbes', 'HTG', 'fr', 'Port-au-Prince', 18.5944, -72.3074, '6110', ['Caribbean Supermarket', 'Giant']],
+  ['JM', 'Jamaïque', 'Amérique latine & Caraïbes', 'JMD', 'en', 'Kingston', 17.9714, -76.792, '', ['Hi-Lo', 'MegaMart', 'Progressive']],
+  ['KN', 'Saint-Christophe-et-Niévès', 'Amérique latine & Caraïbes', 'XCD', 'en', 'Basseterre', 17.3026, -62.7177, '', ['RAMS', 'Best Buy']],
+  ['LC', 'Sainte-Lucie', 'Amérique latine & Caraïbes', 'XCD', 'en', 'Castries', 14.0101, -60.9875, '', ['Massy Stores', 'GL Food Mart']],
+  ['MQ', 'Martinique', 'Amérique latine & Caraïbes', 'EUR', 'fr', 'Fort-de-France', 14.6161, -61.0588, '97200', ['Carrefour', 'E.Leclerc', 'Super U', 'Euromarché']],
+  ['NI', 'Nicaragua', 'Amérique latine & Caraïbes', 'NIO', 'es', 'Managua', 12.115, -86.2362, '10000', ['Walmart', 'La Unión', 'Palí']],
+  ['PA', 'Panama', 'Amérique latine & Caraïbes', 'PAB', 'es', 'Panama', 8.9824, -79.5199, '', ['Riba Smith', 'Super 99', 'El Machetazo', 'Rey']],
+  ['PE', 'Pérou', 'Amérique latine & Caraïbes', 'PEN', 'es', 'Lima', -12.0464, -77.0428, '15001', ['Plaza Vea', 'Wong', 'Metro', 'Tottus', 'Vivanda']],
+  ['PR', 'Porto Rico', 'Amérique latine & Caraïbes', 'USD', 'es', 'San Juan', 18.4655, -66.1057, '00901', ['Walmart', 'SuperMax', 'Econo', 'Pueblo']],
+  ['PY', 'Paraguay', 'Amérique latine & Caraïbes', 'PYG', 'es', 'Asunción', -25.2637, -57.5759, '1001', ['Stock', 'Superseis', 'Biggie', 'Casa Rica']],
+  ['SR', 'Suriname', 'Amérique latine & Caraïbes', 'SRD', 'nl', 'Paramaribo', 5.852, -55.2038, '', ['Choi’s', 'Tulip', 'Combé Markt']],
+  ['SV', 'Salvador', 'Amérique latine & Caraïbes', 'USD', 'es', 'San Salvador', 13.6929, -89.2182, '1101', ['Super Selectos', 'Walmart', 'Despensa de Don Juan']],
+  ['TT', 'Trinité-et-Tobago', 'Amérique latine & Caraïbes', 'TTD', 'en', "Port-d'Espagne", 10.6549, -61.5019, '', ['Massy Stores', 'PriceSmart', 'Tru Valu']],
+  ['UY', 'Uruguay', 'Amérique latine & Caraïbes', 'UYU', 'es', 'Montevideo', -34.9011, -56.1645, '11100', ['Tienda Inglesa', 'Disco', 'Devoto', 'Ta-Ta']],
+  ['VC', 'Saint-Vincent-et-les-Grenadines', 'Amérique latine & Caraïbes', 'XCD', 'en', 'Kingstown', 13.1587, -61.2248, '', ['Massy Stores', 'CK Greaves']],
+  ['VE', 'Venezuela', 'Amérique latine & Caraïbes', 'VES', 'es', 'Caracas', 10.4806, -66.9036, '1010', ['Excelsior Gama', 'Automercados Plaza’s', 'Central Madeirense']],
+
+  // Afrique
+  ['AO', 'Angola', 'Afrique', 'AOA', 'pt', 'Luanda', -8.839, 13.2894, '', ['Kero', 'Candando', 'Shoprite', 'Kibabo']],
+  ['BF', 'Burkina Faso', 'Afrique', 'XOF', 'fr', 'Ouagadougou', 12.3714, -1.5197, '', ['Marina Market', 'Bon Samaritain', 'Leader Price']],
+  ['BI', 'Burundi', 'Afrique', 'BIF', 'fr', 'Bujumbura', -3.3731, 29.3644, '', ['T2000', 'Amahoro']],
+  ['BJ', 'Bénin', 'Afrique', 'XOF', 'fr', 'Cotonou', 6.3703, 2.3912, '', ['Erevan', 'Super U', 'Casino', 'Champion']],
+  ['BW', 'Botswana', 'Afrique', 'BWP', 'en', 'Gaborone', -24.6282, 25.9231, '', ['Pick n Pay', 'Checkers', 'Shoprite', 'SPAR']],
+  ['CD', 'RD Congo', 'Afrique', 'CDF', 'fr', 'Kinshasa', -4.4419, 15.2663, '', ['Kin Marché', 'Shoprite', 'GG Mart']],
+  ['CF', 'République centrafricaine', 'Afrique', 'XAF', 'fr', 'Bangui', 4.3947, 18.5582, '', ['Damala', 'Supermarché']],
+  ['CG', 'Congo', 'Afrique', 'XAF', 'fr', 'Brazzaville', -4.2634, 15.2429, '', ['Casino', 'Park n Shop', 'Super U']],
+  ['CI', "Côte d'Ivoire", 'Afrique', 'XOF', 'fr', 'Abidjan', 5.36, -4.0083, '', ['Carrefour', 'Auchan', 'Prosuma', 'Bonprix', 'Casino']],
+  ['CM', 'Cameroun', 'Afrique', 'XAF', 'fr', 'Douala', 4.0511, 9.7679, '', ['Carrefour', 'Super U', 'Casino', 'Santa Lucia', 'Mahima']],
+  ['CV', 'Cap-Vert', 'Afrique', 'CVE', 'pt', 'Praia', 14.933, -23.5133, '7600', ['Calú & Ângela', 'Fragata']],
+  ['DJ', 'Djibouti', 'Afrique', 'DJF', 'fr', 'Djibouti', 11.5721, 43.1456, '', ['Casino', 'Bawadi']],
+  ['DZ', 'Algérie', 'Afrique', 'DZD', 'fr', 'Alger', 36.7538, 3.0588, '16000', ['Uno', 'Carrefour', 'Ardis', 'Supermarché']],
+  ['EG', 'Égypte', 'Afrique', 'EGP', 'en', 'Le Caire', 30.0444, 31.2357, '11511', ['Carrefour', 'Spinneys', 'Hyper One', 'Kazyon', 'Metro']],
+  ['ER', 'Érythrée', 'Afrique', 'ERN', 'en', 'Asmara', 15.3229, 38.9251, '', ['Supermarket']],
+  ['ET', 'Éthiopie', 'Afrique', 'ETB', 'en', 'Addis-Abeba', 9.03, 38.74, '', ['Shoa', 'Fresh Corner', 'Queens']],
+  ['GA', 'Gabon', 'Afrique', 'XAF', 'fr', 'Libreville', 0.4162, 9.4673, '', ['CKdo', 'Casino', 'Géant', 'Mbolo']],
+  ['GH', 'Ghana', 'Afrique', 'GHS', 'en', 'Accra', 5.6037, -0.187, '', ['Shoprite', 'Melcom', 'MaxMart', 'Palace']],
+  ['GM', 'Gambie', 'Afrique', 'GMD', 'en', 'Banjul', 13.4549, -16.579, '', ['Kairaba', 'Supermarket']],
+  ['GN', 'Guinée', 'Afrique', 'GNF', 'fr', 'Conakry', 9.6412, -13.5784, '', ['Leader Price', 'Super U']],
+  ['GQ', 'Guinée équatoriale', 'Afrique', 'XAF', 'es', 'Malabo', 3.7504, 8.7371, '', ['Martínez Hermanos', 'EGTC']],
+  ['GW', 'Guinée-Bissau', 'Afrique', 'XOF', 'pt', 'Bissau', 11.8817, -15.6178, '', ['Supermarché']],
+  ['KE', 'Kenya', 'Afrique', 'KES', 'en', 'Nairobi', -1.2921, 36.8219, '00100', ['Carrefour', 'Naivas', 'Quickmart', 'Chandarana']],
+  ['KM', 'Comores', 'Afrique', 'KMF', 'fr', 'Moroni', -11.7172, 43.2473, '', ['Supermarché']],
+  ['LR', 'Liberia', 'Afrique', 'LRD', 'en', 'Monrovia', 6.3156, -10.8074, '', ['Stop & Shop', 'Supermarket']],
+  ['LS', 'Lesotho', 'Afrique', 'LSL', 'en', 'Maseru', -29.3167, 27.4833, '100', ['Shoprite', 'Pick n Pay']],
+  ['LY', 'Libye', 'Afrique', 'LYD', 'en', 'Tripoli', 32.8872, 13.1913, '', ['Supermarket']],
+  ['MA', 'Maroc', 'Afrique', 'MAD', 'fr', 'Casablanca', 33.5731, -7.5898, '20000', ['Marjane', 'Carrefour', 'BIM', 'Aswak Assalam', 'Acima']],
+  ['MG', 'Madagascar', 'Afrique', 'MGA', 'fr', 'Antananarivo', -18.8792, 47.5079, '101', ['Score', 'Super U', 'Leader Price', 'Shoprite']],
+  ['ML', 'Mali', 'Afrique', 'XOF', 'fr', 'Bamako', 12.6392, -8.0029, '', ['Azar', 'Super U', 'Leader Price']],
+  ['MR', 'Mauritanie', 'Afrique', 'MRU', 'fr', 'Nouakchott', 18.0735, -15.9582, '', ['Supermarché']],
+  ['MU', 'Maurice', 'Afrique', 'MUR', 'fr', 'Port-Louis', -20.1609, 57.5012, '11328', ['Super U', 'Intermart', 'Winners', 'Jumbo']],
+  ['MW', 'Malawi', 'Afrique', 'MWK', 'en', 'Lilongwe', -13.9626, 33.7741, '', ['Shoprite', 'Sana', 'Chipiku']],
+  ['MZ', 'Mozambique', 'Afrique', 'MZN', 'pt', 'Maputo', -25.9692, 32.5732, '1100', ['Shoprite', 'Game', 'VIP']],
+  ['NA', 'Namibie', 'Afrique', 'NAD', 'en', 'Windhoek', -22.5609, 17.0658, '', ['Checkers', 'Pick n Pay', 'Shoprite', 'SPAR']],
+  ['NE', 'Niger', 'Afrique', 'XOF', 'fr', 'Niamey', 13.5116, 2.1254, '', ['Supermarché']],
+  ['NG', 'Nigeria', 'Afrique', 'NGN', 'en', 'Lagos', 6.5244, 3.3792, '100001', ['Shoprite', 'Ebeano', 'SPAR', 'Jendol', 'Justrite']],
+  ['RE', 'La Réunion', 'Afrique', 'EUR', 'fr', 'Saint-Denis', -20.8821, 55.4507, '97400', ['Carrefour', 'E.Leclerc', 'Super U', 'Run Market', 'Leader Price']],
+  ['RW', 'Rwanda', 'Afrique', 'RWF', 'fr', 'Kigali', -1.9441, 30.0619, '', ['Simba', 'Woodlands', 'Sawa Citi']],
+  ['SC', 'Seychelles', 'Afrique', 'SCR', 'fr', 'Victoria', -4.6191, 55.4513, '', ['STC', 'Hypermarket']],
+  ['SD', 'Soudan', 'Afrique', 'SDG', 'en', 'Khartoum', 15.5007, 32.5599, '', ['Supermarket']],
+  ['SL', 'Sierra Leone', 'Afrique', 'SLL', 'en', 'Freetown', 8.4657, -13.2317, '', ['Supermarket']],
+  ['SN', 'Sénégal', 'Afrique', 'XOF', 'fr', 'Dakar', 14.7167, -17.4677, '10000', ['Auchan', 'Carrefour', 'Casino', 'Utile', 'Supeco']],
+  ['SO', 'Somalie', 'Afrique', 'SOS', 'en', 'Mogadiscio', 2.0469, 45.3182, '', ['Supermarket']],
+  ['SS', 'Soudan du Sud', 'Afrique', 'SSP', 'en', 'Djouba', 4.8594, 31.5713, '', ['Supermarket']],
+  ['ST', 'Sao Tomé-et-Principe', 'Afrique', 'STN', 'pt', 'São Tomé', 0.3365, 6.7273, '', ['Supermercado']],
+  ['SZ', 'Eswatini', 'Afrique', 'SZL', 'en', 'Mbabane', -26.3054, 31.1367, 'H100', ['Shoprite', 'Pick n Pay']],
+  ['TD', 'Tchad', 'Afrique', 'XAF', 'fr', "N'Djamena", 12.1348, 15.0557, '', ['Supermarché']],
+  ['TG', 'Togo', 'Afrique', 'XOF', 'fr', 'Lomé', 6.1725, 1.2314, '', ['Ramco', 'Champion', 'Le Galion']],
+  ['TN', 'Tunisie', 'Afrique', 'TND', 'fr', 'Tunis', 36.8065, 10.1815, '1000', ['Carrefour', 'Géant', 'Monoprix', 'MG', 'Aziza']],
+  ['TZ', 'Tanzanie', 'Afrique', 'TZS', 'en', 'Dar es Salam', -6.7924, 39.2083, '11101', ['Shoppers', 'Nakumatt', 'Village']],
+  ['UG', 'Ouganda', 'Afrique', 'UGX', 'en', 'Kampala', 0.3476, 32.5825, '', ['Carrefour', 'Capital Shoppers', 'Quality']],
+  ['YT', 'Mayotte', 'Afrique', 'EUR', 'fr', 'Mamoudzou', -12.7806, 45.2279, '97600', ['Carrefour', 'Super U', 'Douka Be']],
+  ['ZA', 'Afrique du Sud', 'Afrique', 'ZAR', 'en', 'Johannesburg', -26.2041, 28.0473, '2001', ['Checkers', 'Shoprite', 'Pick n Pay', 'Woolworths', 'SPAR']],
+  ['ZM', 'Zambie', 'Afrique', 'ZMW', 'en', 'Lusaka', -15.3875, 28.3228, '10101', ['Shoprite', 'Pick n Pay', 'Choppies']],
+  ['ZW', 'Zimbabwe', 'Afrique', 'ZWL', 'en', 'Harare', -17.8252, 31.0335, '', ['OK', 'TM Pick n Pay', 'SPAR']],
+
+  // Asie & Moyen-Orient
+  ['AE', 'Émirats arabes unis', 'Asie & Moyen-Orient', 'AED', 'en', 'Dubaï', 25.2048, 55.2708, '', ['Carrefour', 'Lulu', 'Spinneys', 'Waitrose', 'Union Coop']],
+  ['AF', 'Afghanistan', 'Asie & Moyen-Orient', 'AFN', 'en', 'Kaboul', 34.5553, 69.2075, '1001', ['Supermarket']],
+  ['AM', 'Arménie', 'Asie & Moyen-Orient', 'AMD', 'en', 'Erevan', 40.1792, 44.4991, '0001', ['Yerevan City', 'SAS', 'Carrefour']],
+  ['AZ', 'Azerbaïdjan', 'Asie & Moyen-Orient', 'AZN', 'en', 'Bakou', 40.4093, 49.8671, 'AZ1000', ['Bravo', 'Araz', 'Oba', 'Bazarstore']],
+  ['BD', 'Bangladesh', 'Asie & Moyen-Orient', 'BDT', 'en', 'Dacca', 23.8103, 90.4125, '1000', ['Shwapno', 'Meena Bazar', 'Agora']],
+  ['BH', 'Bahreïn', 'Asie & Moyen-Orient', 'BHD', 'en', 'Manama', 26.2285, 50.586, '', ['Carrefour', 'Lulu', 'Al Jazira']],
+  ['BN', 'Brunei', 'Asie & Moyen-Orient', 'BND', 'en', 'Bandar Seri Begawan', 4.9031, 114.9398, 'BS8811', ['Hua Ho', 'Supa Save']],
+  ['BT', 'Bhoutan', 'Asie & Moyen-Orient', 'BTN', 'en', 'Thimphou', 27.4728, 89.639, '11001', ['Supermarket']],
+  ['CN', 'Chine', 'Asie & Moyen-Orient', 'CNY', 'en', 'Shanghai', 31.2304, 121.4737, '200000', ['Carrefour', 'Walmart', 'RT-Mart', 'Aldi', 'Costco']],
+  ['GE', 'Géorgie', 'Asie & Moyen-Orient', 'GEL', 'en', 'Tbilissi', 41.7151, 44.8271, '0105', ['Carrefour', 'Nikora', 'SPAR', 'Goodwill']],
+  ['HK', 'Hong Kong', 'Asie & Moyen-Orient', 'HKD', 'en', 'Hong Kong', 22.3193, 114.1694, '', ['Wellcome', 'PARKnSHOP', 'AEON', 'Don Don Donki']],
+  ['ID', 'Indonésie', 'Asie & Moyen-Orient', 'IDR', 'en', 'Jakarta', -6.2088, 106.8456, '10110', ['Indomaret', 'Alfamart', 'Super Indo', 'Transmart', 'Ranch Market']],
+  ['IL', 'Israël', 'Asie & Moyen-Orient', 'ILS', 'en', 'Tel Aviv', 32.0853, 34.7818, '61000', ['Shufersal', 'Rami Levy', 'Victory', 'Carrefour']],
+  ['IN', 'Inde', 'Asie & Moyen-Orient', 'INR', 'en', 'Mumbai', 19.076, 72.8777, '400001', ['DMart', 'Reliance Smart', 'Big Bazaar', 'More', 'SPAR']],
+  ['IQ', 'Irak', 'Asie & Moyen-Orient', 'IQD', 'en', 'Bagdad', 33.3152, 44.3661, '10001', ['Carrefour', 'Supermarket']],
+  ['IR', 'Iran', 'Asie & Moyen-Orient', 'IRR', 'en', 'Téhéran', 35.6892, 51.389, '11369', ['Hyperstar', 'Refah', 'Shahrvand']],
+  ['JO', 'Jordanie', 'Asie & Moyen-Orient', 'JOD', 'en', 'Amman', 31.9454, 35.9284, '11118', ['Carrefour', 'Cozmo', 'Safeway']],
+  ['JP', 'Japon', 'Asie & Moyen-Orient', 'JPY', 'en', 'Tokyo', 35.6762, 139.6503, '100-0001', ['AEON', 'Ito-Yokado', 'Life', 'Seiyu', 'Gyomu Super']],
+  ['KG', 'Kirghizistan', 'Asie & Moyen-Orient', 'KGS', 'en', 'Bichkek', 42.8746, 74.5698, '720001', ['Globus', 'Frunze', 'Narodny']],
+  ['KH', 'Cambodge', 'Asie & Moyen-Orient', 'KHR', 'en', 'Phnom Penh', 11.5564, 104.9282, '12000', ['AEON', 'Lucky', 'Makro']],
+  ['KR', 'Corée du Sud', 'Asie & Moyen-Orient', 'KRW', 'en', 'Séoul', 37.5665, 126.978, '04524', ['E-Mart', 'Homeplus', 'Lotte Mart', 'Costco']],
+  ['KW', 'Koweït', 'Asie & Moyen-Orient', 'KWD', 'en', 'Koweït', 29.3759, 47.9774, '13001', ['Carrefour', 'Lulu', 'Sultan Center']],
+  ['KZ', 'Kazakhstan', 'Asie & Moyen-Orient', 'KZT', 'en', 'Almaty', 43.2389, 76.8897, '050000', ['Magnum', 'Small', 'Galmart']],
+  ['LA', 'Laos', 'Asie & Moyen-Orient', 'LAK', 'en', 'Vientiane', 17.9757, 102.6331, '01000', ['Rimping', 'Big C']],
+  ['LB', 'Liban', 'Asie & Moyen-Orient', 'LBP', 'fr', 'Beyrouth', 33.8938, 35.5018, '', ['Spinneys', 'Carrefour', 'Charcutier Aoun']],
+  ['LK', 'Sri Lanka', 'Asie & Moyen-Orient', 'LKR', 'en', 'Colombo', 6.9271, 79.8612, '00100', ['Keells', 'Cargills', 'Arpico']],
+  ['MM', 'Myanmar', 'Asie & Moyen-Orient', 'MMK', 'en', 'Rangoun', 16.8409, 96.1735, '11181', ['City Mart', 'Makro']],
+  ['MN', 'Mongolie', 'Asie & Moyen-Orient', 'MNT', 'en', 'Oulan-Bator', 47.8864, 106.9057, '14200', ['E-Mart', 'Nomin', 'Sansar']],
+  ['MV', 'Maldives', 'Asie & Moyen-Orient', 'MVR', 'en', 'Malé', 4.1755, 73.5093, '20002', ['Redwave', 'STO']],
+  ['MY', 'Malaisie', 'Asie & Moyen-Orient', 'MYR', 'en', 'Kuala Lumpur', 3.139, 101.6869, '50050', ['AEON', 'Lotus’s', 'Giant', 'Jaya Grocer', 'Mydin']],
+  ['NP', 'Népal', 'Asie & Moyen-Orient', 'NPR', 'en', 'Katmandou', 27.7172, 85.324, '44600', ['Bhat-Bhateni', 'Big Mart']],
+  ['OM', 'Oman', 'Asie & Moyen-Orient', 'OMR', 'en', 'Mascate', 23.588, 58.3829, '100', ['Carrefour', 'Lulu', 'Nesto']],
+  ['PH', 'Philippines', 'Asie & Moyen-Orient', 'PHP', 'en', 'Manille', 14.5995, 120.9842, '1000', ['SM Supermarket', 'Puregold', 'Robinsons', 'S&R']],
+  ['PK', 'Pakistan', 'Asie & Moyen-Orient', 'PKR', 'en', 'Karachi', 24.8607, 67.0011, '74200', ['Carrefour', 'Imtiaz', 'Metro', 'Al-Fatah']],
+  ['QA', 'Qatar', 'Asie & Moyen-Orient', 'QAR', 'en', 'Doha', 25.2854, 51.531, '', ['Carrefour', 'Lulu', 'Monoprix', 'Al Meera']],
+  ['SA', 'Arabie saoudite', 'Asie & Moyen-Orient', 'SAR', 'en', 'Riyad', 24.7136, 46.6753, '11564', ['Carrefour', 'Lulu', 'Panda', 'Danube', 'Tamimi']],
+  ['SG', 'Singapour', 'Asie & Moyen-Orient', 'SGD', 'en', 'Singapour', 1.3521, 103.8198, '018989', ['FairPrice', 'Cold Storage', 'Giant', 'Sheng Siong']],
+  ['SY', 'Syrie', 'Asie & Moyen-Orient', 'SYP', 'en', 'Damas', 33.5138, 36.2765, '', ['Supermarket']],
+  ['TH', 'Thaïlande', 'Asie & Moyen-Orient', 'THB', 'en', 'Bangkok', 13.7563, 100.5018, '10200', ['Big C', 'Lotus’s', 'Tops', 'Makro', 'Villa Market']],
+  ['TJ', 'Tadjikistan', 'Asie & Moyen-Orient', 'TJS', 'en', 'Douchanbé', 38.5598, 68.787, '734000', ['Auchan', 'Paikar']],
+  ['TL', 'Timor oriental', 'Asie & Moyen-Orient', 'USD', 'pt', 'Dili', -8.5569, 125.5603, '', ['Lita', 'Leader']],
+  ['TM', 'Turkménistan', 'Asie & Moyen-Orient', 'TMT', 'en', 'Achgabat', 37.9601, 58.3261, '744000', ['Kamil Market']],
+  ['TW', 'Taïwan', 'Asie & Moyen-Orient', 'TWD', 'en', 'Taipei', 25.033, 121.5654, '100', ['Carrefour', 'PX Mart', 'RT-Mart', 'Costco']],
+  ['UZ', 'Ouzbékistan', 'Asie & Moyen-Orient', 'UZS', 'en', 'Tachkent', 41.2995, 69.2401, '100000', ['Korzinka', 'Makro', 'Havas']],
+  ['VN', 'Viêt Nam', 'Asie & Moyen-Orient', 'VND', 'en', 'Hô-Chi-Minh-Ville', 10.8231, 106.6297, '700000', ['WinMart', 'Co.opmart', 'GO!', 'AEON', 'Lotte Mart']],
+  ['YE', 'Yémen', 'Asie & Moyen-Orient', 'YER', 'en', 'Sanaa', 15.3694, 44.191, '', ['Supermarket']],
+
+  // Océanie
+  ['AU', 'Australie', 'Océanie', 'AUD', 'en', 'Sydney', -33.8688, 151.2093, '2000', ['Woolworths', 'Coles', 'Aldi', 'IGA', 'Costco']],
+  ['FJ', 'Fidji', 'Océanie', 'FJD', 'en', 'Suva', -18.1248, 178.4501, '', ['NewWorld', 'Extra', 'RB Patel']],
+  ['NC', 'Nouvelle-Calédonie', 'Océanie', 'XPF', 'fr', 'Nouméa', -22.2758, 166.458, '98800', ['Carrefour', 'Géant', 'Super U', 'Casino']],
+  ['NZ', 'Nouvelle-Zélande', 'Océanie', 'NZD', 'en', 'Auckland', -36.8485, 174.7633, '1010', ['Woolworths', 'PAK’nSAVE', 'New World', 'Four Square']],
+  ['PF', 'Polynésie française', 'Océanie', 'XPF', 'fr', 'Papeete', -17.5516, -149.5585, '98714', ['Carrefour', 'Hyper U', 'Champion', 'Easy Market']],
+  ['PG', 'Papouasie-Nouvelle-Guinée', 'Océanie', 'PGK', 'en', 'Port Moresby', -9.4438, 147.1803, '121', ['Stop & Shop', 'RH Hypermarket']],
+  ['SB', 'Îles Salomon', 'Océanie', 'SBD', 'en', 'Honiara', -9.4456, 159.9729, '', ['Supermarket']],
+  ['TO', 'Tonga', 'Océanie', 'TOP', 'en', "Nuku'alofa", -21.1393, -175.2049, '', ['Supermarket']],
+  ['VU', 'Vanuatu', 'Océanie', 'VUV', 'fr', 'Port-Vila', -17.7333, 168.3273, '', ['Au Bon Marché', 'Leader Price']],
+  ['WS', 'Samoa', 'Océanie', 'WST', 'en', 'Apia', -13.8507, -171.7514, '', ['Frankie', 'Farmer Joe']],
+];
+
+function buildWorldCountryConfig(tuple: WorldTuple): CountryConfig {
+  const [code, name, regionLabel, currency, language, city, lat, lng, postal, popularChains] = tuple;
+  return {
+    code,
+    name,
+    regionLabel,
+    flag: isoToFlag(code),
+    currency,
+    currencySymbol: getCurrencySymbol(currency),
+    rateFromEur: DEFAULT_CURRENCY_RATES_FROM_EUR[currency] || 1,
+    language,
+    postalLabel: postal ? 'Code postal / Ville' : 'Ville / Quartier',
+    postalPlaceholder: postal ? `Ex : ${postal}, ${city}...` : `Ex : ${city}...`,
+    postalHint: postal ? `${postal} ou nom de ville` : 'Nom de ville',
+    popularChains: popularChains.length > 0 ? popularChains : ['Supermarché'],
+    presets: [
+      {
+        code: postal || city,
+        label: city,
+        lat,
+        lng,
+      },
+    ],
+  };
+}
+
+export const SUPPORTED_COUNTRIES: CountryConfig[] = [
+  ...PRIORITY_COUNTRIES,
+  ...WORLD_COUNTRIES_DATA.map(buildWorldCountryConfig).sort((a, b) =>
+    a.name.localeCompare(b.name, 'fr')
+  ),
+];
+
+const COUNTRY_MAP = new Map<string, CountryConfig>(
+  SUPPORTED_COUNTRIES.map((c) => [c.code.toUpperCase(), c])
+);
+
+export function isValidCountryCode(code?: string | null): boolean {
+  if (!code) return false;
+  return COUNTRY_MAP.has(code.trim().toUpperCase());
+}
+
+export function getCountryDisplayName(code: string, lang: string = 'fr'): string {
+  const upper = (code || '').trim().toUpperCase();
+  try {
+    const displayNames = new Intl.DisplayNames([lang, 'fr', 'en'], { type: 'region' });
+    const localized = displayNames.of(upper);
+    if (localized && localized !== upper) return localized;
+  } catch {
+    // Fallback below
+  }
+  return COUNTRY_MAP.get(upper)?.name || upper;
+}
+
 export function getCountryConfig(code?: string): CountryConfig {
-  return (
-    SUPPORTED_COUNTRIES.find((c) => c.code === code) || SUPPORTED_COUNTRIES[0]
-  );
+  const upper = (code || 'FR').trim().toUpperCase();
+  const existing = COUNTRY_MAP.get(upper);
+  if (existing) return existing;
+
+  // Dynamic safe fallback for any valid ISO 3166-1 alpha-2 territory returned by GPS
+  if (/^[A-Z]{2}$/.test(upper)) {
+    const name = getCountryDisplayName(upper, 'fr');
+    return {
+      code: upper,
+      name,
+      regionLabel: 'Europe',
+      flag: isoToFlag(upper),
+      currency: 'USD',
+      currencySymbol: '$',
+      rateFromEur: DEFAULT_CURRENCY_RATES_FROM_EUR.USD || 1.08,
+      language: 'en',
+      postalLabel: 'Code postal / Ville',
+      postalPlaceholder: 'Ex : nom de ville ou code postal...',
+      postalHint: 'Ville ou code postal',
+      popularChains: ['Supermarket'],
+      presets: [{ code: name, label: name, lat: 48.8422, lng: 2.2997 }],
+    };
+  }
+
+  return PRIORITY_COUNTRIES[0];
 }

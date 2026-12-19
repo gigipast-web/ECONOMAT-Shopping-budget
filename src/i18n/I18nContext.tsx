@@ -1,5 +1,11 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
-import { CountryCode, getCountryConfig } from '../data/countries';
+import {
+  CountryCode,
+  getCountryConfig,
+  getCountryDisplayName,
+  getCurrencyFractionDigits,
+  getCurrencyRateFromEur,
+} from '../data/countries';
 import {
   AppLanguage,
   COUNTRY_NAMES_BY_LANG,
@@ -26,10 +32,37 @@ interface I18nContextValue {
 
 const I18nContext = createContext<I18nContextValue | null>(null);
 
+const PREFIX_CURRENCIES = new Set([
+  'USD', 'GBP', 'CAD', 'AUD', 'NZD', 'HKD', 'SGD', 'TWD', 'MXN', 'BRL', 'ARS', 'CLP', 'COP', 'JPY', 'CNY', 'KRW', 'INR', 'ILS', 'PHP', 'TRY', 'NGN', 'THB', 'VND',
+]);
+
+const RATES_CACHE_KEY = 'economat_fx_rates_eur_v1';
+const RATES_CACHE_TTL_MS = 12 * 60 * 60 * 1000;
+
 export const normalizeAppLanguage = (raw?: string | null): AppLanguage => {
   const candidate = (raw || 'fr').toLowerCase().slice(0, 2) as AppLanguage;
-  return SUPPORTED_LANGUAGES.some((l) => l.code === candidate) ? candidate : 'fr';
+  return SUPPORTED_LANGUAGES.some((l) => l.code === candidate) ? candidate : 'en';
 };
+
+function loadCachedLiveRates(): Record<string, number> | null {
+  try {
+    const raw = localStorage.getItem(RATES_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { savedAt?: number; rates?: Record<string, number> };
+    if (
+      parsed &&
+      typeof parsed.savedAt === 'number' &&
+      Date.now() - parsed.savedAt < RATES_CACHE_TTL_MS &&
+      parsed.rates &&
+      typeof parsed.rates === 'object'
+    ) {
+      return parsed.rates;
+    }
+  } catch {
+    // Ignore storage parse error
+  }
+  return null;
+}
 
 interface I18nProviderProps {
   countryCode: CountryCode;
@@ -48,6 +81,36 @@ export const I18nProvider: React.FC<I18nProviderProps> = ({
     return normalizeAppLanguage(getCountryConfig(countryCode).language);
   });
 
+  const [liveRates, setLiveRates] = useState<Record<string, number> | null>(() =>
+    typeof window !== 'undefined' ? loadCachedLiveRates() : null
+  );
+
+  // Refresh live EUR exchange rates in the background (non-blocking, cached 12h for offline mode)
+  useEffect(() => {
+    if (loadCachedLiveRates()) return;
+    let cancelled = false;
+    fetch('/api/currency/rates')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (cancelled || !data || !data.rates || typeof data.rates !== 'object') return;
+        setLiveRates(data.rates);
+        try {
+          localStorage.setItem(
+            RATES_CACHE_KEY,
+            JSON.stringify({ savedAt: Date.now(), rates: data.rates })
+          );
+        } catch {
+          // Ignore quota errors
+        }
+      })
+      .catch(() => {
+        // Keep built-in fallback rates
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const setLanguage = (nextLang: AppLanguage) => {
     const normalized = normalizeAppLanguage(nextLang);
     setLanguageState(normalized);
@@ -59,23 +122,25 @@ export const I18nProvider: React.FC<I18nProviderProps> = ({
   }, [language]);
 
   const countryCfg = getCountryConfig(countryCode);
+  const activeRate = getCurrencyRateFromEur(countryCfg.currency, liveRates);
 
   const value = useMemo<I18nContextValue>(() => {
+    const decimals = getCurrencyFractionDigits(countryCfg.currency);
+    const isPrefix = PREFIX_CURRENCIES.has(countryCfg.currency);
+
+    const wrapCurrency = (formatted: string) =>
+      isPrefix
+        ? `${countryCfg.currencySymbol}${formatted}`
+        : `${formatted} ${countryCfg.currencySymbol}`;
+
     const formatLocalAmount = (localAmount: number) => {
       const safeVal = Number.isFinite(localAmount) ? localAmount : 0;
       const formatted =
-        countryCfg.currency === 'NOK' || countryCfg.currency === 'SEK'
-          ? Math.round(safeVal).toString()
-          : safeVal.toFixed(2);
-      return countryCfg.currency === 'USD'
-        ? `$${formatted}`
-        : countryCfg.currency === 'GBP'
-        ? `£${formatted}`
-        : `${formatted} ${countryCfg.currencySymbol}`;
+        decimals === 0 ? Math.round(safeVal).toString() : safeVal.toFixed(decimals);
+      return wrapCurrency(formatted);
     };
 
-    const formatFromEur = (eurAmount: number) =>
-      formatLocalAmount(eurAmount * countryCfg.rateFromEur);
+    const formatFromEur = (eurAmount: number) => formatLocalAmount(eurAmount * activeRate);
 
     const formatComparableUnitLabel = (comparableUnit: string) =>
       comparableUnit.replace(/€/g, countryCfg.currencySymbol);
@@ -91,33 +156,32 @@ export const I18nProvider: React.FC<I18nProviderProps> = ({
       countryCode,
       setCountryCode,
       currencySymbol: countryCfg.currencySymbol,
-      rateFromEur: countryCfg.rateFromEur,
+      rateFromEur: activeRate,
       t: (key, vars) => translate(language, key, vars),
-      getCountryName: (code) =>
-        COUNTRY_NAMES_BY_LANG[language]?.[code] ||
-        COUNTRY_NAMES_BY_LANG.fr[code] ||
-        getCountryConfig(code).name,
+      getCountryName: (code) => {
+        const upper = (code || '').toUpperCase();
+        return (
+          COUNTRY_NAMES_BY_LANG[language]?.[upper] ||
+          getCountryDisplayName(upper, language) ||
+          getCountryConfig(upper).name
+        );
+      },
       formatFromEur,
       formatLocalAmount,
       formatRawAmount: (amount) => {
+        const safe = Number.isFinite(amount) ? amount : 0;
         const formatted =
-          countryCfg.currency === 'NOK' || countryCfg.currency === 'SEK'
-            ? amount % 1 === 0
-              ? amount.toString()
-              : amount.toFixed(0)
-            : amount % 1 === 0
-            ? amount.toString()
-            : amount.toFixed(2);
-        return countryCfg.currency === 'USD'
-          ? `$${formatted}`
-          : countryCfg.currency === 'GBP'
-          ? `£${formatted}`
-          : `${formatted} ${countryCfg.currencySymbol}`;
+          decimals === 0
+            ? Math.round(safe).toString()
+            : safe % 1 === 0
+            ? safe.toString()
+            : safe.toFixed(decimals);
+        return wrapCurrency(formatted);
       },
       formatUnitPriceFromEur,
       formatComparableUnitLabel,
     };
-  }, [language, countryCode, setCountryCode, countryCfg]);
+  }, [language, countryCode, setCountryCode, countryCfg, activeRate]);
 
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
 };

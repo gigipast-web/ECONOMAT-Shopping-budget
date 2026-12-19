@@ -109,6 +109,39 @@ function matchStoreBrand(name: string, brandRaw: string, shopType = 'supermarket
   if (lower.includes('meny')) return 'Meny';
   if (lower.includes('bunnpris')) return 'Bunnpris';
   if (lower.includes('joker')) return 'Joker';
+  if (lower.includes('loblaws')) return 'Loblaws';
+  if (lower.includes('sobeys')) return 'Sobeys';
+  if (/\biga\b/.test(lower)) return 'IGA';
+  if (/\bmetro\b/.test(lower)) return 'Metro';
+  if (lower.includes('soriana')) return 'Soriana';
+  if (lower.includes('chedraui')) return 'Chedraui';
+  if (lower.includes('marjane')) return 'Marjane';
+  if (lower.includes('aswak assalam')) return 'Aswak Assalam';
+  if (/\bbim\b/.test(lower)) return 'BIM';
+  if (lower.includes('shoprite')) return 'Shoprite';
+  if (lower.includes('pick n pay')) return 'Pick n Pay';
+  if (lower.includes('checkers')) return 'Checkers';
+  if (lower.includes('woolworths')) return 'Woolworths';
+  if (lower.includes('coles')) return 'Coles';
+  if (lower.includes('aeon')) return 'AEON';
+  if (lower.includes('ito-yokado')) return 'Ito-Yokado';
+  if (lower.includes('pão de açúcar') || lower.includes('pao de acucar')) return 'Pão de Açúcar';
+  if (lower.includes('atacadão') || lower.includes('atacadao')) return 'Atacadão';
+  if (lower.includes('assaí') || lower.includes('assai')) return 'Assaí';
+  if (lower.includes('éxito') || lower.includes('exito')) return 'Éxito';
+  if (lower.includes('coto')) return 'Coto';
+  if (lower.includes('spinneys')) return 'Spinneys';
+  if (lower.includes('lulu')) return 'Lulu';
+  if (lower.includes('fairprice')) return 'FairPrice';
+  if (lower.includes('dmart')) return 'DMart';
+  if (lower.includes('big c')) return 'Big C';
+  if (lower.includes('lotus')) return "Lotus's";
+  if (lower.includes('e-mart') || lower.includes('emart')) return 'E-Mart';
+  if (lower.includes('konzum')) return 'Konzum';
+  if (lower.includes('mercator')) return 'Mercator';
+  if (lower.includes('rimi')) return 'Rimi';
+  if (lower.includes('maxima')) return 'Maxima';
+  if (lower.includes('sklavenitis')) return 'Sklavenitis';
 
   if (shopType === 'supermarket' || shopType === 'hypermarket' || shopType === 'organic') {
     const clean = (brandRaw || name).split(/[-–,|]/)[0]?.trim();
@@ -435,7 +468,7 @@ export function useNearbyStores() {
 
         const reverseCountry = reverseGeo?.countryCode?.toUpperCase();
         const isSupportedReverseCountry = Boolean(
-          reverseCountry && SUPPORTED_COUNTRIES.some((c) => c.code === reverseCountry)
+          reverseCountry && /^[A-Z]{2}$/.test(reverseCountry)
         );
         const countryCode = isSupportedReverseCountry
           ? (reverseCountry as string)
@@ -500,8 +533,8 @@ export function useNearbyStores() {
     ): Promise<DetectionResult | null> => {
       const cleaned = postalCodeInput.trim();
       const countryCode = countryCodeInput.toUpperCase();
-      if (!cleaned || !/^[A-Za-z0-9\s-]{2,12}$/.test(cleaned)) {
-        setError('Veuillez saisir un code postal ou ZIP valide.');
+      if (!cleaned || cleaned.length < 2 || cleaned.length > 60) {
+        setError('Veuillez saisir un code postal ou un nom de ville valide.');
         return null;
       }
 
@@ -574,29 +607,44 @@ export function useNearbyStores() {
           }
         }
 
-        // Client fallback 2: Direct OpenStreetMap Nominatim lookup
+        // Client fallback 2: Direct OpenStreetMap Nominatim lookup (postal code or city name)
         if (!geoData) {
-          try {
-            const nomRes = await fetch(
-              `https://nominatim.openstreetmap.org/search?postalcode=${encodeURIComponent(
-                cleaned
-              )}&countrycodes=${encodeURIComponent(countryCode.toLowerCase())}&format=json&limit=1`
-            );
-            if (nomRes.ok) {
-              const nomData = await nomRes.json();
-              const first = Array.isArray(nomData) ? nomData[0] : null;
-              if (first?.lat && first?.lon) {
-                geoData = {
-                  postalCode: cleaned.toUpperCase(),
-                  city: (first.display_name || cleaned).split(',')[0]?.trim() || cleaned,
-                  countryCode,
-                  lat: parseFloat(first.lat),
-                  lng: parseFloat(first.lon),
-                };
+          const looksLikePostal = /^[\dA-Za-z\s-]{2,12}$/.test(cleaned) && /\d/.test(cleaned);
+          const attemptUrls = looksLikePostal
+            ? [
+                `https://nominatim.openstreetmap.org/search?postalcode=${encodeURIComponent(
+                  cleaned
+                )}&countrycodes=${encodeURIComponent(countryCode.toLowerCase())}&format=json&limit=1`,
+                `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(
+                  cleaned
+                )}&countrycodes=${encodeURIComponent(countryCode.toLowerCase())}&format=json&limit=1`,
+              ]
+            : [
+                `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(
+                  cleaned
+                )}&countrycodes=${encodeURIComponent(countryCode.toLowerCase())}&format=json&limit=1`,
+              ];
+
+          for (const url of attemptUrls) {
+            try {
+              const nomRes = await fetch(url);
+              if (nomRes.ok) {
+                const nomData = await nomRes.json();
+                const first = Array.isArray(nomData) ? nomData[0] : null;
+                if (first?.lat && first?.lon) {
+                  geoData = {
+                    postalCode: looksLikePostal ? cleaned.toUpperCase() : '',
+                    city: (first.display_name || cleaned).split(',')[0]?.trim() || cleaned,
+                    countryCode,
+                    lat: parseFloat(first.lat),
+                    lng: parseFloat(first.lon),
+                  };
+                  break;
+                }
               }
+            } catch {
+              // Try next fallback URL
             }
-          } catch {
-            // Fall through to error message
           }
         }
 

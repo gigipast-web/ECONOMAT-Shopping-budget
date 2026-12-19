@@ -21,7 +21,12 @@ import {
 } from 'lucide-react';
 import { GroundingSource, LocalPromoItem, StoreBrand, StoreInfo } from '../types';
 import { LatLngPoint } from '../hooks/useNearbyStores';
-import { CountryCode, SUPPORTED_COUNTRIES, getCountryConfig } from '../data/countries';
+import {
+  COUNTRY_REGIONS,
+  CountryCode,
+  SUPPORTED_COUNTRIES,
+  getCountryConfig,
+} from '../data/countries';
 import { useI18n } from '../i18n/I18nContext';
 import { detectUserCoordinates } from '../utils/geolocation';
 
@@ -584,8 +589,8 @@ export const NearbyStoresMapView: React.FC<NearbyStoresMapViewProps> = ({
     try {
       const located = await detectUserCoordinates();
       const targetCountry =
-        located.countryCode && SUPPORTED_COUNTRIES.some((c) => c.code === located.countryCode)
-          ? (located.countryCode as CountryCode)
+        located.countryCode && /^[A-Z]{2}$/i.test(located.countryCode)
+          ? (located.countryCode.toUpperCase() as CountryCode)
           : countryCode;
 
       await onDetectByCoordinates(located.lat, located.lng, radiusMeters, targetCountry, {
@@ -675,13 +680,21 @@ export const NearbyStoresMapView: React.FC<NearbyStoresMapViewProps> = ({
                 }
               }}
               aria-label={t('loc.countryLabel')}
-              className="pl-9 pr-3 py-2.5 text-xs font-bold rounded-xl border border-stone-200 bg-stone-50 text-stone-800 focus:outline-none focus:border-emerald-500 h-full"
+              className="pl-9 pr-3 py-2.5 text-xs font-bold rounded-xl border border-stone-200 bg-stone-50 text-stone-800 focus:outline-none focus:border-emerald-500 h-full max-w-[230px]"
             >
-              {SUPPORTED_COUNTRIES.map((c) => (
-                <option key={c.code} value={c.code}>
-                  {c.flag} {getCountryName(c.code)} ({c.currency})
-                </option>
-              ))}
+              {COUNTRY_REGIONS.map((region) => {
+                const list = SUPPORTED_COUNTRIES.filter((c) => c.regionLabel === region);
+                if (list.length === 0) return null;
+                return (
+                  <optgroup key={region} label={region}>
+                    {list.map((c) => (
+                      <option key={c.code} value={c.code}>
+                        {c.flag} {getCountryName(c.code)} ({c.currency})
+                      </option>
+                    ))}
+                  </optgroup>
+                );
+              })}
             </select>
           </div>
 
@@ -690,7 +703,7 @@ export const NearbyStoresMapView: React.FC<NearbyStoresMapViewProps> = ({
               <Search className="w-4 h-4 text-stone-400 absolute left-3.5 top-3" />
               <input
                 type="text"
-                maxLength={12}
+                maxLength={60}
                 value={postalInput}
                 onChange={(e) => setPostalInput(e.target.value)}
                 placeholder={countryCfg.postalPlaceholder}
