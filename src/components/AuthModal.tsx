@@ -33,7 +33,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   onAuthSuccess,
   initialSelectedTier = 'club_premium',
 }) => {
-  const { countryCode } = useI18n();
+  const { countryCode, t, formatFromEur } = useI18n();
   const availableStores: StoreBrand[] = getCountryConfig(countryCode).popularChains.slice(0, 5);
   const [mode, setMode] = useState<'register' | 'login'>(initialMode);
   const [isLoading, setIsLoading] = useState(false);
@@ -84,11 +84,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     setErrorMessage(null);
 
     if (!email || !email.includes('@')) {
-      setErrorMessage('Veuillez renseigner une adresse email valide.');
+      setErrorMessage(t('auth.errEmail'));
       return;
     }
     if (!firstName.trim()) {
-      setErrorMessage('Veuillez indiquer votre prénom.');
+      setErrorMessage(t('auth.errFirstName'));
       return;
     }
 
@@ -115,7 +115,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
       const data = await res.json();
       if (!res.ok) {
-        throw new Error(data.error || "Erreur lors de l'inscription");
+        throw new Error(data.error || t('auth.errRegister'));
       }
 
       onAuthSuccess(data.user, data.message);
@@ -155,7 +155,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     setErrorMessage(null);
 
     if (!email) {
-      setErrorMessage('Veuillez saisir votre email.');
+      setErrorMessage(t('auth.errEnterEmail'));
       return;
     }
 
@@ -170,13 +170,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
       const data = await res.json();
       if (!res.ok) {
-        throw new Error(data.error || 'Identifiants non reconnus.');
+        throw new Error(data.error || t('auth.errLogin'));
       }
 
       onAuthSuccess(data.user, data.message);
       onClose();
     } catch (err: any) {
-      setErrorMessage(err.message || 'Erreur de connexion.');
+      setErrorMessage(err.message || t('auth.errLogin'));
     } finally {
       setIsLoading(false);
     }
@@ -201,18 +201,17 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             />
             <div>
               <h2 className="text-lg font-black tracking-tight flex items-center gap-2">
-                {mode === 'register' ? 'Créer un compte Économat' : 'Se connecter à Économat'}
+                {mode === 'register' ? t('auth.createTitle') : t('auth.loginTitle')}
               </h2>
               <p className="text-xs text-emerald-100">
-                {mode === 'register'
-                  ? 'Rejoignez les milliers de ménages qui divisent leur budget courses.'
-                  : 'Retrouvez votre placard, vos recettes et vos comparatifs sauvegardés.'}
+                {mode === 'register' ? t('auth.createSub') : t('auth.loginSub')}
               </p>
             </div>
           </div>
           <button
             onClick={onClose}
             className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white transition"
+            aria-label={t('common.close')}
           >
             <X className="w-5 h-5" />
           </button>
@@ -232,7 +231,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 : 'border-transparent text-stone-500 hover:text-stone-800'
             }`}
           >
-            Nouveau membre ? S’inscrire
+            {t('auth.tabRegister')}
           </button>
           <button
             type="button"
@@ -246,7 +245,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 : 'border-transparent text-stone-500 hover:text-stone-800'
             }`}
           >
-            Déjà inscrit ? Se connecter
+            {t('auth.tabLogin')}
           </button>
         </div>
 
@@ -254,7 +253,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         <div className="px-6 pt-4 pb-1 flex flex-wrap items-center justify-between gap-2 text-xs bg-amber-50/70 border-b border-amber-200/60 text-amber-950">
           <span className="font-semibold flex items-center gap-1.5 text-[11px]">
             <Star className="w-3.5 h-3.5 text-amber-600 fill-amber-500" />
-            Accès démo instantané :
+            {t('auth.demoAccess')}
           </span>
           <div className="flex items-center gap-2">
             <button
@@ -269,7 +268,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               onClick={() => handleDemoSignIn(DEMO_FREE_USER)}
               className="px-2.5 py-1 rounded-md bg-white border border-stone-300 hover:bg-stone-100 font-medium text-stone-700 shadow-2xs transition text-[11px]"
             >
-              Julien (Gratuit)
+              {t('auth.demoFree')}
             </button>
           </div>
         </div>
@@ -289,7 +288,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-bold text-stone-700 mb-1">
-                    Prénom <span className="text-red-500">*</span>
+                    {t('profile.firstName')} <span className="text-red-500">*</span>
                   </label>
                   <div className="relative">
                     <User className="w-4 h-4 text-stone-400 absolute left-3 top-2.5" />
@@ -298,7 +297,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       required
                       value={firstName}
                       onChange={(e) => setFirstName(e.target.value)}
-                      placeholder="Ex: Camille"
+                      placeholder="Camille"
                       className="w-full pl-9 pr-3 py-2 text-sm rounded-xl border border-stone-200 focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-stone-50/50"
                     />
                   </div>
@@ -306,13 +305,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
                 <div>
                   <label className="block text-xs font-bold text-stone-700 mb-1">
-                    Nom
+                    {t('profile.lastName')}
                   </label>
                   <input
                     type="text"
                     value={lastName}
                     onChange={(e) => setLastName(e.target.value)}
-                    placeholder="Ex: Martin"
+                    placeholder="Martin"
                     className="w-full px-3 py-2 text-sm rounded-xl border border-stone-200 focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-stone-50/50"
                   />
                 </div>
@@ -320,7 +319,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
               <div>
                 <label className="block text-xs font-bold text-stone-700 mb-1">
-                  Adresse email <span className="text-red-500">*</span>
+                  {t('auth.email')} <span className="text-red-500">*</span>
                 </label>
                 <div className="relative">
                   <Mail className="w-4 h-4 text-stone-400 absolute left-3 top-2.5" />
@@ -329,7 +328,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     required
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="camille.martin@email.fr"
+                    placeholder="camille.martin@email.com"
                     className="w-full pl-9 pr-3 py-2 text-sm rounded-xl border border-stone-200 focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-stone-50/50"
                   />
                 </div>
@@ -337,7 +336,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
               <div>
                 <label className="block text-xs font-bold text-stone-700 mb-1">
-                  Mot de passe
+                  {t('auth.password')}
                 </label>
                 <div className="relative">
                   <Lock className="w-4 h-4 text-stone-400 absolute left-3 top-2.5" />
@@ -356,14 +355,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 <div>
                   <label className="block text-xs font-bold text-stone-700 mb-1 flex items-center gap-1">
                     <MapPin className="w-3.5 h-3.5 text-emerald-600" />
-                    Ville <span className="text-red-500">*</span>
+                    {t('profile.city')} <span className="text-red-500">*</span>
                   </label>
                   <input
                     type="text"
                     required
                     value={city}
                     onChange={(e) => setCity(e.target.value)}
-                    placeholder="Ex : Lyon, Rodez..."
+                    placeholder="Lyon, London..."
                     className="w-full px-3 py-2 text-sm rounded-xl border border-stone-200 focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-stone-50/50"
                   />
                 </div>
@@ -371,14 +370,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 <div>
                   <label className="block text-xs font-bold text-stone-700 mb-1 flex items-center gap-1">
                     <MapPin className="w-3.5 h-3.5 text-emerald-600" />
-                    Code postal
+                    {t('profile.postalCode')}
                   </label>
                   <input
                     type="text"
                     maxLength={10}
                     value={postalCode}
                     onChange={(e) => handlePostalChange(e.target.value)}
-                    placeholder="Ex : 12290"
+                    placeholder="75001 / 10001"
                     className="w-full px-3 py-2 text-sm rounded-xl border border-stone-200 focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-stone-50/50"
                   />
                 </div>
@@ -386,18 +385,18 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 <div>
                   <label className="block text-xs font-bold text-stone-700 mb-1 flex items-center gap-1">
                     <Users className="w-3.5 h-3.5 text-emerald-600" />
-                    Taille du foyer
+                    {t('profile.household')}
                   </label>
                   <select
                     value={householdSize}
                     onChange={(e) => setHouseholdSize(Number(e.target.value))}
                     className="w-full px-3 py-2 text-sm rounded-xl border border-stone-200 focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-white"
                   >
-                    <option value={1}>1 personne (Solo)</option>
-                    <option value={2}>2 personnes (Couple)</option>
-                    <option value={3}>3 personnes</option>
-                    <option value={4}>4 personnes (Famille)</option>
-                    <option value={5}>5 personnes et +</option>
+                    <option value={1}>{t('profile.hh1')}</option>
+                    <option value={2}>{t('profile.hh2')}</option>
+                    <option value={3}>{t('profile.hh3')}</option>
+                    <option value={4}>{t('profile.hh4')}</option>
+                    <option value={5}>{t('profile.hh5')}</option>
                   </select>
                 </div>
               </div>
@@ -405,7 +404,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               {/* Enseignes favorites */}
               <div>
                 <label className="block text-xs font-bold text-stone-700 mb-1.5">
-                  Vos magasins habituels :
+                  {t('auth.regularStores')}
                 </label>
                 <div className="flex flex-wrap gap-2">
                   {availableStores.map((s) => {
@@ -433,10 +432,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               <div className="pt-2 border-t border-stone-200">
                 <div className="flex items-center justify-between mb-2">
                   <label className="text-xs font-black text-stone-900">
-                    Formule d’adhésion :
+                    {t('auth.planLabel')}
                   </label>
                   <span className="text-[11px] text-emerald-700 font-semibold bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200">
-                    14 jours d’essai offert
+                    {t('auth.trialBadge')}
                   </span>
                 </div>
 
@@ -470,20 +469,20 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                             Économat Club Premium
                           </span>
                           <span className="text-[10px] bg-emerald-600 text-white font-bold px-1.5 py-0.2 rounded">
-                            Recommandé ⭐
+                            {t('auth.recommended')}
                           </span>
                         </div>
                         <p className="text-[11px] text-stone-600 mt-0.5">
-                          Panier multi-recettes illimité, IA anti-gaspillage, export vers vos Drives.
+                          {t('auth.clubDesc')}
                         </p>
                       </div>
                     </div>
                     <div className="text-right shrink-0 ml-2">
                       <div className="text-xs font-black text-emerald-800">
-                        {billingCycle === 'annual' ? '3,25 €/mois' : '4,99 €/mois'}
+                        {billingCycle === 'annual' ? formatFromEur(3.25) : formatFromEur(4.99)}/{t('profile.month')}
                       </div>
                       <div className="text-[10px] text-stone-500">
-                        {billingCycle === 'annual' ? '39 € / an' : 'Sans engagement'}
+                        {billingCycle === 'annual' ? `${formatFromEur(39)} / ${t('profile.year')}` : t('auth.noCommitment')}
                       </div>
                     </div>
                   </div>
@@ -513,16 +512,16 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       </div>
                       <div>
                         <span className="font-bold text-xs text-stone-900">
-                          Formule Découverte (Gratuit)
+                          {t('auth.freeTitle')}
                         </span>
                         <p className="text-[11px] text-stone-600 mt-0.5">
-                          Comparateur standard limité à 2 recettes simultanées.
+                          {t('auth.freeDesc')}
                         </p>
                       </div>
                     </div>
                     <div className="text-right shrink-0">
-                      <div className="text-xs font-black text-stone-900">0 €</div>
-                      <div className="text-[10px] text-stone-500">À vie</div>
+                      <div className="text-xs font-black text-stone-900">{formatFromEur(0)}</div>
+                      <div className="text-[10px] text-stone-500">{t('auth.lifetime')}</div>
                     </div>
                   </div>
                 </div>
@@ -535,30 +534,30 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-sm shadow-md transition flex items-center justify-center gap-2"
                 >
                   {isLoading ? (
-                    'Création du compte...'
+                    t('auth.creating')
                   ) : chosenTier === 'club_premium' ? (
                     <>
-                      <span>Activer mes 14 jours d’essai Club & M’inscrire</span>
+                      <span>{t('auth.ctaClub')}</span>
                       <ArrowRight className="w-4 h-4" />
                     </>
                   ) : (
                     <>
-                      <span>Créer mon compte gratuit</span>
+                      <span>{t('auth.ctaFree')}</span>
                       <ArrowRight className="w-4 h-4" />
                     </>
                   )}
                 </button>
               </div>
 
-              <div className="flex items-center justify-center gap-4 text-[11px] text-stone-500 pt-1">
+              <div className="flex items-center justify-center gap-4 text-[11px] text-stone-500 pt-1 flex-wrap">
                 <span className="flex items-center gap-1">
                   <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-                  Sans engagement
+                  {t('auth.noCommitment')}
                 </span>
                 <span>•</span>
-                <span>Résiliation en 1 clic</span>
+                <span>{t('auth.cancelAnytime')}</span>
                 <span>•</span>
-                <span>Données protégées RGPD</span>
+                <span>{t('auth.gdpr')}</span>
               </div>
             </form>
           ) : (
@@ -566,7 +565,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             <form onSubmit={handleLoginSubmit} className="space-y-4">
               <div>
                 <label className="block text-xs font-bold text-stone-700 mb-1">
-                  Adresse email
+                  {t('auth.email')}
                 </label>
                 <div className="relative">
                   <Mail className="w-4 h-4 text-stone-400 absolute left-3 top-2.5" />
@@ -575,7 +574,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     required
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="votre.email@exemple.fr"
+                    placeholder="name@example.com"
                     className="w-full pl-9 pr-3 py-2 text-sm rounded-xl border border-stone-200 focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-stone-50/50"
                   />
                 </div>
@@ -583,7 +582,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
               <div>
                 <label className="block text-xs font-bold text-stone-700 mb-1">
-                  Mot de passe
+                  {t('auth.password')}
                 </label>
                 <div className="relative">
                   <Lock className="w-4 h-4 text-stone-400 absolute left-3 top-2.5" />
@@ -603,7 +602,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   disabled={isLoading}
                   className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-sm shadow-md transition flex items-center justify-center gap-2"
                 >
-                  {isLoading ? 'Connexion en cours...' : 'Se connecter à mon compte'}
+                  {isLoading ? t('auth.loggingIn') : t('auth.submitLogin')}
                 </button>
               </div>
 
@@ -616,7 +615,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   }}
                   className="text-xs font-semibold text-emerald-700 hover:text-emerald-800 underline"
                 >
-                  Pas encore de compte ? Inscrivez-vous gratuitement
+                  {t('auth.noAccount')}
                 </button>
               </div>
             </form>

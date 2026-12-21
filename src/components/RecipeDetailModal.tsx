@@ -9,6 +9,8 @@ import {
   CheckCircle2,
   Package,
   Utensils,
+  Minus,
+  Plus,
 } from 'lucide-react';
 import { PantryItem, Recipe, UserEnergySettings } from '../types';
 import { calculateCookingCost } from '../utils/calculator';
@@ -98,6 +100,7 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
     };
   });
 
+  const cookingCostPerPerson = currentServings > 0 ? cookingCost.estimatedCost / currentServings : 0;
   const totalMealPortionWithCooking = totalPortionCost + cookingCost.estimatedCost;
   const costPerPerson = totalMealPortionWithCooking / currentServings;
 
@@ -147,7 +150,7 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div className="p-3 rounded-2xl bg-stone-50 border border-stone-200 text-center">
               <span className="text-[10px] font-semibold text-stone-500 uppercase block">
-                Préparation & Cuisson
+                {t('recipeDetail.prepAndCook')}
               </span>
               <div className="text-sm font-bold text-stone-900 flex items-center justify-center gap-1 mt-1">
                 <Clock className="w-4 h-4 text-stone-500" />
@@ -157,26 +160,29 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
 
             <div className="p-3 rounded-2xl bg-amber-50 border border-amber-200 text-center">
               <span className="text-[10px] font-semibold text-amber-800 uppercase block">
-                Énergie cuisson estimée
+                {t('recipeDetail.energyEst')}
               </span>
               <div className="text-sm font-bold text-amber-900 flex items-center justify-center gap-1 mt-1">
                 <Flame className="w-4 h-4 text-amber-600" />
                 {formatFromEur(cookingCost.estimatedCost)}
               </div>
+              <div className="text-[10px] font-semibold text-amber-700 mt-0.5 leading-tight">
+                {formatFromEur(cookingCostPerPerson)} {t('recipeDetail.perPersonShort')} · {t('recipeDetail.sharedCycle')}
+              </div>
             </div>
 
             <div className="p-3 rounded-2xl bg-emerald-50 border border-emerald-200 text-center">
               <span className="text-[10px] font-semibold text-emerald-800 uppercase block">
-                Coût réel / assiette
+                {t('recipeDetail.perServingCost')}
               </span>
               <div className="text-base font-black text-emerald-900 mt-1">
-                {formatFromEur(costPerPerson)} <span className="text-xs font-normal">/ pers</span>
+                {formatFromEur(costPerPerson)} <span className="text-xs font-normal">{t('recipeDetail.perPersonShort')}</span>
               </div>
             </div>
 
             <div className="p-3 rounded-2xl bg-stone-50 border border-stone-200 text-center">
               <span className="text-[10px] font-semibold text-stone-500 uppercase block">
-                Débours en caisse
+                {t('recipeDetail.cashCheckout')}
               </span>
               <div className="text-sm font-bold text-stone-900 mt-1">
                 ~{formatFromEur(totalCashCost)}
@@ -188,37 +194,60 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
           <div className="flex items-center justify-between p-4 bg-stone-50 rounded-2xl border border-stone-200">
             <div>
               <span className="font-bold text-xs text-stone-800 uppercase tracking-wider block">
-                Ajuster les portions
+                {t('recipeDetail.adjustServings')}
               </span>
               <span className="text-xs text-stone-500">
-                Les quantités et les coûts se recalculent immédiatement
+                {t('recipeDetail.adjustServingsHint')}
               </span>
             </div>
 
-            <div className="flex items-center gap-2">
-              {[2, 4, 6, 8].map((num) => (
+            <div className="flex items-center gap-2 flex-wrap justify-end">
+              <div className="flex items-center rounded-xl border border-stone-200 bg-white overflow-hidden">
                 <button
-                  key={num}
                   type="button"
-                  onClick={() => setCurrentServings(num)}
-                  className={`w-9 h-9 rounded-xl font-bold text-xs transition ${
-                    currentServings === num
-                      ? 'bg-emerald-600 text-white shadow-xs'
-                      : 'bg-white border border-stone-200 text-stone-700 hover:bg-stone-100'
-                  }`}
+                  onClick={() => setCurrentServings((s) => Math.max(1, s - 1))}
+                  aria-label={t('recipeDetail.removePerson')}
+                  className="w-8 h-9 flex items-center justify-center text-stone-600 hover:bg-stone-100 transition"
                 >
-                  {num}p
+                  <Minus className="w-3.5 h-3.5" />
                 </button>
-              ))}
+                <span className="w-9 text-center text-xs font-extrabold text-stone-900 tabular-nums">
+                  {currentServings}p
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setCurrentServings((s) => Math.min(20, s + 1))}
+                  aria-label={t('recipeDetail.addPerson')}
+                  className="w-8 h-9 flex items-center justify-center text-stone-600 hover:bg-stone-100 transition"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                </button>
+              </div>
+              <div className="flex items-center gap-1.5">
+                {[2, 4, 6, 8].map((num) => (
+                  <button
+                    key={num}
+                    type="button"
+                    onClick={() => setCurrentServings(num)}
+                    className={`w-9 h-9 rounded-xl font-bold text-xs transition ${
+                      currentServings === num
+                        ? 'bg-emerald-600 text-white shadow-xs'
+                        : 'bg-white border border-stone-200 text-stone-700 hover:bg-stone-100'
+                    }`}
+                  >
+                    {num}p
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
 
           {/* Ingredients list with pantry check */}
           <div className="space-y-3">
             <h3 className="text-xs font-bold uppercase tracking-wider text-stone-600 flex items-center justify-between">
-              <span>Ingrédients ({currentServings} personnes)</span>
+              <span>{t('recipeDetail.ingredientsTitle', { n: currentServings })}</span>
               <span className="text-[11px] text-emerald-700 font-medium">
-                Proratisé vs Débours caisse
+                {t('recipeDetail.proratedVsCash')}
               </span>
             </h3>
 
@@ -240,13 +269,15 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
                     )}
 
                     <div>
-                      <span className="font-bold text-stone-900">{ing.name}</span>
+                      <span className="font-bold text-stone-900">
+                        {localizedRecipe.ingredients[idx]?.name || ing.name}
+                      </span>
                       <span className="text-stone-500 ml-2">
                         {Math.round(ing.scaledQty * 10) / 10} {ing.unit}
                       </span>
                       {ing.inStock && (
                         <span className="ml-2 text-[10px] bg-emerald-100 text-emerald-800 font-semibold px-1.5 py-0.2 rounded">
-                          Déjà en stock ({formatFromEur(0)})
+                          {t('recipeDetail.inStock')} ({formatFromEur(0)})
                         </span>
                       )}
                     </div>
@@ -258,7 +289,7 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
                     </span>
                     {!ing.inStock && ing.cashCost > ing.portionCost && (
                       <span className="text-[10px] text-stone-400 block">
-                        (Paquet caisse : {formatFromEur(ing.cashCost)})
+                        ({t('recipeDetail.packCash')} : {formatFromEur(ing.cashCost)})
                       </span>
                     )}
                   </div>
@@ -270,10 +301,10 @@ export const RecipeDetailModal: React.FC<RecipeDetailModalProps> = ({
           {/* Cooking instructions */}
           <div className="space-y-3">
             <h3 className="text-xs font-bold uppercase tracking-wider text-stone-600">
-              Étapes de préparation
+              {t('recipeDetail.stepsTitle')}
             </h3>
             <ol className="space-y-2 text-xs text-stone-700 list-decimal pl-4">
-              {recipe.instructions.map((step, idx) => (
+              {localizedRecipe.instructions.map((step, idx) => (
                 <li key={idx} className="leading-relaxed">
                   {step}
                 </li>

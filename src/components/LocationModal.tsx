@@ -116,7 +116,7 @@ export const LocationModal: React.FC<LocationModalProps> = ({
     e.preventDefault();
     const cleaned = postalInput.trim();
     if (!cleaned || cleaned.length < 2) {
-      setLocalError(`Veuillez entrer un code postal ou une ville valide (${getCountryName(selectedCountry)}).`);
+      setLocalError(t('loc.errInvalidPostal', { country: getCountryName(selectedCountry) }));
       return;
     }
     setLocalError(null);
@@ -207,7 +207,7 @@ export const LocationModal: React.FC<LocationModalProps> = ({
               type="text"
               value={countrySearch}
               onChange={(e) => setCountrySearch(e.target.value)}
-              placeholder={`Rechercher parmi ${SUPPORTED_COUNTRIES.length} pays ou une devise (ex : Canada, Maroc, JPY, Brésil...)`}
+              placeholder={t('loc.searchCountryPlaceholder', { count: SUPPORTED_COUNTRIES.length })}
               className="w-full pl-8 pr-3 py-2 text-xs rounded-xl border border-stone-200 bg-stone-50 focus:bg-white focus:border-emerald-500 focus:outline-none"
             />
           </div>

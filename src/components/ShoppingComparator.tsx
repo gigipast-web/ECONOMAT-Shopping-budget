@@ -295,10 +295,10 @@ export const ShoppingComparator: React.FC<ShoppingComparatorProps> = ({
         <div className="bg-white rounded-2xl p-4 border border-stone-200 shadow-sm space-y-3">
           <div className="flex items-center justify-between text-xs">
             <span className="font-bold text-stone-700 uppercase tracking-wider">
-              Recettes incluses dans le panier :
+              {t('shop.includedRecipes')}
             </span>
             <span className="text-stone-500">
-              Ajustez le nombre de portions si besoin
+              {t('shop.adjustPortions')}
             </span>
           </div>
           <div className="flex flex-wrap gap-2.5">
@@ -334,7 +334,7 @@ export const ShoppingComparator: React.FC<ShoppingComparatorProps> = ({
                     type="button"
                     onClick={() => onRemoveRecipe(recipe.id)}
                     className="text-stone-400 hover:text-red-500 text-xs ml-1"
-                    title="Retirer du panier"
+                    title={t('shop.removeFromBasket')}
                   >
                     ×
                   </button>
@@ -353,10 +353,10 @@ export const ShoppingComparator: React.FC<ShoppingComparatorProps> = ({
           </div>
           <div className="max-w-md mx-auto">
             <h3 className="text-sm font-bold text-stone-900">
-              Aucune recette sélectionnée pour le panier
+              {t('shop.emptyTitle')}
             </h3>
             <p className="text-xs text-stone-500 mt-1">
-              Sélectionnez des recettes depuis l'onglet « Mes Recettes » ou le générateur pour comparer les magasins et les conditionnements.
+              {t('shop.emptySub')}
             </p>
           </div>
           <div className="pt-2 flex flex-wrap justify-center gap-2">
@@ -391,7 +391,7 @@ export const ShoppingComparator: React.FC<ShoppingComparatorProps> = ({
               }`}
             >
               <StoreIcon className="w-4 h-4 text-emerald-600" />
-              <span>Un seul magasin (Drive complet)</span>
+              <span>{t('shop.modeSingle')}</span>
             </button>
 
             <button
@@ -405,7 +405,7 @@ export const ShoppingComparator: React.FC<ShoppingComparatorProps> = ({
               }`}
             >
               <Sparkles className="w-4 h-4 text-amber-500" />
-              <span>Multi-Magasins (Waze du panier)</span>
+              <span>{t('shop.modeMulti')}</span>
             </button>
 
             <button
@@ -419,7 +419,7 @@ export const ShoppingComparator: React.FC<ShoppingComparatorProps> = ({
               }`}
             >
               <Scale className="w-4 h-4 text-blue-600" />
-              <span>Comparateur au kilo & Conditionnements</span>
+              <span>{t('shop.modeUnit')}</span>
             </button>
           </div>
 
@@ -465,7 +465,7 @@ export const ShoppingComparator: React.FC<ShoppingComparatorProps> = ({
                           </span>
                           {isCheapest && (
                             <span className="text-[9px] uppercase tracking-wider font-extrabold px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
-                              Moins cher
+                              {t('shop.cheapest')}
                             </span>
                           )}
                         </div>
@@ -476,7 +476,7 @@ export const ShoppingComparator: React.FC<ShoppingComparatorProps> = ({
                             {store.storeName} (
                             {store.distanceVerified !== false && store.distanceKm > 0
                               ? `${store.distanceKm} km`
-                              : 'hors rayon'}
+                              : t('shop.outOfRange')}
                             )
                           </span>
                         </div>
@@ -484,26 +484,36 @@ export const ShoppingComparator: React.FC<ShoppingComparatorProps> = ({
                         {/* Cost comparison: Cash checkout vs real recipe portion */}
                         <div className="space-y-2 pt-3 border-t border-stone-100">
                           <div className="flex justify-between items-baseline">
-                            <span className="text-xs text-stone-600">Débours en caisse :</span>
+                            <span className="text-xs text-stone-600">{t('shop.cashOut')}</span>
                             <span className="text-lg font-black text-stone-900">
                               {formatFromEur(store.totalCashCheckout)}
                             </span>
                           </div>
 
                           <div className="flex justify-between items-baseline">
-                            <span className="text-xs text-stone-500">Coût réel portions :</span>
+                            <span className="text-xs text-stone-500">{t('shop.realPortionCost')}</span>
                             <span className="text-sm font-bold text-emerald-700">
                               {formatFromEur(store.totalRecipeCost)}
                             </span>
                           </div>
 
-                          <div className="flex justify-between items-baseline text-stone-500 text-[11px]">
-                            <span>Énergie cuisson estimée :</span>
-                            <span>{formatFromEur(store.cookingEnergyCost)}</span>
+                          <div
+                            className="flex justify-between items-baseline text-stone-500 text-[11px] gap-2"
+                            title={t('shop.cookingEnergyTip')}
+                          >
+                            <span>{t('shop.cookingEnergyShared')}</span>
+                            <span className="text-right shrink-0">
+                              {formatFromEur(store.cookingEnergyCost)}
+                              {totalPeopleServed > 0 && (
+                                <span className="text-[10px] text-stone-400 ml-1">
+                                  ({formatFromEur(store.cookingEnergyCost / totalPeopleServed)}/p)
+                                </span>
+                              )}
+                            </span>
                           </div>
 
                           <div className="pt-2 border-t border-stone-100 flex justify-between items-baseline font-bold text-xs text-stone-900">
-                            <span>Coût total repas cuisiné :</span>
+                            <span>{t('shop.totalMealWithCook')}</span>
                             <span className="text-emerald-900">
                               {formatFromEur(store.totalMealCostWithCooking)}
                             </span>
@@ -514,11 +524,11 @@ export const ShoppingComparator: React.FC<ShoppingComparatorProps> = ({
                       <div className="mt-4 pt-3 border-t border-stone-100 flex items-center justify-between">
                         <span className="text-[11px] text-stone-400">
                           {store.itemsTotalCount === store.itemsAvailableCount
-                            ? 'Assortiment 100% complet'
-                            : `${store.itemsTotalCount - store.itemsAvailableCount} manquant`}
+                            ? t('shop.assortmentComplete')
+                            : t('shop.missingCount', { n: store.itemsTotalCount - store.itemsAvailableCount })}
                         </span>
                         <span className={`text-xs font-bold ${isSelected ? 'text-emerald-600' : 'text-stone-400'}`}>
-                          {isSelected ? 'Sélectionné' : 'Voir le détail →'}
+                          {isSelected ? t('shop.selected') : t('shop.seeDetail')}
                         </span>
                       </div>
                     </div>
@@ -532,10 +542,10 @@ export const ShoppingComparator: React.FC<ShoppingComparatorProps> = ({
                   <div>
                     <h3 className="font-extrabold text-base text-stone-900 flex items-center gap-2">
                       <StoreIcon className="w-4 h-4 text-emerald-600" />
-                      Panier détaillé chez {selectedStoreSummary.storeBrand}
+                      {t('shop.detailedBasketAt', { store: selectedStoreSummary.storeBrand })}
                     </h3>
                     <p className="text-xs text-stone-500">
-                      Conditionnements réels en rayon, prix au kilo et date de relevé
+                      {t('shop.detailedSub')}
                     </p>
                   </div>
                   <div className="flex items-center gap-4">
@@ -545,11 +555,11 @@ export const ShoppingComparator: React.FC<ShoppingComparatorProps> = ({
                       className="px-3.5 py-2 rounded-xl border border-stone-300 bg-white hover:bg-stone-50 text-stone-800 text-xs font-bold flex items-center gap-1.5 transition cursor-pointer"
                     >
                       <Printer className="w-3.5 h-3.5 text-emerald-700" />
-                      <span>Imprimer</span>
+                      <span>{t('common.print')}</span>
                     </button>
                     <div className="text-right">
                       <span className="text-xs text-stone-400 uppercase font-semibold">
-                        Total caisse :
+                        {t('shop.totalCheckoutLabel')}
                       </span>
                       <div className="text-lg font-black text-emerald-700">
                         {formatFromEur(selectedStoreSummary.totalCashCheckout)}
@@ -564,7 +574,7 @@ export const ShoppingComparator: React.FC<ShoppingComparatorProps> = ({
                     <div className="flex items-center gap-2 flex-wrap">
                       <Tag className="w-4 h-4 text-amber-600 shrink-0" />
                       <span className="font-extrabold text-xs sm:text-sm text-stone-900">
-                        Promos alimentaires du jour chez {selectedStoreSummary.storeBrand}
+                        {t('shop.dailyPromosAt', { store: selectedStoreSummary.storeBrand })}
                       </span>
                       {storePromoDate && (
                         <span className="text-[11px] text-stone-500">({storePromoDate})</span>
@@ -575,7 +585,7 @@ export const ShoppingComparator: React.FC<ShoppingComparatorProps> = ({
                       onClick={onOpenMap}
                       className="text-xs font-bold text-emerald-700 hover:text-emerald-800 inline-flex items-center gap-1 self-start sm:self-auto"
                     >
-                      <span>Voir tout sur la carte</span>
+                      <span>{t('shop.seeAllMap')}</span>
                       <ChevronRight className="w-3.5 h-3.5" />
                     </button>
                   </div>
@@ -584,7 +594,7 @@ export const ShoppingComparator: React.FC<ShoppingComparatorProps> = ({
                     <div className="flex items-center gap-2 text-xs text-stone-500 py-2">
                       <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-600" />
                       <span>
-                        Chargement des promos alimentaires du jour chez {selectedStoreSummary.storeBrand}...
+                        {t('shop.loadingPromos', { store: selectedStoreSummary.storeBrand })}
                       </span>
                     </div>
                   ) : storePromos.length > 0 ? (
@@ -625,7 +635,7 @@ export const ShoppingComparator: React.FC<ShoppingComparatorProps> = ({
                       </div>
                       {storePromoSources.length > 0 && (
                         <div className="flex flex-wrap items-center gap-2 text-[10px] text-stone-500">
-                          <span>Sources :</span>
+                          <span>{t('shop.sources')}</span>
                           {storePromoSources.slice(0, 3).map((src, i) => (
                             <a
                               key={`${src.url}-${i}`}
@@ -643,7 +653,7 @@ export const ShoppingComparator: React.FC<ShoppingComparatorProps> = ({
                     </>
                   ) : (
                     <p className="text-xs text-stone-500">
-                      Cliquez sur « Voir tout sur la carte » pour consulter ou actualiser les promos locales autour de votre zone.
+                      {t('shop.promosMapHint')}
                     </p>
                   )}
                 </div>
@@ -653,13 +663,13 @@ export const ShoppingComparator: React.FC<ShoppingComparatorProps> = ({
                   <table className="w-full text-left text-xs">
                     <thead>
                       <tr className="border-b border-stone-200 text-stone-500 font-semibold uppercase tracking-wider text-[10px]">
-                        <th className="py-2.5 px-2">Ingrédient requis</th>
-                        <th className="py-2.5 px-2">Produit proposé ({selectedStoreSummary.storeBrand})</th>
-                        <th className="py-2.5 px-2">Prix au kilo / unité</th>
-                        <th className="py-2.5 px-2">Relevé & Source</th>
-                        <th className="py-2.5 px-2 text-right">Conditionnement</th>
-                        <th className="py-2.5 px-2 text-right">Coût portion</th>
-                        <th className="py-2.5 px-2 text-right">Prix caisse</th>
+                        <th className="py-2.5 px-2">{t('shop.thIng')}</th>
+                        <th className="py-2.5 px-2">{t('shop.thProd', { store: selectedStoreSummary.storeBrand })}</th>
+                        <th className="py-2.5 px-2">{t('shop.thUnit')}</th>
+                        <th className="py-2.5 px-2">{t('shop.thSource')}</th>
+                        <th className="py-2.5 px-2 text-right">{t('shop.thPack')}</th>
+                        <th className="py-2.5 px-2 text-right">{t('shop.thPortion')}</th>
+                        <th className="py-2.5 px-2 text-right">{t('shop.thCash')}</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-stone-100">
@@ -682,7 +692,7 @@ export const ShoppingComparator: React.FC<ShoppingComparatorProps> = ({
                               <td colSpan={5} className="py-3 px-2 text-emerald-800 font-medium">
                                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-100 text-emerald-900 text-[11px] font-bold">
                                   <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700" />
-                                  Déjà en stock dans Mon Économat (Placard)
+                                  {t('shop.alreadyInPantryRow')}
                                 </span>
                               </td>
                               <td className="py-3 px-2 text-right font-bold text-emerald-700">
@@ -699,7 +709,7 @@ export const ShoppingComparator: React.FC<ShoppingComparatorProps> = ({
                                 {item.name} ({Math.round(item.netToBuy)} {item.unit})
                               </td>
                               <td colSpan={5} className="py-3 px-2 text-stone-400 italic">
-                                Produit équivalent de base
+                                {t('shop.equivProduct')}
                               </td>
                               <td className="py-3 px-2 text-right font-semibold text-stone-700">
                                 ~{formatFromEur(2)}
@@ -726,8 +736,8 @@ export const ShoppingComparator: React.FC<ShoppingComparatorProps> = ({
                             <td className="py-3 px-2">
                               <div className="font-bold text-stone-900">{item.name}</div>
                               <div className="text-[11px] text-stone-500">
-                                Requis : {Math.round(item.totalNeeded)} {item.unit}
-                                {item.inPantry > 0 && ` (-${item.inPantry} en stock)`}
+                                {t('shop.requiredLabel')} {Math.round(item.totalNeeded)} {item.unit}
+                                {item.inPantry > 0 && ` (-${item.inPantry})`}
                               </div>
                             </td>
 
@@ -740,7 +750,7 @@ export const ShoppingComparator: React.FC<ShoppingComparatorProps> = ({
                                 onClick={() => setInspectingIngredientKey(item.normalizedKey)}
                                 className="text-[11px] text-blue-600 hover:text-blue-800 font-semibold flex items-center gap-1 mt-0.5"
                               >
-                                Comparer les formats
+                                {t('shop.compareFormats')}
                                 <ChevronRight className="w-3 h-3" />
                               </button>
                             </td>
@@ -784,7 +794,7 @@ export const ShoppingComparator: React.FC<ShoppingComparatorProps> = ({
                               </div>
                               {packsNeeded > 1 && (
                                 <div className="text-[10px] text-stone-400">
-                                  ({packsNeeded} paquets)
+                                  ({packsNeeded} {t('shop.packs')})
                                 </div>
                               )}
                             </td>
@@ -807,31 +817,31 @@ export const ShoppingComparator: React.FC<ShoppingComparatorProps> = ({
                   <div className="space-y-1">
                     <span className="text-xs font-bold uppercase tracking-wider text-emerald-300 flex items-center gap-1.5">
                       <Car className="w-4 h-4" />
-                      Arbitrage économique & déplacement
+                      {t('shop.multiTitle')}
                     </span>
                     <h3 className="text-xl font-black">
-                      Panier Multi-Magasins : {formatFromEur(comparison.optimizedMultiStore.totalCashCheckout)}
+                      {t('shop.multiHeading')} {formatFromEur(comparison.optimizedMultiStore.totalCashCheckout)}
                     </h3>
                     <p className="text-xs text-emerald-100 max-w-xl">
-                      En achetant chaque ingrédient au magasin le moins cher de votre zone ({detectedCity || postalCode || 'locale'}), vous réalisez une économie directe. L’application vous indique si le déplacement en vaut la chandelle.
+                      {t('shop.multiDesc', { area: detectedCity || postalCode || '' })}
                     </p>
                   </div>
 
                   <div className="flex items-center gap-3 bg-emerald-800/80 p-3.5 rounded-xl border border-emerald-700 shrink-0">
                     <div className="text-right">
                       <div className="text-[11px] text-emerald-200 uppercase font-semibold">
-                        Économie potentielle :
+                        {t('shop.potentialSavings')}
                       </div>
                       <div className="text-2xl font-black text-emerald-300">
                         {comparison.optimizedMultiStore.savingsVsCheapestSingle > 0
                           ? `+${formatFromEur(comparison.optimizedMultiStore.savingsVsCheapestSingle)}`
-                          : 'Déjà optimal'}
+                          : t('shop.alreadyOptimal')}
                       </div>
                     </div>
                     <div className="h-8 w-px bg-emerald-700" />
                     <div>
                       <div className="text-[11px] text-emerald-200 uppercase font-semibold">
-                        Trajet additionnel :
+                        {t('shop.extraDistance')}
                       </div>
                       <div className="text-lg font-bold text-white">
                         ~{comparison.optimizedMultiStore.extraDistanceKm} km
@@ -844,10 +854,16 @@ export const ShoppingComparator: React.FC<ShoppingComparatorProps> = ({
                 <div className="mt-4 pt-3 border-t border-emerald-800/80 text-xs text-emerald-200 flex items-center gap-2">
                   <CheckCircle2 className="w-4 h-4 text-emerald-300 shrink-0" />
                   <span>
-                    <strong>Arbitrage Économat :</strong>{' '}
+                    <strong>{t('shop.adviceLabel')}</strong>{' '}
                     {comparison.optimizedMultiStore.savingsVsCheapestSingle > 3.0
-                      ? `L’économie de ${formatFromEur(comparison.optimizedMultiStore.savingsVsCheapestSingle)} compense largement le déplacement supplémentaire de ${comparison.optimizedMultiStore.extraDistanceKm} km.`
-                      : `L’économie est modeste (~${formatFromEur(comparison.optimizedMultiStore.savingsVsCheapestSingle)}). L’option « Un seul magasin » chez ${comparison.singleStores[0]?.storeBrand || activeCountryBrands[0] || ''} reste plus confortable.`}
+                      ? t('shop.adviceWorth', {
+                          savings: formatFromEur(comparison.optimizedMultiStore.savingsVsCheapestSingle),
+                          km: comparison.optimizedMultiStore.extraDistanceKm,
+                        })
+                      : t('shop.adviceStaySingle', {
+                          savings: formatFromEur(comparison.optimizedMultiStore.savingsVsCheapestSingle),
+                          store: comparison.singleStores[0]?.storeBrand || activeCountryBrands[0] || '',
+                        })}
                   </span>
                 </div>
               </div>
@@ -856,7 +872,7 @@ export const ShoppingComparator: React.FC<ShoppingComparatorProps> = ({
               <div className="space-y-4">
                 <div className="flex items-center justify-between gap-3">
                   <h3 className="text-xs font-bold uppercase tracking-wider text-stone-600">
-                    Votre feuille de route de courses :
+                    {t('shop.roadmapHeading')}
                   </h3>
                   <button
                     type="button"
@@ -864,7 +880,7 @@ export const ShoppingComparator: React.FC<ShoppingComparatorProps> = ({
                     className="px-3.5 py-1.5 rounded-xl border border-stone-300 bg-white hover:bg-stone-50 text-stone-800 text-xs font-bold flex items-center gap-1.5 transition cursor-pointer"
                   >
                     <Printer className="w-3.5 h-3.5 text-emerald-700" />
-                    <span>Imprimer la feuille de route</span>
+                    <span>{t('shop.printRoadmap')}</span>
                   </button>
                 </div>
 
@@ -910,8 +926,8 @@ export const ShoppingComparator: React.FC<ShoppingComparatorProps> = ({
                       </div>
 
                       <div className="mt-4 pt-3 border-t border-stone-100 text-[11px] text-stone-400 flex items-center justify-between">
-                        <span>{store.items.length} articles</span>
-                        <span className="text-emerald-700 font-semibold">À récupérer ici</span>
+                        <span>{t('shop.itemsCount', { n: store.items.length })}</span>
+                        <span className="text-emerald-700 font-semibold">{t('shop.pickHere')}</span>
                       </div>
                     </div>
                   ))}
@@ -927,13 +943,13 @@ export const ShoppingComparator: React.FC<ShoppingComparatorProps> = ({
                 <div className="space-y-1">
                   <span className="text-xs font-bold uppercase tracking-wider text-blue-300 flex items-center gap-1.5">
                     <Scale className="w-4 h-4" />
-                    Comparateur unitaire & conditionnements
+                    {t('shop.unitBadge')}
                   </span>
                   <h3 className="text-xl font-black">
-                    Prix au kilo ({currencySymbol}/kg) et formats de paquets
+                    {t('shop.unitHeading', { sym: currencySymbol })}
                   </h3>
                   <p className="text-xs text-blue-100 max-w-2xl">
-                    Acheter un paquet plus grand est-il toujours rentable ? Économat compare le coût unitaire au kilo ou au litre entre les formats 500g, 1kg, 2.5kg ou lots familiaux à travers toutes les enseignes.
+                    {t('shop.unitDesc')}
                   </p>
                 </div>
               </div>
@@ -973,18 +989,21 @@ export const ShoppingComparator: React.FC<ShoppingComparatorProps> = ({
                               {item.name}
                             </h4>
                             <span className="text-xs text-stone-500">
-                              (Besoin total : {item.totalNeeded} {item.unit})
+                              ({t('shop.totalNeed')} {item.totalNeeded} {item.unit})
                             </span>
                           </div>
                           <span className="text-[11px] text-stone-500">
-                            Catégorie : {productRef?.category || 'Épicerie'} • Unité de référence : {formatComparableUnitLabel(productRef?.comparableUnit || '€/kg')}
+                            {t('shop.catRefUnit', {
+                              cat: productRef?.category || '',
+                              unit: formatComparableUnitLabel(productRef?.comparableUnit || '€/kg'),
+                            })}
                           </span>
                         </div>
 
                         {priceDiffPercent > 10 && (
                           <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 px-3 py-1 rounded-xl text-xs font-bold flex items-center gap-1.5 shrink-0">
                             <Award className="w-4 h-4 text-emerald-600" />
-                            Jusqu'à -{priceDiffPercent}% au kilo selon le conditionnement
+                            {t('shop.upToMinus', { pct: priceDiffPercent })}
                           </div>
                         )}
                       </div>
@@ -1010,7 +1029,7 @@ export const ShoppingComparator: React.FC<ShoppingComparatorProps> = ({
                                   </span>
                                   {isBest && (
                                     <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-emerald-200 text-emerald-900 flex items-center gap-1">
-                                      🥇 Meilleur prix
+                                      {t('shop.bestPrice')}
                                     </span>
                                   )}
                                 </div>
@@ -1020,20 +1039,20 @@ export const ShoppingComparator: React.FC<ShoppingComparatorProps> = ({
                                 </div>
 
                                 <div className="text-[11px] text-stone-500">
-                                  Format : <strong>{offer.packagingQuantity} {offer.packagingUnit}</strong>
+                                  {t('shop.formatLabel')} <strong>{offer.packagingQuantity} {offer.packagingUnit}</strong>
                                 </div>
                               </div>
 
                               <div className="mt-3 pt-3 border-t border-stone-200/60 flex items-baseline justify-between">
                                 <div>
-                                  <span className="text-[10px] text-stone-500 block">Prix au kilo/l</span>
+                                  <span className="text-[10px] text-stone-500 block">{t('shop.unitPriceLabel')}</span>
                                   <span className={`text-base font-black ${isBest ? 'text-emerald-800' : 'text-stone-900'}`}>
                                     {formatUnitPriceFromEur(offer.pricePerComparableUnit, offer.comparableUnit)}
                                   </span>
                                 </div>
 
                                 <div className="text-right">
-                                  <span className="text-[10px] text-stone-400 block">Prix du paquet</span>
+                                  <span className="text-[10px] text-stone-400 block">{t('shop.packPriceLabel')}</span>
                                   <span className="text-xs font-bold text-stone-700">
                                     {formatFromEur(offer.price)}
                                   </span>
@@ -1055,10 +1074,10 @@ export const ShoppingComparator: React.FC<ShoppingComparatorProps> = ({
             <div className="bg-white rounded-2xl p-6 border border-stone-200 shadow-sm space-y-3">
               <div className="flex items-center gap-2 text-sm font-bold text-stone-900">
                 <Layers className="w-4 h-4 text-emerald-600" />
-                <span>Valorisation des restes & Achats malins (Anti-gaspillage)</span>
+                <span>{t('shop.wasteTitle')}</span>
               </div>
               <p className="text-xs text-stone-600">
-                Ces ingrédients achetés en paquet laisseront des surplus. Voici comment les cuisiner immédiatement sans rien gâcher :
+                {t('shop.wasteDesc')}
               </p>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
@@ -1076,11 +1095,11 @@ export const ShoppingComparator: React.FC<ShoppingComparatorProps> = ({
                         <div className="font-bold text-stone-900 flex items-center gap-1.5">
                           <span>{sug.ingredientName}</span>
                           <span className="text-[10px] text-amber-800 bg-amber-100 px-1.5 py-0.2 rounded font-semibold">
-                            Reste {sug.leftoverAmount}
+                            {t('shop.leftoverBadge')} {sug.leftoverAmount}
                           </span>
                         </div>
                         <div className="text-stone-500 text-[11px] mt-0.5">
-                          Recettes suggérées : {sug.suggestedRecipeTitles.join(', ')}
+                          {t('shop.suggestedRecipes')} {sug.suggestedRecipeTitles.join(', ')}
                         </div>
                       </div>
 
@@ -1090,7 +1109,7 @@ export const ShoppingComparator: React.FC<ShoppingComparatorProps> = ({
                           onClick={() => onAddRecipe(matchingRecipe.id)}
                           className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold shrink-0 shadow-xs"
                         >
-                          + Ajouter au menu
+                          {t('shop.addToMenu')}
                         </button>
                       )}
                     </div>
@@ -1116,7 +1135,9 @@ export const ShoppingComparator: React.FC<ShoppingComparatorProps> = ({
                     {activeInspectionProduct.displayName}
                   </h3>
                   <span className="text-xs text-stone-500">
-                    Comparatif des formats et prix au kilo ({formatComparableUnitLabel(activeInspectionProduct.comparableUnit)})
+                    {t('shop.inspectorSub', {
+                      unit: formatComparableUnitLabel(activeInspectionProduct.comparableUnit),
+                    })}
                   </span>
                 </div>
               </div>
@@ -1143,7 +1164,7 @@ export const ShoppingComparator: React.FC<ShoppingComparatorProps> = ({
                       </span>
                     </div>
                     <div className="text-stone-500 text-[11px] mt-0.5">
-                      Format : {offer.packagingQuantity} {offer.packagingUnit} • Source : {offer.source} ({offer.dateRecorded})
+                      {t('shop.formatLabel')} {offer.packagingQuantity} {offer.packagingUnit} • {t('shop.sourceShort')} {offer.source} ({offer.dateRecorded})
                     </div>
                   </div>
 
@@ -1152,7 +1173,7 @@ export const ShoppingComparator: React.FC<ShoppingComparatorProps> = ({
                       {formatUnitPriceFromEur(offer.pricePerComparableUnit, offer.comparableUnit)}
                     </div>
                     <div className="text-[11px] text-stone-500">
-                      Paquet : {formatFromEur(offer.price)}
+                      {t('shop.packShort')} {formatFromEur(offer.price)}
                     </div>
                   </div>
                 </div>
@@ -1164,7 +1185,7 @@ export const ShoppingComparator: React.FC<ShoppingComparatorProps> = ({
                 onClick={() => setInspectingIngredientKey(null)}
                 className="px-4 py-2 bg-stone-900 text-white rounded-xl text-xs font-bold"
               >
-                Fermer
+                {t('common.close')}
               </button>
             </div>
           </div>

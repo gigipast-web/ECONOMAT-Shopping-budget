@@ -98,15 +98,15 @@ export const PrintShoppingListModal: React.FC<PrintShoppingListModalProps> = ({
   const handleDownloadTxt = () => {
     const lines: string[] = [];
     lines.push('==================================================');
-    lines.push("ÉCONOMAT — Une appli de L'ESCAPADE DE JOS");
+    lines.push(`ÉCONOMAT — ${t('print.appBy')}`);
     lines.push(title);
     if (subtitle) lines.push(subtitle);
-    lines.push(`Date : ${todayFormatted}`);
+    lines.push(`${t('print.txtDate')} : ${todayFormatted}`);
     lines.push('==================================================');
     lines.push('');
 
     if (meals.length > 0) {
-      lines.push('MENU DE LA SEMAINE :');
+      lines.push(t('print.txtMenu'));
       meals.forEach((m) => {
         const prefix = m.label ? `${m.label} : ` : '- ';
         const serv = m.servings ? ` (${m.servings} pers.)` : '';
@@ -116,17 +116,17 @@ export const PrintShoppingListModal: React.FC<PrintShoppingListModalProps> = ({
     }
 
     if (multiStoreGroups && multiStoreGroups.length > 0) {
-      lines.push('LISTE DE COURSES PAR MAGASIN :');
+      lines.push(t('print.txtByStore'));
       multiStoreGroups.forEach((group) => {
-        lines.push(`\n[ ${group.storeBrand} — ${group.storeName} | Sous-total : ${formatPrice(group.subtotal)} ]`);
+        lines.push(`\n[ ${group.storeBrand} — ${group.storeName} | ${t('print.subtotal')} : ${formatPrice(group.subtotal)} ]`);
         group.items.forEach((it) => {
           lines.push(`  [ ] ${it.ingredientName} (${it.productName}) — ${formatPrice(it.price)}`);
         });
       });
     } else {
-      lines.push('ARTICLES À ACHETER :');
+      lines.push(t('print.txtToBuy'));
       if (itemsToBuy.length === 0) {
-        lines.push('  Tous les ingrédients sont déjà dans votre placard !');
+        lines.push(`  ${t('print.allInPantry')}`);
       } else {
         itemsToBuy.forEach((item) => {
           const prod = item.productLabel ? ` | ${item.productLabel}` : '';
@@ -138,7 +138,7 @@ export const PrintShoppingListModal: React.FC<PrintShoppingListModalProps> = ({
 
     if (itemsInPantry.length > 0) {
       lines.push('');
-      lines.push('DÉJÀ EN STOCK DANS MON ÉCONOMAT (PLACARD) :');
+      lines.push(t('print.txtInPantry'));
       itemsInPantry.forEach((p) => {
         lines.push(`[x] ${p.name} (${p.quantityLabel})`);
       });
@@ -146,7 +146,7 @@ export const PrintShoppingListModal: React.FC<PrintShoppingListModalProps> = ({
 
     if (estimatedTotal !== undefined) {
       lines.push('');
-      lines.push(`TOTAL ESTIMÉ EN CAISSE : ${formatPrice(estimatedTotal)}`);
+      lines.push(`${t('print.txtTotal')} : ${formatPrice(estimatedTotal)}`);
     }
 
     const blob = new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8' });
@@ -176,9 +176,9 @@ export const PrintShoppingListModal: React.FC<PrintShoppingListModalProps> = ({
           <div className="flex items-center gap-2.5">
             <Printer className="w-5 h-5 text-amber-300" />
             <div>
-              <h2 className="text-sm font-extrabold">Aperçu avant impression</h2>
+              <h2 className="text-sm font-extrabold">{t('print.previewTitle')}</h2>
               <p className="text-[11px] text-emerald-100">
-                Mise en page optimisée A4 pour papier ou enregistrement PDF
+                {t('print.previewSub')}
               </p>
             </div>
           </div>
@@ -190,7 +190,7 @@ export const PrintShoppingListModal: React.FC<PrintShoppingListModalProps> = ({
               className="px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-white text-xs font-bold flex items-center gap-1.5 transition cursor-pointer"
             >
               {downloadedTxt ? <Check className="w-3.5 h-3.5 text-amber-300" /> : <Download className="w-3.5 h-3.5" />}
-              <span>{downloadedTxt ? 'Fichier prêt' : 'Télécharger (.txt)'}</span>
+              <span>{downloadedTxt ? t('print.fileReady') : t('print.downloadTxt')}</span>
             </button>
 
             <button
@@ -228,7 +228,7 @@ export const PrintShoppingListModal: React.FC<PrintShoppingListModalProps> = ({
                 <div className="flex items-center gap-2 flex-wrap">
                   <span className="font-black text-lg tracking-tight text-stone-900">ÉCONOMAT</span>
                   <span className="text-[11px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
-                    Une appli de L&apos;ESCAPADE DE JOS
+                    {t('print.appBy')}
                   </span>
                 </div>
                 <h1 className="text-xl font-black text-emerald-900 mt-0.5">{title}</h1>
@@ -251,7 +251,7 @@ export const PrintShoppingListModal: React.FC<PrintShoppingListModalProps> = ({
             <div className="bg-stone-50 border border-stone-200 rounded-xl p-4 print:bg-white print:border-stone-300">
               <h3 className="text-xs font-extrabold uppercase tracking-wider text-stone-700 flex items-center gap-1.5 mb-2.5">
                 <Utensils className="w-3.5 h-3.5 text-emerald-700" />
-                Repas prévus cette semaine ({meals.length})
+                {t('print.plannedMeals', { n: meals.length })}
               </h3>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1.5 text-xs">
                 {meals.map((meal, idx) => (
@@ -274,7 +274,7 @@ export const PrintShoppingListModal: React.FC<PrintShoppingListModalProps> = ({
             <div className="space-y-4">
               <h3 className="text-xs font-extrabold uppercase tracking-wider text-stone-700 flex items-center gap-1.5">
                 <ShoppingBag className="w-3.5 h-3.5 text-emerald-700" />
-                Feuille de route par enseigne
+                {t('print.roadmapByStore')}
               </h3>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 print:grid-cols-2">
@@ -338,7 +338,7 @@ export const PrintShoppingListModal: React.FC<PrintShoppingListModalProps> = ({
 
               {itemsToBuy.length === 0 ? (
                 <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 font-semibold">
-                  Tous les ingrédients nécessaires sont déjà disponibles dans votre Économat (placard) !
+                  {t('print.allInPantry')}
                 </div>
               ) : (
                 <div className="border border-stone-300 rounded-xl divide-y divide-stone-200">
@@ -416,8 +416,8 @@ export const PrintShoppingListModal: React.FC<PrintShoppingListModalProps> = ({
 
           {/* Print footer */}
           <div className="pt-3 border-t border-stone-200 text-[10px] text-stone-400 flex items-center justify-between">
-            <span>Économat — Le Waze du panier de courses • L&apos;ESCAPADE DE JOS</span>
-            <span>Bonnes courses !</span>
+            <span>{t('print.footerBrand')} • L&apos;ESCAPADE DE JOS</span>
+            <span>{t('print.happyShopping')}</span>
           </div>
         </div>
       </div>

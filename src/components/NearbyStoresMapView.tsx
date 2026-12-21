@@ -233,6 +233,7 @@ const OsmInteractiveMap: React.FC<OsmInteractiveMapProps> = ({
   postalCode,
   onSelectStore,
 }) => {
+  const { t } = useI18n();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const layerGroupRef = useRef<L.LayerGroup | null>(null);
@@ -306,7 +307,7 @@ const OsmInteractiveMap: React.FC<OsmInteractiveMapProps> = ({
       zIndexOffset: 200,
     });
     centerMarker.bindTooltip(
-      `Votre zone : ${city || postalCode || 'Ma position'}`,
+      t('map.yourZoneTooltip', { label: city || postalCode || t('map.myPosition') }),
       { direction: 'top', offset: [0, -10] }
     );
     centerMarker.addTo(layerGroup);
@@ -327,7 +328,7 @@ const OsmInteractiveMap: React.FC<OsmInteractiveMapProps> = ({
       });
       marker.addTo(layerGroup);
     });
-  }, [center.lat, center.lng, city, postalCode, stores, selectedStore?.id, onSelectStore]);
+  }, [center.lat, center.lng, city, postalCode, stores, selectedStore?.id, onSelectStore, t]);
 
   // Smooth flyTo when user selects a store from list
   useEffect(() => {
@@ -526,7 +527,7 @@ export const NearbyStoresMapView: React.FC<NearbyStoresMapViewProps> = ({
         const res = await fetch(`/api/promos/store?${params.toString()}`);
         const data = await res.json();
         if (!res.ok) {
-          throw new Error(data?.error || 'Erreur lors du chargement des promos du jour.');
+          throw new Error(data?.error || t('map.errStorePromosLoad'));
         }
 
         const nextPromos: LocalPromoItem[] = Array.isArray(data.promos) ? data.promos : [];
@@ -555,13 +556,13 @@ export const NearbyStoresMapView: React.FC<NearbyStoresMapViewProps> = ({
         setStorePromosError(
           err instanceof Error
             ? err.message
-            : 'Impossible de charger les promotions du jour pour ce magasin.'
+            : t('map.errStorePromosGeneric')
         );
       } finally {
         setIsLoadingStorePromos(false);
       }
     },
-    [city, countryCfg.currency, countryCode, postalCode]
+    [city, countryCfg.currency, countryCode, postalCode, t]
   );
 
   useEffect(() => {
@@ -600,16 +601,17 @@ export const NearbyStoresMapView: React.FC<NearbyStoresMapViewProps> = ({
       });
 
       if (located.source === 'ip') {
+        const locLabel = `${located.city || ''}${located.postalCode ? ` ${located.postalCode}` : ''}`.trim();
         setGpsStatus({
           tone: 'info',
-          text: located.city
-            ? `Position approximative détectée via votre connexion (${located.city}${located.postalCode ? ` ${located.postalCode}` : ''}). Vous pouvez affiner avec votre code postal.`
-            : 'Position approximative détectée via votre connexion. Vous pouvez affiner avec votre code postal.',
+          text: locLabel
+            ? t('map.gpsIpCity', { loc: locLabel })
+            : t('map.gpsIpGeneric'),
         });
       } else {
         setGpsStatus({
           tone: 'success',
-          text: 'Position GPS détectée avec succès.',
+          text: t('map.gpsSuccess'),
         });
       }
     } catch (err) {
@@ -618,7 +620,7 @@ export const NearbyStoresMapView: React.FC<NearbyStoresMapViewProps> = ({
         text:
           err instanceof Error
             ? err.message
-            : 'Impossible d’obtenir votre position GPS. Essayez avec votre code postal.',
+            : t('map.gpsError'),
       });
     } finally {
       setIsLocatingGps(false);
@@ -646,7 +648,7 @@ export const NearbyStoresMapView: React.FC<NearbyStoresMapViewProps> = ({
                 ? postalCode
                   ? `${city} (${postalCode})`
                   : city
-                : postalCode || 'Choisissez votre zone'}
+                : postalCode || t('map.chooseZone')}
             </h1>
             <p className="text-xs sm:text-sm text-stone-600 max-w-2xl">
               {t('map.subtitle')}
@@ -717,7 +719,7 @@ export const NearbyStoresMapView: React.FC<NearbyStoresMapViewProps> = ({
                 setSelectedStore(null);
                 onRadiusChange(Number(e.target.value));
               }}
-              aria-label="Radius"
+              aria-label={t('map.radiusAria')}
               className="px-3 py-2.5 text-xs font-bold rounded-xl border border-stone-200 bg-stone-50 text-stone-700 focus:outline-none"
             >
               <option value={2000}>2 km</option>
@@ -817,14 +819,17 @@ export const NearbyStoresMapView: React.FC<NearbyStoresMapViewProps> = ({
           <div className="flex items-center justify-between text-xs px-1">
             <span className="font-extrabold text-stone-800 flex items-center gap-1.5">
               <StoreIcon className="w-4 h-4 text-emerald-600" />
-              Carte interactive OpenStreetMap
+              {t('map.osmTitle')}
             </span>
             <span className="text-stone-500">
               {isDetecting
                 ? t('map.detecting')
                 : allDetectedStores.length > 0
-                ? `${allDetectedStores.length} magasin(s) détecté(s) (rayon ${Math.round(radiusMeters / 1000)} km)`
-                : `Cliquez sur « Rechercher » ou « GPS » (rayon ${Math.round(radiusMeters / 1000)} km)`}
+                ? t('map.detectedRadius', {
+                    count: allDetectedStores.length,
+                    km: Math.round(radiusMeters / 1000),
+                  })
+                : t('map.emptyHint', { km: Math.round(radiusMeters / 1000) })}
             </span>
           </div>
 
@@ -854,13 +859,13 @@ export const NearbyStoresMapView: React.FC<NearbyStoresMapViewProps> = ({
                     <span className="text-xs font-extrabold text-emerald-700">
                       {selectedStore.distanceVerified !== false && selectedStore.distanceKm > 0
                         ? `${selectedStore.distanceKm} km`
-                        : 'Hors rayon'}
+                        : t('map.outOfRange')}
                     </span>
                   </div>
                   <button
                     type="button"
                     onClick={() => setSelectedStore(null)}
-                    aria-label="Fermer"
+                    aria-label={t('map.closeLabel')}
                     className="text-stone-400 hover:text-stone-700 p-0.5"
                   >
                     <X className="w-4 h-4" />
@@ -892,8 +897,8 @@ export const NearbyStoresMapView: React.FC<NearbyStoresMapViewProps> = ({
                     <Tag className="w-3 h-3" />
                     <span>
                       {isLoadingStorePromos
-                        ? 'Promos...'
-                        : `Promos (${storeDailyPromos.length}) ↓`}
+                        ? t('map.promosLoadingShort')
+                        : t('map.promosCountArrow', { count: storeDailyPromos.length })}
                     </span>
                   </button>
 
@@ -921,7 +926,7 @@ export const NearbyStoresMapView: React.FC<NearbyStoresMapViewProps> = ({
               {t('map.detectedStores', { count: filteredStores.length })}
             </h2>
             <p className="text-[11px] text-stone-500">
-              Distances à vol d’oiseau depuis {city || postalCode || 'votre position'}
+              {t('map.straightLineDesc', { place: city || postalCode || t('map.yourPosition') })}
               {city && postalCode ? ` (${postalCode})` : ''}
             </p>
           </div>
@@ -950,7 +955,7 @@ export const NearbyStoresMapView: React.FC<NearbyStoresMapViewProps> = ({
                       </span>
                       {store.hasDrive && (
                         <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">
-                          Drive / Pickup
+                          {t('map.drivePickup')}
                         </span>
                       )}
                       {store.source === 'openstreetmap' && (
@@ -974,7 +979,7 @@ export const NearbyStoresMapView: React.FC<NearbyStoresMapViewProps> = ({
                         }`}
                       >
                         <Tag className="w-3 h-3" />
-                        {isSelected ? 'Promos du jour affichées ↓' : 'Promos du jour →'}
+                        {isSelected ? t('map.dailyPromosShown') : t('map.dailyPromosView')}
                       </span>
                       {store.googleMapsUri && (
                         <a
@@ -995,7 +1000,7 @@ export const NearbyStoresMapView: React.FC<NearbyStoresMapViewProps> = ({
                     <div className="text-sm font-black text-emerald-700">
                       {store.distanceVerified !== false && store.distanceKm > 0
                         ? `${store.distanceKm} km`
-                        : 'Hors rayon'}
+                        : t('map.outOfRange')}
                     </div>
                     <div className="text-[10px] text-stone-400">{store.type}</div>
                   </div>
@@ -1025,16 +1030,16 @@ export const NearbyStoresMapView: React.FC<NearbyStoresMapViewProps> = ({
                   </span>
                   <h2 className="font-extrabold text-base sm:text-lg text-stone-900 flex items-center gap-1.5">
                     <Tag className="w-4 h-4 text-amber-600" />
-                    <span>Promos alimentaires du jour — {selectedStore.name}</span>
+                    <span>{t('map.dailyFoodPromosHeading', { name: selectedStore.name })}</span>
                   </h2>
                 </div>
                 <p className="text-xs text-stone-500 flex items-center gap-2 flex-wrap">
                   <span className="inline-flex items-center gap-1">
                     <Calendar className="w-3.5 h-3.5 text-emerald-600" />
-                    {storePromosDateLabel || 'Offres du jour'}
+                    {storePromosDateLabel || t('map.todayOffers')}
                   </span>
                   {selectedStore.distanceVerified !== false && selectedStore.distanceKm > 0 && (
-                    <span>• À {selectedStore.distanceKm} km</span>
+                    <span>• {t('map.distanceAt', { km: selectedStore.distanceKm })}</span>
                   )}
                   {selectedStore.city && <span>• {selectedStore.city}</span>}
                 </p>
@@ -1050,14 +1055,14 @@ export const NearbyStoresMapView: React.FC<NearbyStoresMapViewProps> = ({
                   <RefreshCw
                     className={`w-3.5 h-3.5 ${isLoadingStorePromos ? 'animate-spin' : ''}`}
                   />
-                  <span>Actualiser</span>
+                  <span>{t('map.refresh')}</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setSelectedStore(null)}
                   className="px-3 py-1.5 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 font-bold text-xs transition"
                 >
-                  Toutes les enseignes
+                  {t('map.allChains')}
                 </button>
               </div>
             </div>
@@ -1066,7 +1071,7 @@ export const NearbyStoresMapView: React.FC<NearbyStoresMapViewProps> = ({
               <div className="py-10 flex items-center justify-center gap-2 text-xs text-stone-600">
                 <Loader2 className="w-4 h-4 animate-spin text-emerald-600" />
                 <span>
-                  Recherche des promotions alimentaires du jour chez {selectedStore.brand}...
+                  {t('map.searchingStorePromos', { brand: selectedStore.brand })}
                 </span>
               </div>
             ) : (
@@ -1139,13 +1144,13 @@ export const NearbyStoresMapView: React.FC<NearbyStoresMapViewProps> = ({
                   </div>
                 ) : (
                   <div className="py-8 text-center text-xs text-stone-500">
-                    Aucune promotion alimentaire spécifique remontée pour le moment pour ce magasin.
+                    {t('map.noStorePromos')}
                   </div>
                 )}
 
                 {storeGroundingSources.length > 0 && (
                   <div className="pt-3 border-t border-stone-100 flex flex-wrap items-center gap-2 text-[11px]">
-                    <span className="font-bold text-stone-600">Sources & catalogues vérifiés :</span>
+                    <span className="font-bold text-stone-600">{t('map.verifiedSources')}</span>
                     {storeGroundingSources.map((src, i) => (
                       <a
                         key={`${src.url}-${i}`}
@@ -1174,7 +1179,7 @@ export const NearbyStoresMapView: React.FC<NearbyStoresMapViewProps> = ({
                   </h2>
                 </div>
                 <p className="text-xs text-stone-500 mt-0.5">
-                  Open Prices &amp; weekly deals
+                  {t('map.openPricesSub')}
                 </p>
               </div>
 
@@ -1251,7 +1256,10 @@ export const NearbyStoresMapView: React.FC<NearbyStoresMapViewProps> = ({
                           <div className="text-[11px] text-stone-600 flex items-center gap-1 truncate">
                             <MapPin className="w-3 h-3 text-emerald-600 shrink-0" />
                             <span className="truncate">
-                              À {closestStore.distanceKm} km — {closestStore.name}
+                              {t('map.distanceStore', {
+                                km: closestStore.distanceKm,
+                                name: closestStore.name,
+                              })}
                             </span>
                           </div>
                         )}

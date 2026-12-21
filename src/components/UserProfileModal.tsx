@@ -34,7 +34,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
   onLogout,
   onNavigateToClub,
 }) => {
-  const { countryCode } = useI18n();
+  const { countryCode, t, formatFromEur } = useI18n();
   const availableStores: StoreBrand[] = getCountryConfig(countryCode).popularChains.slice(0, 5);
   const [firstName, setFirstName] = useState(user.firstName);
   const [lastName, setLastName] = useState(user.lastName);
@@ -118,11 +118,11 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                 {isSubscribed ? (
                   <span className="text-[10px] bg-yellow-400 text-stone-900 font-extrabold px-2 py-0.5 rounded-full flex items-center gap-1">
                     <Sparkles className="w-3 h-3 fill-stone-900" />
-                    Membre Club ⭐
+                    {t('profile.clubMember')}
                   </span>
                 ) : (
                   <span className="text-[10px] bg-stone-700 text-stone-300 font-bold px-2 py-0.5 rounded-full">
-                    Formule Découverte
+                    {t('profile.freePlan')}
                   </span>
                 )}
               </div>
@@ -132,6 +132,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
           <button
             onClick={onClose}
             className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white transition"
+            aria-label={t('common.close')}
           >
             <X className="w-5 h-5" />
           </button>
@@ -142,22 +143,22 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
           <div className="flex items-center justify-between">
             <div>
               <div className="text-[11px] font-bold uppercase tracking-wider text-stone-500">
-                Statut de l’Abonnement
+                {t('profile.subStatus')}
               </div>
               <div className="text-base font-black text-stone-900 mt-0.5 flex items-center gap-2">
                 <span>{currentPlan.name}</span>
                 <span className="text-xs font-semibold text-emerald-700 bg-emerald-100 px-2 py-0.2 rounded-md">
-                  {user.subscription.status === 'active' ? 'Actif' : 'Annulé'}
+                  {user.subscription.status === 'active' ? t('profile.active') : t('profile.cancelled')}
                 </span>
               </div>
               {isSubscribed ? (
                 <div className="text-xs text-stone-500 mt-1">
-                  Renouvellement le <strong>{user.subscription.renewalDate}</strong> ({user.subscription.pricePaid} € /{' '}
-                  {user.subscription.billingCycle === 'annual' ? 'an' : 'mois'})
+                  {t('profile.renewal')} <strong>{user.subscription.renewalDate}</strong> ({formatFromEur(user.subscription.pricePaid)} /{' '}
+                  {user.subscription.billingCycle === 'annual' ? t('profile.year') : t('profile.month')})
                 </div>
               ) : (
                 <div className="text-xs text-stone-500 mt-1">
-                  Passez au Club pour comparer tous vos chariots sans limite.
+                  {t('profile.upgradeHint')}
                 </div>
               )}
             </div>
@@ -169,7 +170,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
               }}
               className="px-3.5 py-2 rounded-xl text-xs font-black bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition"
             >
-              {isSubscribed ? 'Gérer mon Club' : 'Rejoindre le Club ⭐'}
+              {isSubscribed ? t('profile.manageClub') : t('profile.joinClub')}
             </button>
           </div>
         </div>
@@ -179,13 +180,13 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
           {saveSuccess && (
             <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center gap-2 text-xs text-emerald-800 font-bold">
               <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-              <span>Vos modifications ont été enregistrées avec succès.</span>
+              <span>{t('profile.saved')}</span>
             </div>
           )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-bold text-stone-700 mb-1">Prénom</label>
+              <label className="block text-xs font-bold text-stone-700 mb-1">{t('profile.firstName')}</label>
               <input
                 type="text"
                 required
@@ -195,7 +196,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
               />
             </div>
             <div>
-              <label className="block text-xs font-bold text-stone-700 mb-1">Nom</label>
+              <label className="block text-xs font-bold text-stone-700 mb-1">{t('profile.lastName')}</label>
               <input
                 type="text"
                 value={lastName}
@@ -209,13 +210,13 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
             <div>
               <label className="block text-xs font-bold text-stone-700 mb-1 flex items-center gap-1">
                 <MapPin className="w-3.5 h-3.5 text-emerald-600" />
-                Ville
+                {t('profile.city')}
               </label>
               <input
                 type="text"
                 value={city}
                 onChange={(e) => setCity(e.target.value)}
-                placeholder="Ex : Lyon, Rodez..."
+                placeholder="Ex : Lyon, Tokyo..."
                 className="w-full px-3 py-2 text-xs rounded-xl border border-stone-200 focus:ring-2 focus:ring-emerald-500 bg-stone-50/40"
               />
             </div>
@@ -223,14 +224,14 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
             <div>
               <label className="block text-xs font-bold text-stone-700 mb-1 flex items-center gap-1">
                 <MapPin className="w-3.5 h-3.5 text-emerald-600" />
-                Code postal
+                {t('profile.postalCode')}
               </label>
               <input
                 type="text"
                 maxLength={10}
                 value={postalCode}
                 onChange={(e) => handlePostalChange(e.target.value)}
-                placeholder="Ex : 12290"
+                placeholder="10001 / 75001"
                 className="w-full px-3 py-2 text-xs rounded-xl border border-stone-200 focus:ring-2 focus:ring-emerald-500 bg-stone-50/40"
               />
             </div>
@@ -238,18 +239,18 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
             <div>
               <label className="block text-xs font-bold text-stone-700 mb-1 flex items-center gap-1">
                 <Users className="w-3.5 h-3.5 text-emerald-600" />
-                Taille du foyer
+                {t('profile.household')}
               </label>
               <select
                 value={householdSize}
                 onChange={(e) => setHouseholdSize(Number(e.target.value))}
                 className="w-full px-3 py-2 text-xs rounded-xl border border-stone-200 focus:ring-2 focus:ring-emerald-500 bg-white"
               >
-                <option value={1}>1 personne (Solo)</option>
-                <option value={2}>2 personnes (Couple)</option>
-                <option value={3}>3 personnes</option>
-                <option value={4}>4 personnes (Famille)</option>
-                <option value={5}>5 personnes et +</option>
+                <option value={1}>{t('profile.hh1')}</option>
+                <option value={2}>{t('profile.hh2')}</option>
+                <option value={3}>{t('profile.hh3')}</option>
+                <option value={4}>{t('profile.hh4')}</option>
+                <option value={5}>{t('profile.hh5')}</option>
               </select>
             </div>
           </div>
@@ -257,7 +258,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
           {/* Enseignes favorites */}
           <div>
             <label className="block text-xs font-bold text-stone-700 mb-1.5">
-              Enseignes préférées :
+              {t('profile.favStores')}
             </label>
             <div className="flex flex-wrap gap-2">
               {availableStores.map((s) => {
@@ -291,7 +292,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
               className="flex items-center gap-1.5 text-xs text-red-600 hover:text-red-800 font-bold px-3 py-2 rounded-xl hover:bg-red-50 transition"
             >
               <LogOut className="w-4 h-4" />
-              <span>Se déconnecter</span>
+              <span>{t('profile.logout')}</span>
             </button>
 
             <button
@@ -300,7 +301,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
               className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-stone-900 hover:bg-black text-white text-xs font-bold shadow-md transition"
             >
               <Save className="w-4 h-4" />
-              <span>{isSaving ? 'Enregistrement...' : 'Enregistrer'}</span>
+              <span>{isSaving ? t('profile.saving') : t('profile.save')}</span>
             </button>
           </div>
         </form>

@@ -11,6 +11,7 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import { Recipe } from '../types';
+import { useI18n } from '../i18n/I18nContext';
 
 interface RecipeImportModalProps {
   onClose: () => void;
@@ -21,6 +22,7 @@ export const RecipeImportModal: React.FC<RecipeImportModalProps> = ({
   onClose,
   onRecipeImported,
 }) => {
+  const { t } = useI18n();
   const [importMode, setImportMode] = useState<'text' | 'url' | 'photo'>('text');
   const [rawText, setRawText] = useState('');
   const [urlInput, setUrlInput] = useState('');
@@ -51,7 +53,7 @@ export const RecipeImportModal: React.FC<RecipeImportModalProps> = ({
 
       if (importMode === 'photo') {
         if (!photoBase64) {
-          setErrorMsg('Veuillez sélectionner une image de recette.');
+          setErrorMsg(t('import.errPhoto'));
           setIsLoading(false);
           return;
         }
@@ -59,14 +61,14 @@ export const RecipeImportModal: React.FC<RecipeImportModalProps> = ({
         payload = { imageBase64: photoBase64, mimeType: 'image/jpeg' };
       } else if (importMode === 'url') {
         if (!urlInput.trim()) {
-          setErrorMsg('Veuillez renseigner une URL valide.');
+          setErrorMsg(t('import.errUrl'));
           setIsLoading(false);
           return;
         }
-        payload = { text: `Recette issue de l'URL : ${urlInput}` };
+        payload = { text: `URL: ${urlInput}` };
       } else {
         if (!rawText.trim()) {
-          setErrorMsg('Veuillez coller le texte de votre recette.');
+          setErrorMsg(t('import.errText'));
           setIsLoading(false);
           return;
         }
@@ -186,10 +188,10 @@ export const RecipeImportModal: React.FC<RecipeImportModalProps> = ({
             </div>
             <div>
               <h2 className="font-extrabold text-base text-stone-900">
-                Importer une recette
+                {t('import.title')}
               </h2>
               <p className="text-xs text-stone-500">
-                L'IA extrait automatiquement les quantités, portions et le mode de cuisson
+                {t('import.subtitle')}
               </p>
             </div>
           </div>
@@ -214,7 +216,7 @@ export const RecipeImportModal: React.FC<RecipeImportModalProps> = ({
             }`}
           >
             <FileText className="w-3.5 h-3.5" />
-            Texte / Copier
+            {t('import.modeText')}
           </button>
 
           <button
@@ -227,7 +229,7 @@ export const RecipeImportModal: React.FC<RecipeImportModalProps> = ({
             }`}
           >
             <LinkIcon className="w-3.5 h-3.5" />
-            Lien Web (URL)
+            {t('import.modeUrl')}
           </button>
 
           <button
@@ -240,7 +242,7 @@ export const RecipeImportModal: React.FC<RecipeImportModalProps> = ({
             }`}
           >
             <Camera className="w-3.5 h-3.5" />
-            Photo / Scan OCR
+            {t('import.modePhoto')}
           </button>
         </div>
 
@@ -249,13 +251,13 @@ export const RecipeImportModal: React.FC<RecipeImportModalProps> = ({
           {importMode === 'text' && (
             <div>
               <label className="text-xs font-semibold text-stone-700 block mb-1">
-                Collez la recette (ingrédients, portions, étapes) :
+                {t('import.textLabel')}
               </label>
               <textarea
                 rows={6}
                 value={rawText}
                 onChange={(e) => setRawText(e.target.value)}
-                placeholder="Exemple :&#10;Gratin dauphinois pour 4 personnes :&#10;1 kg de pommes de terre, 40 cl de crème liquide, 1 gousse d'ail, sel, poivre. Cuire au four à 180°C pendant 50 min."
+                placeholder={t('import.placeholderText')}
                 className="w-full text-xs p-3 rounded-2xl border border-stone-200 bg-stone-50 focus:bg-white focus:outline-none"
               />
             </div>
@@ -264,13 +266,13 @@ export const RecipeImportModal: React.FC<RecipeImportModalProps> = ({
           {importMode === 'url' && (
             <div>
               <label className="text-xs font-semibold text-stone-700 block mb-1">
-                Lien de la page de la recette :
+                {t('import.urlLabel')}
               </label>
               <input
                 type="url"
                 value={urlInput}
                 onChange={(e) => setUrlInput(e.target.value)}
-                placeholder="https://www.marmiton.org/recettes/..."
+                placeholder="https://..."
                 className="w-full text-xs p-3 rounded-2xl border border-stone-200 bg-stone-50 focus:bg-white focus:outline-none"
               />
             </div>
@@ -279,7 +281,7 @@ export const RecipeImportModal: React.FC<RecipeImportModalProps> = ({
           {importMode === 'photo' && (
             <div className="space-y-3">
               <label className="text-xs font-semibold text-stone-700 block">
-                Prenez en photo un livre de cuisine ou une note manuscrite :
+                {t('import.photoLabel')}
               </label>
               <div className="border-2 border-dashed border-stone-300 rounded-2xl p-6 text-center hover:border-emerald-500 transition bg-stone-50 cursor-pointer">
                 <input
@@ -292,15 +294,15 @@ export const RecipeImportModal: React.FC<RecipeImportModalProps> = ({
                 <label htmlFor="recipe-photo-input" className="cursor-pointer block">
                   <Camera className="w-8 h-8 text-stone-400 mx-auto mb-2" />
                   <span className="text-xs font-bold text-stone-700 block">
-                    Cliquez pour choisir ou photographier la recette
+                    {t('import.photoClick')}
                   </span>
-                  <span className="text-[11px] text-stone-400">JPG, PNG jusqu'à 10 Mo</span>
+                  <span className="text-[11px] text-stone-400">{t('import.photoHint')}</span>
                 </label>
               </div>
               {photoBase64 && (
                 <div className="text-xs text-emerald-700 font-bold flex items-center gap-1.5 justify-center">
                   <CheckCircle2 className="w-4 h-4" />
-                  Image chargée et prête pour l'analyse OCR
+                  {t('import.photoReady')}
                 </div>
               )}
             </div>
@@ -320,7 +322,7 @@ export const RecipeImportModal: React.FC<RecipeImportModalProps> = ({
             onClick={onClose}
             className="px-4 py-2.5 text-xs font-bold text-stone-600 hover:bg-stone-100 rounded-xl"
           >
-            Annuler
+            {t('import.cancel')}
           </button>
           <button
             type="button"
@@ -331,12 +333,12 @@ export const RecipeImportModal: React.FC<RecipeImportModalProps> = ({
             {isLoading ? (
               <>
                 <RefreshCw className="w-4 h-4 animate-spin" />
-                Analyse & Chiffrage en cours...
+                {t('import.analyzing')}
               </>
             ) : (
               <>
                 <Sparkles className="w-4 h-4" />
-                Analyser & Chiffrer la recette
+                {t('import.submit')}
               </>
             )}
           </button>

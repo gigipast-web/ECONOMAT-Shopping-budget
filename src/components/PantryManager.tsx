@@ -306,7 +306,7 @@ export const PantryManager: React.FC<PantryManagerProps> = ({
                         <button
                           onClick={() => onDeleteItem(item.id)}
                           className="text-stone-300 hover:text-red-500 p-1 transition"
-                          title="Supprimer de l'économat"
+                          title={t('pantry.deleteTitle')}
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>

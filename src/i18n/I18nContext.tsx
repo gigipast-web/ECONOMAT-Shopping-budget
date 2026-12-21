@@ -7,10 +7,10 @@ import {
   getCurrencyRateFromEur,
 } from '../data/countries';
 import {
+  AnyTranslationKey,
   AppLanguage,
   COUNTRY_NAMES_BY_LANG,
   SUPPORTED_LANGUAGES,
-  TranslationKey,
   translate,
 } from './translations';
 
@@ -21,7 +21,7 @@ interface I18nContextValue {
   setCountryCode: (code: CountryCode) => void;
   currencySymbol: string;
   rateFromEur: number;
-  t: (key: TranslationKey, vars?: Record<string, string | number>) => string;
+  t: (key: AnyTranslationKey, vars?: Record<string, string | number>) => string;
   getCountryName: (code: CountryCode) => string;
   formatFromEur: (eurAmount: number) => string;
   formatLocalAmount: (localAmount: number) => string;

@@ -129,12 +129,12 @@ export const ProductScannerModal: React.FC<ProductScannerModalProps> = ({
       const res = await fetch(`/api/pantry/barcode/${encodeURIComponent(cleanEan)}`);
       const json = await res.json();
       if (!res.ok || !json.product) {
-        throw new Error(json.error || 'Produit introuvable.');
+        throw new Error(json.error || t('scan.errNotFound'));
       }
       setDraft(json.product);
-      setNotes(json.product.brand ? `Marque : ${json.product.brand}` : '');
+      setNotes(json.product.brand ? t('scan.brandPrefix', { brand: json.product.brand }) : '');
     } catch (err: any) {
-      setScanError(err.message || 'Impossible de reconnaître ce code-barres.');
+      setScanError(err.message || t('scan.errBarcode'));
     } finally {
       setIsAnalyzing(false);
     }
@@ -154,12 +154,12 @@ export const ProductScannerModal: React.FC<ProductScannerModalProps> = ({
       });
       const json = await res.json();
       if (!res.ok || !json.product) {
-        throw new Error(json.error || 'Reconnaissance impossible.');
+        throw new Error(json.error || t('scan.errRecognize'));
       }
       setDraft(json.product);
-      setNotes(json.product.brand ? `Marque : ${json.product.brand}` : '');
+      setNotes(json.product.brand ? t('scan.brandPrefix', { brand: json.product.brand }) : '');
     } catch (err: any) {
-      setScanError(err.message || 'Erreur lors de la reconnaissance du produit.');
+      setScanError(err.message || t('scan.errRecognize'));
     } finally {
       setIsAnalyzing(false);
     }

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Download, Share, PlusSquare, X, CheckCircle2, Smartphone, ShieldCheck } from 'lucide-react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
+import { useI18n } from '../i18n/I18nContext';
 
 interface PWAInstallButtonProps {
   variant?: 'header' | 'banner' | 'badge';
@@ -11,6 +12,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
   variant = 'header',
   className = '',
 }) => {
+  const { t } = useI18n();
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
   const [showGuideModal, setShowGuideModal] = useState(false);
   const [installSuccess, setInstallSuccess] = useState(false);
@@ -21,7 +23,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
       return (
         <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-semibold border border-emerald-200">
           <CheckCircle2 className="w-3.5 h-3.5" />
-          <span>App installée</span>
+          <span>{t('pwa.installed')}</span>
         </div>
       );
     }
@@ -47,12 +49,12 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
         <button
           onClick={handleInstallClick}
           className={`group flex items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 px-3 py-2 text-xs font-bold text-white shadow-sm hover:from-emerald-700 hover:to-teal-700 hover:shadow-md transition active:scale-95 ${className}`}
-          title="Installer l'application Économat sur votre appareil"
-          aria-label="Installer l'application Économat"
+          title={t('pwa.installTitle')}
+          aria-label={t('pwa.installTitle')}
         >
           <Download className="w-3.5 h-3.5 group-hover:animate-bounce" />
-          <span className="hidden sm:inline">Installer l'app</span>
-          <span className="sm:hidden">Installer</span>
+          <span className="hidden sm:inline">{t('pwa.installApp')}</span>
+          <span className="sm:hidden">{t('pwa.installShort')}</span>
         </button>
 
         {showGuideModal && <InstallModal onClose={() => setShowGuideModal(false)} isIOS={isIOS} />}
@@ -69,13 +71,13 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
             <div className="space-y-2 max-w-xl">
               <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-300 text-xs font-bold border border-emerald-400/30">
                 <Smartphone className="w-3.5 h-3.5" />
-                <span>Application PWA Optimisée PWABuilder</span>
+                <span>{t('pwa.badge')}</span>
               </div>
               <h3 className="text-xl font-extrabold tracking-tight text-white">
-                Installez Économat sur votre écran d'accueil
+                {t('pwa.bannerTitle')}
               </h3>
               <p className="text-sm text-emerald-100/90 leading-relaxed">
-                Profitez d'un accès instantané en 1 clic en magasin (même sans connexion internet), d'un affichage plein écran sans barre d'adresse et de la synchronisation ultra-rapide des prix Lidl, Aldi, Leclerc, Carrefour &amp; Intermarché.
+                {t('pwa.bannerDesc')}
               </p>
             </div>
 
@@ -85,13 +87,13 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
                 className="w-full sm:w-auto flex items-center justify-center gap-2.5 px-5 py-3 rounded-xl bg-emerald-400 text-emerald-950 font-bold text-sm shadow-lg hover:bg-emerald-300 active:scale-95 transition"
               >
                 <Download className="w-4 h-4" />
-                <span>{isInstallable ? 'Installer en 1 clic' : 'Comment installer'}</span>
+                <span>{isInstallable ? t('pwa.installOneClick') : t('pwa.howToInstall')}</span>
               </button>
               <button
                 onClick={() => setShowGuideModal(true)}
                 className="w-full sm:w-auto px-4 py-3 rounded-xl bg-white/10 hover:bg-white/15 text-white text-xs font-semibold backdrop-blur-sm transition text-center"
               >
-                En savoir plus
+                {t('pwa.learnMore')}
               </button>
             </div>
           </div>
@@ -109,7 +111,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
         className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-100 hover:bg-emerald-200 text-emerald-800 text-xs font-semibold transition ${className}`}
       >
         <Download className="w-3.5 h-3.5" />
-        <span>Installer l'app</span>
+        <span>{t('pwa.installApp')}</span>
       </button>
       {showGuideModal && <InstallModal onClose={() => setShowGuideModal(false)} isIOS={isIOS} />}
     </>
@@ -122,6 +124,7 @@ interface InstallModalProps {
 }
 
 const InstallModal: React.FC<InstallModalProps> = ({ onClose, isIOS }) => {
+  const { t } = useI18n();
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in">
       <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl text-stone-900 border border-stone-200">
@@ -131,14 +134,14 @@ const InstallModal: React.FC<InstallModalProps> = ({ onClose, isIOS }) => {
               <Smartphone className="w-5 h-5" />
             </div>
             <div>
-              <h4 className="text-base font-bold text-stone-900">Installer l'application Économat</h4>
-              <p className="text-xs text-stone-500">Compatible Android, iOS, Windows &amp; Mac</p>
+              <h4 className="text-base font-bold text-stone-900">{t('pwa.modalTitle')}</h4>
+              <p className="text-xs text-stone-500">{t('pwa.modalSubtitle')}</p>
             </div>
           </div>
           <button
             onClick={onClose}
             className="rounded-lg p-1.5 text-stone-400 hover:bg-stone-100 hover:text-stone-700 transition"
-            aria-label="Fermer"
+            aria-label={t('common.close')}
           >
             <X className="w-5 h-5" />
           </button>
@@ -152,7 +155,7 @@ const InstallModal: React.FC<InstallModalProps> = ({ onClose, isIOS }) => {
                   1
                 </div>
                 <p className="text-stone-700">
-                  Appuyez sur le bouton <strong>Partager</strong> <Share className="inline w-4 h-4 text-emerald-600 mx-1" /> dans la barre de navigation Safari (en bas sur iPhone, en haut sur iPad).
+                  {t('pwa.ios1')} <Share className="inline w-4 h-4 text-emerald-600 mx-1" />
                 </p>
               </div>
 
@@ -161,7 +164,7 @@ const InstallModal: React.FC<InstallModalProps> = ({ onClose, isIOS }) => {
                   2
                 </div>
                 <p className="text-stone-700">
-                  Faites défiler la liste vers le bas et appuyez sur <strong>Sur l'écran d'accueil</strong> <PlusSquare className="inline w-4 h-4 text-emerald-600 mx-1" />.
+                  {t('pwa.ios2')} <PlusSquare className="inline w-4 h-4 text-emerald-600 mx-1" />
                 </p>
               </div>
 
@@ -170,7 +173,7 @@ const InstallModal: React.FC<InstallModalProps> = ({ onClose, isIOS }) => {
                   3
                 </div>
                 <p className="text-stone-700">
-                  Validez avec <strong>Ajouter</strong> en haut à droite. L'icône Économat apparaîtra sur votre écran d'accueil !
+                  {t('pwa.ios3')}
                 </p>
               </div>
             </div>
@@ -180,27 +183,21 @@ const InstallModal: React.FC<InstallModalProps> = ({ onClose, isIOS }) => {
                 <div className="w-6 h-6 rounded-full bg-emerald-600 text-white flex items-center justify-center text-xs font-bold shrink-0 mt-0.5">
                   1
                 </div>
-                <p className="text-stone-700">
-                  Sur Google Chrome, Edge ou Samsung Internet : appuyez sur le menu (les 3 points en haut ou en bas).
-                </p>
+                <p className="text-stone-700">{t('pwa.other1')}</p>
               </div>
 
               <div className="flex items-start gap-3">
                 <div className="w-6 h-6 rounded-full bg-emerald-600 text-white flex items-center justify-center text-xs font-bold shrink-0 mt-0.5">
                   2
                 </div>
-                <p className="text-stone-700">
-                  Sélectionnez <strong>« Installer l'application »</strong> ou <strong>« Ajouter à l'écran d'accueil »</strong>.
-                </p>
+                <p className="text-stone-700">{t('pwa.other2')}</p>
               </div>
 
               <div className="flex items-start gap-3">
                 <div className="w-6 h-6 rounded-full bg-emerald-600 text-white flex items-center justify-center text-xs font-bold shrink-0 mt-0.5">
                   3
                 </div>
-                <p className="text-stone-700">
-                  L'application s'installe comme une app native avec icône haute définition et support hors-ligne.
-                </p>
+                <p className="text-stone-700">{t('pwa.other3')}</p>
               </div>
             </div>
           )}
@@ -208,11 +205,11 @@ const InstallModal: React.FC<InstallModalProps> = ({ onClose, isIOS }) => {
           <div className="grid grid-cols-2 gap-2 text-xs text-stone-600 pt-1">
             <div className="flex items-center gap-1.5 p-2 rounded-lg bg-emerald-50 text-emerald-900">
               <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
-              <span>Zéro stockage lourd</span>
+              <span>{t('pwa.zeroHeavy')}</span>
             </div>
             <div className="flex items-center gap-1.5 p-2 rounded-lg bg-emerald-50 text-emerald-900">
               <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-              <span>Mises à jour automatiques</span>
+              <span>{t('pwa.autoUpdates')}</span>
             </div>
           </div>
         </div>
@@ -221,7 +218,7 @@ const InstallModal: React.FC<InstallModalProps> = ({ onClose, isIOS }) => {
           onClick={onClose}
           className="w-full rounded-xl bg-stone-900 py-3 text-sm font-semibold text-white hover:bg-stone-800 transition"
         >
-          J'ai compris
+          {t('pwa.gotIt')}
         </button>
       </div>
     </div>

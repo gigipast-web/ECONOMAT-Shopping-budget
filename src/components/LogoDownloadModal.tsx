@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { X, Download, Check, Image as ImageIcon, Smartphone } from 'lucide-react';
 import originalLogoJpg from '../assets/images/economat_logo_1796326831695.jpg';
+import { useI18n } from '../i18n/I18nContext';
 
 interface LogoDownloadModalProps {
   isOpen: boolean;
@@ -9,8 +10,8 @@ interface LogoDownloadModalProps {
 
 interface LogoAssetOption {
   id: string;
-  label: string;
-  description: string;
+  labelKey: 'logo.optPngLabel' | 'logo.optStoreLabel' | 'logo.optHdLabel';
+  descKey: 'logo.optPngDesc' | 'logo.optStoreDesc' | 'logo.optHdDesc';
   url: string;
   filename: string;
   previewUrl: string;
@@ -20,8 +21,8 @@ interface LogoAssetOption {
 const LOGO_OPTIONS: LogoAssetOption[] = [
   {
     id: 'png-512',
-    label: 'Logo PNG (512 × 512)',
-    description: 'Idéal pour site web, réseaux sociaux et documents',
+    labelKey: 'logo.optPngLabel',
+    descKey: 'logo.optPngDesc',
     url: '/pwa-512x512.png',
     filename: 'economat-logo-512x512.png',
     previewUrl: '/pwa-512x512.png',
@@ -29,8 +30,8 @@ const LOGO_OPTIONS: LogoAssetOption[] = [
   },
   {
     id: 'store-512',
-    label: 'Icône Play Store (512 × 512)',
-    description: 'Format adaptatif avec marge de sécurité Android',
+    labelKey: 'logo.optStoreLabel',
+    descKey: 'logo.optStoreDesc',
     url: '/pwa-maskable-512x512.png',
     filename: 'economat-play-store-512x512.png',
     previewUrl: '/pwa-maskable-512x512.png',
@@ -38,8 +39,8 @@ const LOGO_OPTIONS: LogoAssetOption[] = [
   },
   {
     id: 'hd-jpg',
-    label: 'Illustration originale HD',
-    description: 'Image haute résolution complète (JPG)',
+    labelKey: 'logo.optHdLabel',
+    descKey: 'logo.optHdDesc',
     url: originalLogoJpg,
     filename: 'economat-logo-hd.jpg',
     previewUrl: originalLogoJpg,
@@ -48,6 +49,7 @@ const LOGO_OPTIONS: LogoAssetOption[] = [
 ];
 
 export const LogoDownloadModal: React.FC<LogoDownloadModalProps> = ({ isOpen, onClose }) => {
+  const { t } = useI18n();
   const [downloadedId, setDownloadedId] = useState<string | null>(null);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
 
@@ -94,14 +96,14 @@ export const LogoDownloadModal: React.FC<LogoDownloadModalProps> = ({ isOpen, on
       >
         <div className="bg-gradient-to-r from-emerald-700 to-emerald-800 px-5 py-4 text-white flex items-center justify-between">
           <div>
-            <h2 className="text-base font-extrabold tracking-tight">Télécharger le logo Économat</h2>
-            <p className="text-xs text-emerald-100">Choisissez le format souhaité</p>
+            <h2 className="text-base font-extrabold tracking-tight">{t('logo.title')}</h2>
+            <p className="text-xs text-emerald-100">{t('logo.subtitle')}</p>
           </div>
           <button
             type="button"
             onClick={onClose}
             className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white transition"
-            aria-label="Fermer"
+            aria-label={t('common.close')}
           >
             <X className="w-4 h-4" />
           </button>
@@ -112,12 +114,12 @@ export const LogoDownloadModal: React.FC<LogoDownloadModalProps> = ({ isOpen, on
           <div className="flex flex-col items-center justify-center bg-amber-50/70 border border-amber-200/70 rounded-xl p-5">
             <img
               src="/pwa-512x512.png"
-              alt="Aperçu du logo Économat"
+              alt={t('logo.official')}
               referrerPolicy="no-referrer"
               className="w-28 h-28 rounded-2xl object-cover shadow-md border border-emerald-700/15"
             />
             <span className="mt-2.5 text-xs font-semibold text-stone-600">
-              Économat — Logo officiel
+              {t('logo.official')}
             </span>
           </div>
 
@@ -144,10 +146,10 @@ export const LogoDownloadModal: React.FC<LogoDownloadModalProps> = ({ isOpen, on
                     </div>
                     <div className="min-w-0">
                       <div className="text-sm font-bold text-stone-900 truncate">
-                        {option.label}
+                        {t(option.labelKey)}
                       </div>
                       <div className="text-[11px] text-stone-500 truncate">
-                        {option.description}
+                        {t(option.descKey)}
                       </div>
                     </div>
                   </div>
@@ -161,12 +163,12 @@ export const LogoDownloadModal: React.FC<LogoDownloadModalProps> = ({ isOpen, on
                     {isDone ? (
                       <>
                         <Check className="w-3.5 h-3.5" />
-                        Téléchargé
+                        {t('logo.downloaded')}
                       </>
                     ) : (
                       <>
                         <Download className="w-3.5 h-3.5" />
-                        {isBusy ? '...' : 'Télécharger'}
+                        {isBusy ? '...' : t('logo.download')}
                       </>
                     )}
                   </span>

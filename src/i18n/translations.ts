@@ -1,4 +1,5 @@
 import { CountryCode } from '../data/countries';
+import { EXTRA_TRANSLATIONS, type ExtraTranslationKey } from './extraIndex';
 
 export type AppLanguage =
   | 'fr'
@@ -1898,13 +1899,23 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationDict> = {
   pl,
 };
 
+export type AnyTranslationKey = TranslationKey | ExtraTranslationKey;
+
 export function translate(
   lang: AppLanguage,
-  key: TranslationKey,
+  key: AnyTranslationKey | (string & {}),
   vars?: Record<string, string | number>
 ): string {
+  const extraEntry = EXTRA_TRANSLATIONS[key];
   const dict = TRANSLATIONS[lang] || TRANSLATIONS.fr;
-  let template = dict[key] ?? TRANSLATIONS.en[key] ?? TRANSLATIONS.fr[key] ?? key;
+  let template =
+    extraEntry?.[lang] ??
+    extraEntry?.en ??
+    extraEntry?.fr ??
+    dict[key as TranslationKey] ??
+    TRANSLATIONS.en[key as TranslationKey] ??
+    TRANSLATIONS.fr[key as TranslationKey] ??
+    key;
   if (vars) {
     Object.entries(vars).forEach(([varKey, value]) => {
       template = template.replace(new RegExp(`\\{${varKey}\\}`, 'g'), String(value));

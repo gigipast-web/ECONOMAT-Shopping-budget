@@ -54,7 +54,7 @@ export const SubscriptionClubView: React.FC<SubscriptionClubViewProps> = ({
   onVerifyGooglePlayPurchase,
   onNotify,
 }) => {
-  const { formatFromEur, formatRawAmount, formatLocalAmount, rateFromEur } = useI18n();
+  const { t, formatFromEur, formatRawAmount, formatLocalAmount, rateFromEur } = useI18n();
   const [billingCycle, setBillingCycle] = useState<'monthly' | 'annual'>('annual');
   const [calcWeeklyBudget, setCalcWeeklyBudget] = useState<number>(currentUser?.weeklyBudgetGoal || 80);
   const [selectedPlanForCheckout, setSelectedPlanForCheckout] = useState<SubscriptionPlan | null>(null);
@@ -154,7 +154,7 @@ export const SubscriptionClubView: React.FC<SubscriptionClubViewProps> = ({
       if (paymentType === 'google_play' && selectedPlanForCheckout.id !== 'free') {
         const sku = getGooglePlaySkuForPlan(selectedPlanForCheckout.id, billingCycle);
         if (!sku) {
-          throw new Error('SKU Google Play introuvable pour cette formule.');
+          throw new Error(t('club.errSkuMissing'));
         }
 
         const fallbackPrice =
@@ -164,7 +164,7 @@ export const SubscriptionClubView: React.FC<SubscriptionClubViewProps> = ({
 
         const { purchaseToken } = await purchaseSubscriptionViaGooglePlay(
           sku,
-          `${selectedPlanForCheckout.name} (${billingCycle === 'annual' ? 'Annuel' : 'Mensuel'})`,
+          `${selectedPlanForCheckout.name} (${billingCycle === 'annual' ? t('club.annual') : t('club.monthly')})`,
           fallbackPrice,
           'EUR'
         );
@@ -181,7 +181,7 @@ export const SubscriptionClubView: React.FC<SubscriptionClubViewProps> = ({
       await onUpdateSubscription(selectedPlanForCheckout.id, billingCycle);
       setSelectedPlanForCheckout(null);
     } catch (err: any) {
-      setCheckoutError(err?.message || 'Erreur lors de la validation du paiement.');
+      setCheckoutError(err?.message || t('club.errPayment'));
     } finally {
       setIsProcessing(false);
     }
@@ -196,7 +196,7 @@ export const SubscriptionClubView: React.FC<SubscriptionClubViewProps> = ({
     try {
       const purchases = await listActiveGooglePlayPurchases();
       if (!purchases.length) {
-        onNotify?.('Aucun abonnement Google Play actif trouvé sur ce compte.');
+        onNotify?.(t('club.errNoActivePlay'));
         return;
       }
 
@@ -204,7 +204,7 @@ export const SubscriptionClubView: React.FC<SubscriptionClubViewProps> = ({
         GOOGLE_PLAY_PRODUCT_MAPPINGS.some((m) => m.sku === p.itemId)
       );
       if (!matching) {
-        onNotify?.('Aucun abonnement Économat Club actif trouvé sur Google Play.');
+        onNotify?.(t('club.errNoActivePlay'));
         return;
       }
 
@@ -212,14 +212,14 @@ export const SubscriptionClubView: React.FC<SubscriptionClubViewProps> = ({
         await onVerifyGooglePlayPurchase(matching.itemId, matching.purchaseToken);
       }
     } catch (err: any) {
-      onNotify?.(err?.message || 'Impossible de restaurer les achats Google Play.');
+      onNotify?.(err?.message || t('club.errRestorePlay'));
     } finally {
       setIsRestoringPlay(false);
     }
   };
 
   const handleDownloadReceipt = () => {
-    setReceiptNotice('Reçu d’adhésion généré (Réf : ECO-2026-9874) - Prêt pour votre comptabilité.');
+    setReceiptNotice(t('club.receiptNotice'));
     setTimeout(() => setReceiptNotice(null), 4000);
   };
 
@@ -249,30 +249,31 @@ export const SubscriptionClubView: React.FC<SubscriptionClubViewProps> = ({
         <div className="relative z-10 max-w-2xl space-y-4">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-200 border border-emerald-400/30 text-xs font-bold tracking-wide uppercase">
             <Sparkles className="w-3.5 h-3.5 text-yellow-300" />
-            <span>Le Club Économat • Adhésion & Avantages</span>
+            <span>{t('club.heroBadge')}</span>
           </div>
 
           <h1 className="text-3xl sm:text-4xl lg:text-5xl font-black tracking-tight leading-tight">
-            Mangez mieux, payez moins :{' '}
-            <span className="text-yellow-300">jusqu’à {formatFromEur(85)} d’économies</span> par mois sur vos courses.
+            {t('club.heroTitle1')}{' '}
+            <span className="text-yellow-300">{t('club.heroHighlight', { amount: formatFromEur(85) })}</span>{' '}
+            {t('club.heroPerMonth')}
           </h1>
 
           <p className="text-emerald-100 text-sm sm:text-base leading-relaxed max-w-2xl">
-            Rejoignez le Club Économat et débloquez la comparaison illimitée de paniers sur les 5 enseignes (Lidl, E.Leclerc, Aldi, Intermarché, Carrefour), la détection des promos Drive au kilo et l’anti-gaspillage automatisé.
+            {t('club.heroDesc')}
           </p>
 
           <div className="pt-2 flex flex-wrap items-center gap-4 text-xs font-semibold text-emerald-200">
             <span className="flex items-center gap-1.5">
               <CheckCircle2 className="w-4 h-4 text-yellow-300" />
-              14 jours d’essai satisfait ou remboursé
+              {t('club.trialBullet')}
             </span>
             <span className="flex items-center gap-1.5">
               <CheckCircle2 className="w-4 h-4 text-yellow-300" />
-              Sans engagement • Résiliation en 1 clic
+              {t('club.noCommitBullet')}
             </span>
             <span className="flex items-center gap-1.5">
               <CheckCircle2 className="w-4 h-4 text-yellow-300" />
-              Compatible Google Play Billing
+              Google Play Billing
             </span>
           </div>
         </div>
@@ -290,11 +291,11 @@ export const SubscriptionClubView: React.FC<SubscriptionClubViewProps> = ({
                 <div className="flex items-center gap-2">
                   <h2 className="text-xl font-black text-stone-900">{currentPlan.name}</h2>
                   <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 uppercase tracking-wider">
-                    {currentUser.subscription.status === 'active' ? 'Adhésion active' : 'Résiliation programmée'}
+                    {currentUser.subscription.status === 'active' ? t('club.activeMembership') : t('club.cancelScheduled')}
                   </span>
                 </div>
                 <p className="text-xs text-stone-500 mt-1">
-                  Titulaire : {currentUser.firstName} {currentUser.lastName} ({currentUser.email})
+                  {t('club.holder')} {currentUser.firstName} {currentUser.lastName} ({currentUser.email})
                 </p>
               </div>
             </div>
@@ -307,7 +308,7 @@ export const SubscriptionClubView: React.FC<SubscriptionClubViewProps> = ({
                   className="px-3.5 py-2 rounded-xl text-xs font-bold border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 flex items-center gap-1.5 transition"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${isRestoringPlay ? 'animate-spin' : ''}`} />
-                  <span>Restaurer Google Play</span>
+                  <span>Google Play</span>
                 </button>
               )}
 
@@ -316,7 +317,7 @@ export const SubscriptionClubView: React.FC<SubscriptionClubViewProps> = ({
                 className="px-3.5 py-2 rounded-xl text-xs font-bold border border-stone-200 hover:bg-stone-50 text-stone-700 flex items-center gap-1.5 transition"
               >
                 <Receipt className="w-4 h-4 text-stone-500" />
-                <span>Reçu d’adhésion</span>
+                <span>{t('club.receiptBtn')}</span>
               </button>
 
               {currentUser.subscription.autoRenew ? (
@@ -324,14 +325,14 @@ export const SubscriptionClubView: React.FC<SubscriptionClubViewProps> = ({
                   onClick={() => setShowCancelModal(true)}
                   className="px-3.5 py-2 rounded-xl text-xs font-bold text-stone-500 hover:text-red-700 hover:bg-red-50 border border-stone-200 transition"
                 >
-                  Gérer l’abonnement
+                  {t('club.manageSub')}
                 </button>
               ) : (
                 <button
                   onClick={() => onUpdateSubscription(currentUser.subscription.tier, currentUser.subscription.billingCycle)}
                   className="px-3.5 py-2 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 transition"
                 >
-                  Réactiver le renouvellement
+                  {t('club.reactivate')}
                 </button>
               )}
             </div>
@@ -339,24 +340,24 @@ export const SubscriptionClubView: React.FC<SubscriptionClubViewProps> = ({
 
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-6 text-xs">
             <div className="p-3.5 rounded-xl bg-stone-50 border border-stone-200">
-              <span className="text-stone-500 font-medium block">Cotisation</span>
+              <span className="text-stone-500 font-medium block">{t('club.feeLabel')}</span>
               <span className="text-base font-black text-stone-900 mt-0.5 block">
-                {currentUser.subscription.pricePaid.toFixed(2)} €{' '}
+                {formatFromEur(currentUser.subscription.pricePaid)}{' '}
                 <span className="text-xs font-normal text-stone-500">
-                  /{currentUser.subscription.billingCycle === 'annual' ? 'an' : 'mois'}
+                  /{currentUser.subscription.billingCycle === 'annual' ? t('club.perYear') : t('club.perMonth')}
                 </span>
               </span>
             </div>
 
             <div className="p-3.5 rounded-xl bg-stone-50 border border-stone-200">
-              <span className="text-stone-500 font-medium block">Prochain renouvellement</span>
+              <span className="text-stone-500 font-medium block">{t('club.nextRenewal')}</span>
               <span className="text-base font-black text-stone-900 mt-0.5 block">
                 {currentUser.subscription.renewalDate}
               </span>
             </div>
 
             <div className="p-3.5 rounded-xl bg-stone-50 border border-stone-200">
-              <span className="text-stone-500 font-medium block">Moyen de paiement</span>
+              <span className="text-stone-500 font-medium block">{t('club.paymentMethod')}</span>
               <span className="text-base font-black text-stone-900 mt-0.5 block flex items-center gap-1.5">
                 {currentUser.subscription.paymentMethod?.type === 'google_play' ? (
                   <>
@@ -376,9 +377,9 @@ export const SubscriptionClubView: React.FC<SubscriptionClubViewProps> = ({
             </div>
 
             <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200">
-              <span className="text-emerald-800 font-medium block">Économies constatées</span>
+              <span className="text-emerald-800 font-medium block">{t('club.savingsObserved')}</span>
               <span className="text-base font-black text-emerald-900 mt-0.5 block">
-                ~{formatFromEur(184.5)} <span className="text-xs font-normal text-emerald-700">cette année</span>
+                ~{formatFromEur(184.5)} <span className="text-xs font-normal text-emerald-700">{t('club.thisYear')}</span>
               </span>
             </div>
           </div>
@@ -389,13 +390,13 @@ export const SubscriptionClubView: React.FC<SubscriptionClubViewProps> = ({
       <div className="rounded-3xl bg-emerald-50/70 border border-emerald-200 p-6 sm:p-8">
         <div className="max-w-2xl mb-6">
           <span className="text-xs font-bold text-emerald-800 uppercase tracking-wider block mb-1">
-            Simulateur de rentabilité
+            {t('club.roiBadge')}
           </span>
           <h2 className="text-xl sm:text-2xl font-black text-stone-900">
-            Combien allez-vous économiser chaque mois ?
+            {t('club.roiHeading')}
           </h2>
           <p className="text-xs sm:text-sm text-stone-600 mt-1">
-            Ajustez votre budget courses habituel pour estimer vos gains réels constatés par les membres du Club.
+            {t('club.roiSub')}
           </p>
         </div>
 
@@ -403,10 +404,10 @@ export const SubscriptionClubView: React.FC<SubscriptionClubViewProps> = ({
           <div className="lg:col-span-7 space-y-4">
             <div className="flex items-center justify-between">
               <label className="text-xs font-bold text-stone-700">
-                Votre budget courses actuel par semaine :
+                {t('club.weeklyBudgetLabel')}
               </label>
               <span className="text-lg font-black text-emerald-800 bg-white px-3 py-1 rounded-xl border border-emerald-300 shadow-2xs">
-                {formatRawAmount(calcWeeklyBudget)} / sem.
+                {formatRawAmount(calcWeeklyBudget)} / {t('club.perWeekShort')}
               </span>
             </div>
 
@@ -420,27 +421,27 @@ export const SubscriptionClubView: React.FC<SubscriptionClubViewProps> = ({
               className="w-full h-2.5 bg-stone-200 rounded-lg appearance-none cursor-pointer accent-emerald-600"
             />
             <div className="flex justify-between text-[11px] text-stone-500 font-medium">
-              <span>{formatRawAmount(30)} (Solo)</span>
-              <span>{formatRawAmount(80)} (Couple / Duo)</span>
-              <span>{formatRawAmount(150)} (Famille 4 pers.)</span>
-              <span>{formatRawAmount(250)} (Grande tablée)</span>
+              <span>{formatRawAmount(30)}</span>
+              <span>{formatRawAmount(80)}</span>
+              <span>{formatRawAmount(150)}</span>
+              <span>{formatRawAmount(250)}</span>
             </div>
           </div>
 
           <div className="lg:col-span-5 bg-white p-5 rounded-2xl border border-emerald-200 shadow-sm flex flex-col justify-between">
             <div>
-              <div className="text-xs text-stone-500 font-medium">Économie moyenne estimée</div>
+              <div className="text-xs text-stone-500 font-medium">{t('club.avgMonthlySavings')}</div>
               <div className="text-3xl font-black text-emerald-700 mt-1">
-                +{formatRawAmount(estimatedMonthlySavings)} <span className="text-sm font-semibold text-stone-500">/ mois</span>
+                +{formatRawAmount(estimatedMonthlySavings)} <span className="text-sm font-semibold text-stone-500">/ {t('profile.month')}</span>
               </div>
               <div className="text-xs text-stone-600 mt-2">
-                Soit ~<strong className="text-stone-900">{formatRawAmount(estimatedMonthlySavings * 12)}</strong> d’économies par an en mutualisant vos achats et en traquant les prix au kilo.
+                ~<strong className="text-stone-900">{formatRawAmount(estimatedMonthlySavings * 12)}</strong> / {t('profile.year')}
               </div>
             </div>
 
             <div className="mt-4 pt-3 border-t border-stone-100 flex items-center justify-between text-xs font-bold text-emerald-900">
-              <span>Gain net après abonnement Club :</span>
-              <span className="text-sm font-black text-emerald-800">+{formatLocalAmount(netMonthlyGain)}/mois</span>
+              <span>{t('club.netGainLabel')}</span>
+              <span className="text-sm font-black text-emerald-800">+{formatLocalAmount(netMonthlyGain)}/{t('profile.month')}</span>
             </div>
           </div>
         </div>
@@ -449,10 +450,10 @@ export const SubscriptionClubView: React.FC<SubscriptionClubViewProps> = ({
       {/* BILLING TOGGLE */}
       <div className="text-center space-y-3">
         <h2 className="text-2xl sm:text-3xl font-black text-stone-900">
-          Choisissez la formule adaptée à vos courses
+          {t('club.choosePlanTitle')}
         </h2>
         <p className="text-xs sm:text-sm text-stone-600 max-w-xl mx-auto">
-          Toutes nos formules payantes incluent une période d’essai de 14 jours satisfait ou remboursé. Sans engagement.
+          {t('club.trialBullet')} · {t('auth.noCommitment')}
         </p>
 
         <div className="inline-flex items-center p-1.5 rounded-2xl bg-stone-100 border border-stone-200 mt-4">
@@ -465,7 +466,7 @@ export const SubscriptionClubView: React.FC<SubscriptionClubViewProps> = ({
                 : 'text-stone-600 hover:text-stone-900'
             }`}
           >
-            Paiement Mensuel
+            {t('club.monthly')}
           </button>
           <button
             type="button"
@@ -476,9 +477,9 @@ export const SubscriptionClubView: React.FC<SubscriptionClubViewProps> = ({
                 : 'text-stone-600 hover:text-stone-900'
             }`}
           >
-            <span>Paiement Annuel</span>
+            <span>{t('club.annual')}</span>
             <span className="text-[10px] bg-yellow-400 text-stone-900 font-extrabold px-2 py-0.5 rounded-full">
-              -35% (2 mois offerts)
+              -35%
             </span>
           </button>
         </div>
@@ -492,7 +493,7 @@ export const SubscriptionClubView: React.FC<SubscriptionClubViewProps> = ({
               className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold hover:bg-emerald-100 transition"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isRestoringPlay ? 'animate-spin' : ''}`} />
-              <span>Déjà abonné sur Google Play ? Restaurer mon achat</span>
+              <span>{t('club.restorePlayLink')}</span>
             </button>
           </div>
         )}
@@ -550,18 +551,18 @@ export const SubscriptionClubView: React.FC<SubscriptionClubViewProps> = ({
                     </span>
                     <span className="text-xs font-semibold text-stone-500">
                       {price === 0
-                        ? 'à vie'
+                        ? t('club.forLife')
                         : playDetail
                         ? billingCycle === 'annual'
-                          ? '/ an (Google Play)'
-                          : '/ mois (Google Play)'
-                        : '/ mois'}
+                          ? `/ ${t('club.perYear')} (Google Play)`
+                          : `/ ${t('club.perMonth')} (Google Play)`
+                        : `/ ${t('club.perMonth')}`}
                     </span>
                   </div>
 
                   {plan.id !== 'free' && billingCycle === 'annual' && !playDetail && (
                     <div className="text-[11px] text-emerald-700 font-bold mt-1">
-                      Facturé {plan.annualPrice} € / an (soit 35% d’économie)
+                      {t('club.billedAnnuallyNote', { price: formatFromEur(plan.annualPrice) })}
                     </div>
                   )}
                 </div>
@@ -569,7 +570,7 @@ export const SubscriptionClubView: React.FC<SubscriptionClubViewProps> = ({
                 {/* Features list */}
                 <div className="space-y-3">
                   <span className="text-[11px] font-bold uppercase tracking-wider text-stone-400">
-                    Ce qui est inclus :
+                    {t('club.included')}
                   </span>
                   <ul className="space-y-2.5">
                     {plan.features.map((feat, idx) => (
@@ -589,7 +590,7 @@ export const SubscriptionClubView: React.FC<SubscriptionClubViewProps> = ({
                     disabled
                     className="w-full py-3 rounded-xl bg-stone-100 text-stone-500 font-bold text-xs cursor-default text-center"
                   >
-                    Votre formule actuelle
+                    {t('club.currentPlan')}
                   </button>
                 ) : (
                   <button
@@ -602,10 +603,10 @@ export const SubscriptionClubView: React.FC<SubscriptionClubViewProps> = ({
                   >
                     <span>
                       {plan.id === 'free'
-                        ? 'Choisir la Formule Découverte'
+                        ? t('club.pickFree')
                         : isPlayBillingAvailable
-                        ? 'S’abonner avec Google Play'
-                        : 'Essayer 14 jours gratuitement'}
+                        ? 'Google Play'
+                        : t('club.tryFree14')}
                     </span>
                     <ArrowRight className="w-4 h-4" />
                   </button>
@@ -620,15 +621,15 @@ export const SubscriptionClubView: React.FC<SubscriptionClubViewProps> = ({
       <div className="space-y-6 pt-4">
         <div className="text-center">
           <span className="text-xs font-bold text-emerald-800 uppercase tracking-wider">
-            Témoignages vérifiés
+            {t('club.testimonialsBadge')}
           </span>
           <h3 className="text-2xl font-black text-stone-900 mt-1">
-            Ce que nos membres en disent
+            {t('club.testimonialsTitle')}
           </h3>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          {CLUB_TESTIMONIALS.map((t, i) => (
+          {CLUB_TESTIMONIALS.map((testimonial, i) => (
             <div key={i} className="p-5 rounded-2xl bg-white border border-stone-200 shadow-2xs space-y-3">
               <div className="flex items-center gap-1 text-amber-500">
                 {[...Array(5)].map((_, starIdx) => (
@@ -636,15 +637,15 @@ export const SubscriptionClubView: React.FC<SubscriptionClubViewProps> = ({
                 ))}
               </div>
               <p className="text-xs text-stone-700 italic leading-relaxed">
-                « {t.quote} »
+                « {testimonial.quote} »
               </p>
               <div className="pt-2 border-t border-stone-100 flex items-center justify-between text-xs">
                 <div>
-                  <span className="font-bold text-stone-900 block">{t.name}</span>
-                  <span className="text-[11px] text-stone-500">{t.role}</span>
+                  <span className="font-bold text-stone-900 block">{testimonial.name}</span>
+                  <span className="text-[11px] text-stone-500">{testimonial.role}</span>
                 </div>
                 <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 font-bold text-[10px] border border-emerald-200">
-                  {t.savings}
+                  {testimonial.savings}
                 </span>
               </div>
             </div>
@@ -656,7 +657,7 @@ export const SubscriptionClubView: React.FC<SubscriptionClubViewProps> = ({
       <div className="p-6 sm:p-8 rounded-3xl bg-stone-50 border border-stone-200 space-y-6">
         <div className="flex items-center gap-2">
           <HelpCircle className="w-5 h-5 text-emerald-700" />
-          <h3 className="text-lg font-black text-stone-900">Foire aux questions</h3>
+          <h3 className="text-lg font-black text-stone-900">{t('club.faqTitle')}</h3>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -681,10 +682,10 @@ export const SubscriptionClubView: React.FC<SubscriptionClubViewProps> = ({
             <div className="bg-emerald-800 px-6 py-4 text-white flex items-center justify-between">
               <div>
                 <h3 className="font-extrabold text-base">
-                  Rejoindre le {selectedPlanForCheckout.name}
+                  {t('club.joinTitle', { name: selectedPlanForCheckout.name })}
                 </h3>
                 <p className="text-xs text-emerald-200">
-                  14 jours d’essai offert • Sans prélèvement immédiat
+                  {t('club.trialSub')}
                 </p>
               </div>
               <button
@@ -703,17 +704,17 @@ export const SubscriptionClubView: React.FC<SubscriptionClubViewProps> = ({
                     {selectedPlanForCheckout.name}
                   </span>
                   <span className="text-stone-500">
-                    Facturation {billingCycle === 'annual' ? 'Annuelle (35% d’économie)' : 'Mensuelle'}
+                    {billingCycle === 'annual' ? t('club.billingAnnualSave') : t('club.billingMonthly')}
                   </span>
                 </div>
                 <div className="text-right">
                   <div className="text-lg font-black text-emerald-700">
                     {billingCycle === 'annual'
-                      ? `${selectedPlanForCheckout.annualPrice} € / an`
-                      : `${selectedPlanForCheckout.monthlyPrice} € / mois`}
+                      ? `${formatFromEur(selectedPlanForCheckout.annualPrice)} / ${t('club.perYear')}`
+                      : `${formatFromEur(selectedPlanForCheckout.monthlyPrice)} / ${t('club.perMonth')}`}
                   </div>
                   <div className="text-[10px] text-emerald-600 font-semibold">
-                    0,00 € à régler aujourd’hui
+                    {t('club.dueToday', { amount: formatFromEur(0) })}
                   </div>
                 </div>
               </div>
@@ -721,7 +722,7 @@ export const SubscriptionClubView: React.FC<SubscriptionClubViewProps> = ({
               {/* Payment Method Selector */}
               <div>
                 <label className="block text-xs font-bold text-stone-700 mb-2">
-                  Moyen de paiement sécurisé pour la fin de la période d’essai :
+                  {t('club.paySecureTitle')}
                 </label>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                   <button
@@ -753,7 +754,7 @@ export const SubscriptionClubView: React.FC<SubscriptionClubViewProps> = ({
                     }`}
                   >
                     <CreditCard className="w-4 h-4" />
-                    <span>Carte Bancaire</span>
+                    <span>{t('club.cardMethod')}</span>
                   </button>
 
                   <button
@@ -796,7 +797,7 @@ export const SubscriptionClubView: React.FC<SubscriptionClubViewProps> = ({
                   <div className="flex items-center justify-between font-bold text-emerald-900">
                     <span className="flex items-center gap-1.5">
                       <Smartphone className="w-4 h-4 text-emerald-700" />
-                      Abonnement Google Play ({playConfig.packageName})
+                      {t('club.playSubHeader', { pkg: playConfig.packageName })}
                     </span>
                     <span
                       className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${
@@ -805,13 +806,13 @@ export const SubscriptionClubView: React.FC<SubscriptionClubViewProps> = ({
                           : 'bg-stone-200 text-stone-700'
                       }`}
                     >
-                      {isPlayBillingAvailable ? 'Play Store détecté' : 'Navigateur Web'}
+                      {isPlayBillingAvailable ? t('club.playDetected') : t('club.webBrowser')}
                     </span>
                   </div>
 
                   {selectedPlaySku && (
                     <div className="text-[11px] text-stone-700">
-                      Identifiant produit Play Console :{' '}
+                      {t('club.playSkuLabel')}{' '}
                       <code className="px-1.5 py-0.5 rounded bg-white border border-emerald-200 font-mono text-emerald-900">
                         {selectedPlaySku}
                       </code>
@@ -820,18 +821,18 @@ export const SubscriptionClubView: React.FC<SubscriptionClubViewProps> = ({
 
                   {isPlayBillingAvailable ? (
                     <p className="text-[11px] text-emerald-900 leading-relaxed">
-                      Le paiement s’ouvrira directement dans la fenêtre sécurisée Google Play et sera validé automatiquement par le serveur.
+                      {t('club.playNativeDesc')}
                     </p>
                   ) : (
                     <div className="text-[11px] text-stone-600 leading-relaxed space-y-1">
                       <p>
-                        La feuille d’abonnement native Google Play (Digital Goods API) s’active automatiquement lorsque l’application est ouverte depuis le Play Store sur Android.
+                        {t('club.playWebDesc')}
                       </p>
                       <p className="text-[10px] text-stone-500">
-                        Vérification serveur Play Console :{' '}
+                        {t('club.playServerCheck')}{' '}
                         {playConfig.serverVerificationConfigured
-                          ? 'Active'
-                          : 'En attente de la clé de compte de service Play Console'}
+                          ? t('club.playServerActive')
+                          : t('club.playServerPending')}
                       </p>
                     </div>
                   )}
@@ -843,19 +844,19 @@ export const SubscriptionClubView: React.FC<SubscriptionClubViewProps> = ({
                 <div className="space-y-3 p-3.5 rounded-xl bg-stone-50 border border-stone-200 text-xs">
                   <div>
                     <label className="block text-[11px] font-bold text-stone-600 mb-1">
-                      Numéro de carte
+                      {t('club.cardNumber')}
                     </label>
                     <input
                       type="text"
                       readOnly
-                      value="•••• •••• •••• 4242 (Visa Sécurisée)"
+                      value="•••• •••• •••• 4242 (Visa)"
                       className="w-full px-3 py-2 text-xs rounded-lg border border-stone-300 bg-white font-mono"
                     />
                   </div>
                   <div className="grid grid-cols-2 gap-2">
                     <div>
                       <label className="block text-[11px] font-bold text-stone-600 mb-1">
-                        Expiration
+                        {t('club.cardExpiry')}
                       </label>
                       <input
                         type="text"
@@ -889,12 +890,12 @@ export const SubscriptionClubView: React.FC<SubscriptionClubViewProps> = ({
               <div className="space-y-2 text-[11px] text-stone-600">
                 <div className="flex items-center gap-2">
                   <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
-                  <span>Paiement 100% sécurisé crypté SSL 256 bits</span>
+                  <span>{t('club.sslNote')}</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <Clock className="w-4 h-4 text-emerald-600 shrink-0" />
                   <span>
-                    Vous ne serez débité qu’après 14 jours d’essai si vous choisissez de poursuivre.
+                    {t('club.trialChargeNote')}
                   </span>
                 </div>
               </div>
@@ -910,7 +911,7 @@ export const SubscriptionClubView: React.FC<SubscriptionClubViewProps> = ({
                     className="w-full py-3 rounded-xl bg-stone-900 hover:bg-black text-white font-black text-sm shadow-md transition flex items-center justify-center gap-2"
                   >
                     <CreditCard className="w-4 h-4" />
-                    <span>Continuer avec paiement Web (Carte)</span>
+                    <span>{t('club.payWebBtn')}</span>
                   </button>
                 ) : (
                   <button
@@ -920,13 +921,13 @@ export const SubscriptionClubView: React.FC<SubscriptionClubViewProps> = ({
                     className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-sm shadow-md transition flex items-center justify-center gap-2"
                   >
                     {isProcessing ? (
-                      'Activation de votre adhésion...'
+                      '...'
                     ) : (
                       <>
                         <span>
                           {paymentType === 'google_play'
-                            ? 'Payer avec Google Play'
-                            : 'Confirmer & Activer mes 14 jours d’essai'}
+                            ? 'Google Play'
+                            : t('club.confirmTrialBtn')}
                         </span>
                         <ArrowRight className="w-4 h-4" />
                       </>
@@ -946,15 +947,15 @@ export const SubscriptionClubView: React.FC<SubscriptionClubViewProps> = ({
             <div className="flex items-center gap-3 text-amber-600">
               <AlertTriangle className="w-6 h-6" />
               <h3 className="text-base font-extrabold text-stone-900">
-                Gérer le renouvellement de votre abonnement
+                {t('club.cancelModalTitle')}
               </h3>
             </div>
             <p className="text-xs text-stone-600 leading-relaxed">
-              En désactivant le renouvellement automatique, vous conserverez l’accès à tous vos avantages Club jusqu’au <strong>{currentUser.subscription.renewalDate}</strong>. Aucun frais supplémentaire ne sera prélevé.
+              {t('club.cancelModalDesc')} <strong>{currentUser.subscription.renewalDate}</strong>.
               {currentUser.subscription.paymentMethod?.type === 'google_play' && (
                 <>
                   {' '}
-                  Pour un abonnement souscrit via le Play Store, vous pouvez également gérer ou annuler votre renouvellement depuis <strong>Google Play &gt; Paiements et abonnements</strong>.
+                  <strong>Google Play &gt; Payments &amp; subscriptions</strong>
                 </>
               )}
             </p>
@@ -964,7 +965,7 @@ export const SubscriptionClubView: React.FC<SubscriptionClubViewProps> = ({
                 onClick={() => setShowCancelModal(false)}
                 className="px-4 py-2 rounded-xl text-xs font-bold text-stone-700 hover:bg-stone-100"
               >
-                Garder mon abonnement
+                {t('club.keepPlan')}
               </button>
               <button
                 type="button"
@@ -974,7 +975,7 @@ export const SubscriptionClubView: React.FC<SubscriptionClubViewProps> = ({
                 }}
                 className="px-4 py-2 rounded-xl text-xs font-bold bg-red-600 hover:bg-red-700 text-white shadow-sm"
               >
-                Confirmer l’arrêt du renouvellement
+                {t('club.confirmStop')}
               </button>
             </div>
           </div>
