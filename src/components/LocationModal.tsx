@@ -142,23 +142,24 @@ export const LocationModal: React.FC<LocationModalProps> = ({
         countryCode: targetCountry,
       });
       if (located.source === 'ip') {
+        const locLabel = `${located.city || ''}${located.postalCode ? ` ${located.postalCode}` : ''}`.trim();
         setGpsNotice({
           type: 'info',
-          text: located.city
-            ? `Position approximative détectée via votre connexion (${located.city}${located.postalCode ? ` ${located.postalCode}` : ''}). Affinez avec votre ville ou code postal si besoin.`
-            : 'Position approximative détectée via votre connexion. Affinez avec votre ville ou code postal si besoin.',
+          text: locLabel
+            ? t('map.gpsIpCity', { loc: locLabel })
+            : t('map.gpsIpGeneric'),
         });
       } else {
         setGpsNotice({
           type: 'success',
-          text: 'Position GPS détectée avec succès.',
+          text: t('map.gpsSuccess'),
         });
       }
     } catch (err) {
       setLocalError(
         err instanceof Error
           ? err.message
-          : 'Position GPS indisponible. Saisissez votre ville ou code postal ci-dessous.'
+          : t('map.gpsError')
       );
     } finally {
       setGpsLoading(false);
@@ -185,7 +186,7 @@ export const LocationModal: React.FC<LocationModalProps> = ({
                   ? currentPostalCode && currentPostalCode !== currentCity
                     ? `${currentCity} (${currentPostalCode})`
                     : currentCity
-                  : currentPostalCode || 'Ma zone'}{' '}
+                  : currentPostalCode || t('loc.myZoneFallback')}{' '}
                 • {t('loc.currencyLabel')} {countryCfg.currency} ({countryCfg.currencySymbol})
               </p>
             </div>
@@ -289,7 +290,7 @@ export const LocationModal: React.FC<LocationModalProps> = ({
               {countryCfg.postalLabel} ({getCountryName(selectedCountry)}) :
             </label>
             <span className="text-[11px] font-semibold text-emerald-700">
-              Rayon : {Math.round(radiusMeters / 1000)} km
+              {t('loc.radiusValue', { km: Math.round(radiusMeters / 1000) })}
             </span>
           </div>
           <div className="flex gap-2">
@@ -316,7 +317,7 @@ export const LocationModal: React.FC<LocationModalProps> = ({
                   onRadiusChange?.(nextRadius);
                 }
               }}
-              aria-label="Rayon de recherche"
+              aria-label={t('map.radiusAria')}
               className="px-2.5 py-2 text-xs font-bold rounded-xl border border-stone-200 bg-stone-50 text-stone-800 focus:outline-none"
             >
               <option value={2000}>2 km</option>
@@ -365,7 +366,7 @@ export const LocationModal: React.FC<LocationModalProps> = ({
               <div className="flex items-center justify-between">
                 <span className="text-[11px] font-bold text-stone-500 uppercase tracking-wider">
                   {t('map.detectedStores', { count: displayedStores.length })} (
-                  {currentPostalCode || currentCity || 'secteur'} • {Math.round(radiusMeters / 1000)} km)
+                  {currentPostalCode || currentCity || t('loc.sector')} • {Math.round(radiusMeters / 1000)} km)
                 </span>
                 {onOpenStoresMap && (
                   <button
@@ -399,13 +400,13 @@ export const LocationModal: React.FC<LocationModalProps> = ({
                       </div>
                       <div className="text-right shrink-0">
                         <span className="font-bold text-stone-700">
-                          {hasDistance ? `${s.distanceKm} km` : 'Hors rayon'}
+                          {hasDistance ? `${s.distanceKm} km` : t('map.outOfRange')}
                         </span>
                         <div className="text-[10px] text-emerald-700 font-semibold flex items-center gap-1 justify-end">
                           <CheckCircle2 className="w-3 h-3" />
                           {s.source === 'openstreetmap' || s.source === 'google_places'
                             ? 'OpenStreetMap'
-                            : 'Référencé'}
+                            : t('loc.referenced')}
                         </div>
                       </div>
                     </div>
@@ -417,7 +418,7 @@ export const LocationModal: React.FC<LocationModalProps> = ({
         })()}
 
         <div className="text-[11px] text-stone-400 text-center">
-          Détection mondiale en direct ({SUPPORTED_COUNTRIES.length} pays) via OpenStreetMap (Photon, Overpass &amp; Nominatim), taux de change &amp; Open Prices.
+          {t('loc.liveFooter', { count: SUPPORTED_COUNTRIES.length })}
         </div>
       </div>
     </div>

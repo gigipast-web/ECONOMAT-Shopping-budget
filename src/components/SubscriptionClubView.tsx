@@ -20,11 +20,7 @@ import {
   SubscriptionPlan,
   SubscriptionTier,
 } from '../types';
-import {
-  SUBSCRIPTION_PLANS,
-  CLUB_TESTIMONIALS,
-  CLUB_FAQS,
-} from '../data/subscriptionData';
+import { SUBSCRIPTION_PLANS } from '../data/subscriptionData';
 import {
   DigitalGoodsItemDetail,
   fetchGooglePlayItemDetails,
@@ -36,6 +32,11 @@ import {
 } from '../services/googlePlayBilling';
 import heroBotanicalVeggies from '../assets/images/hero_botanical_veggies_1796327249719.jpg';
 import { useI18n } from '../i18n/I18nContext';
+import {
+  getLocalizedClubPlan,
+  LOCALIZED_CLUB_FAQS,
+  LOCALIZED_CLUB_TESTIMONIALS,
+} from '../i18n/uiExtraClubData';
 
 interface SubscriptionClubViewProps {
   currentUser: UserProfile | null;
@@ -54,7 +55,10 @@ export const SubscriptionClubView: React.FC<SubscriptionClubViewProps> = ({
   onVerifyGooglePlayPurchase,
   onNotify,
 }) => {
-  const { t, formatFromEur, formatRawAmount, formatLocalAmount, rateFromEur } = useI18n();
+  const { t, language, formatFromEur, formatRawAmount, formatLocalAmount, rateFromEur } = useI18n();
+  const localizedPlans = SUBSCRIPTION_PLANS.map((p) => getLocalizedClubPlan(p, language));
+  const localizedTestimonials = LOCALIZED_CLUB_TESTIMONIALS[language] || LOCALIZED_CLUB_TESTIMONIALS.en;
+  const localizedFaqs = LOCALIZED_CLUB_FAQS[language] || LOCALIZED_CLUB_FAQS.en;
   const [billingCycle, setBillingCycle] = useState<'monthly' | 'annual'>('annual');
   const [calcWeeklyBudget, setCalcWeeklyBudget] = useState<number>(currentUser?.weeklyBudgetGoal || 80);
   const [selectedPlanForCheckout, setSelectedPlanForCheckout] = useState<SubscriptionPlan | null>(null);
@@ -124,7 +128,7 @@ export const SubscriptionClubView: React.FC<SubscriptionClubViewProps> = ({
 
   const isSubscribed = currentUser && currentUser.subscription.tier !== 'free';
   const currentPlan = currentUser
-    ? SUBSCRIPTION_PLANS.find((p) => p.id === currentUser.subscription.tier)
+    ? localizedPlans.find((p) => p.id === currentUser.subscription.tier)
     : null;
 
   const selectedPlaySku = selectedPlanForCheckout
@@ -501,7 +505,7 @@ export const SubscriptionClubView: React.FC<SubscriptionClubViewProps> = ({
 
       {/* PRICING CARDS */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6 lg:gap-8 items-stretch">
-        {SUBSCRIPTION_PLANS.map((plan) => {
+        {localizedPlans.map((plan) => {
           const isCurrent = currentUser?.subscription.tier === plan.id;
           const sku = getGooglePlaySkuForPlan(plan.id, billingCycle);
           const playDetail = sku ? playItemDetails[sku] : undefined;
@@ -629,7 +633,7 @@ export const SubscriptionClubView: React.FC<SubscriptionClubViewProps> = ({
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          {CLUB_TESTIMONIALS.map((testimonial, i) => (
+          {localizedTestimonials.map((testimonial, i) => (
             <div key={i} className="p-5 rounded-2xl bg-white border border-stone-200 shadow-2xs space-y-3">
               <div className="flex items-center gap-1 text-amber-500">
                 {[...Array(5)].map((_, starIdx) => (
@@ -661,7 +665,7 @@ export const SubscriptionClubView: React.FC<SubscriptionClubViewProps> = ({
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          {CLUB_FAQS.map((faq, idx) => (
+          {localizedFaqs.map((faq, idx) => (
             <div key={idx} className="space-y-1.5">
               <h4 className="text-xs sm:text-sm font-bold text-stone-900 flex items-center gap-2">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" />

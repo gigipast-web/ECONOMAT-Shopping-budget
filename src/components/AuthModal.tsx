@@ -143,7 +143,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         },
         createdAt: new Date().toISOString(),
       };
-      onAuthSuccess(fallbackUser, `Bienvenue ${firstName} ! Votre compte est prêt.`);
+      onAuthSuccess(fallbackUser, t('auth.welcomeAccount', { name: firstName }));
       onClose();
     } finally {
       setIsLoading(false);
@@ -183,7 +183,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   };
 
   const handleDemoSignIn = (user: UserProfile) => {
-    onAuthSuccess(user, `Connecté en tant que ${user.firstName} (${user.subscription.tier === 'free' ? 'Formule Découverte' : 'Membre Club ⭐'})`);
+    onAuthSuccess(
+      user,
+      t('auth.signedInAs', {
+        name: user.firstName,
+        tier: user.subscription.tier === 'free' ? t('auth.freeTitle') : t('auth.memberClubBadge'),
+      })
+    );
     onClose();
   };
 

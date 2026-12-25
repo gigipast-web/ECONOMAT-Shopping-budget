@@ -118,7 +118,7 @@ export const ProductScannerModal: React.FC<ProductScannerModalProps> = ({
   const lookupBarcode = async (ean: string) => {
     const cleanEan = ean.replace(/\D/g, '');
     if (cleanEan.length < 8) {
-      setScanError('Saisissez un code-barres valide (8 à 14 chiffres).');
+      setScanError(t('scan.errInvalidEan'));
       return;
     }
     setIsAnalyzing(true);
@@ -172,9 +172,7 @@ export const ProductScannerModal: React.FC<ProductScannerModalProps> = ({
     setPreviewImage(null);
 
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      setCameraError(
-        "La caméra en direct n'est pas disponible sur ce navigateur. Utilisez « Importer / Prendre une photo » ci-dessous."
-      );
+      setCameraError(t('scan.errNoCamera'));
       return;
     }
 
@@ -224,9 +222,7 @@ export const ProductScannerModal: React.FC<ProductScannerModalProps> = ({
         }
       }
     } catch {
-      setCameraError(
-        "Accès caméra refusé ou indisponible. Vous pouvez prendre ou importer une photo avec le bouton ci-dessous."
-      );
+      setCameraError(t('scan.errCameraDenied'));
       setCameraActive(false);
     }
   };
@@ -261,12 +257,19 @@ export const ProductScannerModal: React.FC<ProductScannerModalProps> = ({
 
   const handleSaveDraft = (keepScanning: boolean) => {
     if (!draft || !draft.name.trim()) return;
-    const meta = STORAGE_META[draft.storageType];
+    const zoneLabel =
+      draft.storageType === 'frigo'
+        ? t('pantry.zoneFrigo')
+        : draft.storageType === 'congelateur'
+        ? t('pantry.zoneCongelateur')
+        : draft.storageType === 'epices'
+        ? t('pantry.zoneEpices')
+        : t('pantry.zonePlacard');
 
     onAddItem({
       name: draft.name.trim(),
       quantity: Number(draft.quantity) || 1,
-      unit: draft.unit || 'pièce',
+      unit: draft.unit || t('import.defaultUnit'),
       storageType: draft.storageType,
       expirationDate: draft.expirationDate || undefined,
       notes: notes.trim() || undefined,
@@ -274,7 +277,7 @@ export const ProductScannerModal: React.FC<ProductScannerModalProps> = ({
     });
 
     if (keepScanning) {
-      setSavedToast(`« ${draft.name} » rangé dans : ${meta.label}`);
+      setSavedToast(t('scan.savedInZone', { name: draft.name, zone: zoneLabel }));
       setDraft(null);
       setPreviewImage(null);
       setNotes('');
@@ -365,7 +368,7 @@ export const ProductScannerModal: React.FC<ProductScannerModalProps> = ({
                       onClick={stopCamera}
                       className="px-3 py-2 rounded-xl bg-stone-900/80 text-white text-xs font-bold cursor-pointer"
                     >
-                      Arrêter
+                      {t('scan.stopBtn')}
                     </button>
                     <button
                       type="button"

@@ -61,7 +61,7 @@ export const CookingEnergyCalculator: React.FC<CookingEnergyCalculatorProps> = (
         category: 'air_fryer',
         energyType: 'electricity',
         powerWatts: 1750,
-        description: 'Cuisson rapide pulsée 1 750 W',
+        description: t('energy.customElecDesc', { w: 1750 }),
         isCustom: true,
       },
     ]
@@ -149,8 +149,8 @@ export const CookingEnergyCalculator: React.FC<CookingEnergyCalculatorProps> = (
       gasConsumptionKw: newAppType === 'gas' ? Number(newAppGasKw) : undefined,
       description:
         newAppType === 'electricity'
-          ? `${newAppWatts} W • Électrique personnalisé`
-          : `${newAppGasKw} kW • Brûleur / four gaz`,
+          ? t('energy.customElecDesc', { w: newAppWatts })
+          : t('energy.customGasDesc', { kw: newAppGasKw }),
       isCustom: true,
     };
 
@@ -580,7 +580,9 @@ export const CookingEnergyCalculator: React.FC<CookingEnergyCalculatorProps> = (
                   </span>
                 )}
               </div>
-              <div className="leading-relaxed text-amber-200">{costResult.formulaDescription}</div>
+              <div className="leading-relaxed text-amber-200">
+                {costResult.energyType === 'none' ? t('energy.noCookFormula') : costResult.formulaDescription}
+              </div>
             </div>
           </div>
         </div>

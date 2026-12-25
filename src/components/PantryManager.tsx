@@ -328,12 +328,14 @@ export const PantryManager: React.FC<PantryManagerProps> = ({
                         {isExpired ? (
                           <span className="ml-auto text-[10px] font-bold px-2 py-0.5 rounded bg-red-100 text-red-800 flex items-center gap-1">
                             <AlertTriangle className="w-3 h-3" />
-                            Périmé
+                            {t('pantry.expired')}
                           </span>
                         ) : isExpiringSoon ? (
                           <span className="ml-auto text-[10px] font-bold px-2 py-0.5 rounded bg-amber-100 text-amber-900 flex items-center gap-1">
                             <Clock className="w-3 h-3 text-amber-600" />
-                            {daysToExp === 0 ? "Expire aujourd'hui" : `Dans ${daysToExp} j`}
+                            {daysToExp === 0
+                              ? t('pantry.expiresToday')
+                              : t('pantry.expiresIn', { d: daysToExp ?? 0 })}
                           </span>
                         ) : null}
                       </div>
@@ -377,10 +379,10 @@ export const PantryManager: React.FC<PantryManagerProps> = ({
             <div className="space-y-0.5">
               <h3 className="font-bold text-sm text-amber-950 flex items-center gap-1.5">
                 <Sparkles className="w-4 h-4 text-amber-600" />
-                Optimisation Anti-Gaspillage & Économies de placard
+                {t('pantry.antiWasteTitle')}
               </h3>
               <p className="text-xs text-amber-800">
-                Ces recettes ont été analysées pour maximiser l'usage de ce que vous possédez déjà et consommer en priorité vos produits à DLC proche.
+                {t('pantry.antiWasteDesc')}
               </p>
             </div>
 
@@ -394,7 +396,7 @@ export const PantryManager: React.FC<PantryManagerProps> = ({
                     : 'bg-white/80 text-amber-900 hover:bg-white'
                 }`}
               >
-                Toutes ({suggestions.length})
+                {t('pantry.filterAll', { count: suggestions.length })}
               </button>
               <button
                 type="button"
@@ -405,7 +407,9 @@ export const PantryManager: React.FC<PantryManagerProps> = ({
                     : 'bg-white/80 text-amber-900 hover:bg-white'
                 }`}
               >
-                DLC Courte ({suggestions.filter((s) => s.hasExpiringIngredients).length})
+                {t('pantry.filterExpiring', {
+                  count: suggestions.filter((s) => s.hasExpiringIngredients).length,
+                })}
               </button>
             </div>
           </div>
@@ -433,13 +437,13 @@ export const PantryManager: React.FC<PantryManagerProps> = ({
                                 : 'bg-stone-100 text-stone-700'
                             }`}
                           >
-                            {matchPercentage}% déjà en stock
+                            {t('pantry.matchPct', { pct: matchPercentage })}
                           </span>
 
                           {hasExpiringIngredients && (
                             <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 flex items-center gap-1">
                               <AlertTriangle className="w-3 h-3 text-amber-600" />
-                              Anti-gaspi : {expiringItemNames.join(', ')}
+                              {t('pantry.antiWasteBadge', { items: expiringItemNames.join(', ') })}
                             </span>
                           )}
                         </div>
@@ -451,7 +455,7 @@ export const PantryManager: React.FC<PantryManagerProps> = ({
 
                       <div className="text-right shrink-0">
                         <span className="text-[10px] text-stone-400 block uppercase font-semibold">
-                          Économisé
+                          {t('pantry.savedLabel')}
                         </span>
                         <span className="text-sm font-black text-emerald-700">
                           +{formatFromEur(moneySavedFromPantry)}
@@ -466,17 +470,28 @@ export const PantryManager: React.FC<PantryManagerProps> = ({
                     {/* Stock vs to buy details */}
                     <div className="p-3 bg-stone-50 rounded-xl space-y-1.5 text-xs">
                       <div className="text-[11px] font-bold text-stone-700 flex justify-between">
-                        <span>Ingrédients disponibles : {sug.ingredientsInPantryCount} / {sug.totalIngredientsCount}</span>
+                        <span>
+                          {t('pantry.availCount', {
+                            have: sug.ingredientsInPantryCount,
+                            total: sug.totalIngredientsCount,
+                          })}
+                        </span>
                         {missingIngredients.length === 0 ? (
-                          <span className="text-emerald-700 font-black">100% placard ({formatFromEur(0)} de courses !)</span>
+                          <span className="text-emerald-700 font-black">
+                            {t('pantry.fullPantry', { zero: formatFromEur(0) })}
+                          </span>
                         ) : (
-                          <span className="text-stone-500">Reste {missingIngredients.length} à acheter</span>
+                          <span className="text-stone-500">
+                            {t('pantry.missingCount', { count: missingIngredients.length })}
+                          </span>
                         )}
                       </div>
 
                       {missingIngredients.length > 0 && (
                         <div className="text-[11px] text-stone-500 truncate">
-                          À acheter : {missingIngredients.map((m) => m.name).join(', ')}
+                          {t('pantry.toBuyPrefix', {
+                            items: missingIngredients.map((m) => m.name).join(', '),
+                          })}
                         </div>
                       )}
                     </div>

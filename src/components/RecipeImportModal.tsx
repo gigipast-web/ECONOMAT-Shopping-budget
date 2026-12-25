@@ -84,15 +84,15 @@ export const RecipeImportModal: React.FC<RecipeImportModalProps> = ({
       if (res.ok) {
         const data = await res.json();
         if (data.recipe) {
-          const parsedTitle = data.recipe.title || 'Recette importée';
-          const parsedDescription = data.recipe.description || 'Importée via Économat';
+          const parsedTitle = data.recipe.title || t('import.defaultTitle');
+          const parsedDescription = data.recipe.description || t('import.defaultDesc');
           const parsedIngredients = (data.recipe.ingredients || []).map((ing: any) => ({
             id: `ing-${Date.now()}-${Math.random()}`,
             name: ing.name,
             quantity: ing.quantity || 1,
-            unit: ing.unit || 'pièce',
+            unit: ing.unit || t('import.defaultUnit'),
             normalizedKey: ing.normalizedKey || ing.name.toLowerCase().replace(/\s+/g, '_'),
-            estimatedProductCategory: ing.estimatedProductCategory || 'Épicerie',
+            estimatedProductCategory: ing.estimatedProductCategory || 'Grocery',
           }));
           const newRecipe: Recipe = {
             id: `imported-${Date.now()}`,
@@ -109,7 +109,7 @@ export const RecipeImportModal: React.FC<RecipeImportModalProps> = ({
               category: data.recipe.category,
               keyIngredients: parsedIngredients.map((i: any) => i.name),
             }),
-            instructions: data.recipe.instructions || ['Mélanger et cuire.'],
+            instructions: data.recipe.instructions || [t('import.defaultInstruction')],
             ingredients: parsedIngredients,
           };
 
@@ -122,8 +122,8 @@ export const RecipeImportModal: React.FC<RecipeImportModalProps> = ({
     } catch (_err) {
       // Fallback generator when offline or no API key
       setTimeout(() => {
-        const fallbackTitle = rawText ? rawText.slice(0, 30) : 'Quiche lorraine maison';
-        const fallbackDescription = 'Recette importée et analysée par Économat';
+        const fallbackTitle = rawText ? rawText.slice(0, 30) : t('import.defaultTitle');
+        const fallbackDescription = t('import.defaultDesc');
         const fallbackRecipe: Recipe = {
           id: `imported-${Date.now()}`,
           title: fallbackTitle,

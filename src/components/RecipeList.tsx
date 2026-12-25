@@ -228,14 +228,17 @@ export const RecipeList: React.FC<RecipeListProps> = ({
                   {/* Pantry availability badge */}
                   <div className="pt-1 flex items-center justify-between text-[11px]">
                     <span className="text-stone-500">
-                      {recipe.ingredients.length} ingrédients requis
+                      {t('recipes.reqCount', { count: recipe.ingredients.length })}
                     </span>
                     {inStockCount > 0 ? (
                       <span className="text-emerald-700 font-bold bg-emerald-50 px-2 py-0.5 rounded">
-                        {inStockCount}/{recipe.ingredients.length} dans mon placard !
+                        {t('recipes.inMyPantry', {
+                          have: inStockCount,
+                          total: recipe.ingredients.length,
+                        })}
                       </span>
                     ) : (
-                      <span className="text-stone-400">À acheter en rayon</span>
+                      <span className="text-stone-400">{t('recipes.toBuyInStore')}</span>
                     )}
                   </div>
                 </div>

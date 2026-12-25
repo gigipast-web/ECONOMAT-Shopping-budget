@@ -492,7 +492,7 @@ function EconomatAppContent() {
       if (res.ok) {
         const data = await res.json();
         setCurrentUser(data.user);
-        showToast(data.message || 'Votre abonnement a été activé avec succès !');
+        showToast(data.message || t('app.subActivated'));
         return;
       }
     } catch {
@@ -515,7 +515,11 @@ function EconomatAppContent() {
       ...currentUser,
       subscription: updatedSub,
     });
-    showToast(`Bienvenue dans le ${tier === 'club_family' ? 'Club Famille' : 'Club Premium'} ⭐ !`);
+    showToast(
+      t('app.subWelcomeClub', {
+        plan: tier === 'club_family' ? 'Club Family' : 'Club Premium',
+      })
+    );
   };
 
   const handleCancelSubscription = async () => {
@@ -546,13 +550,13 @@ function EconomatAppContent() {
         autoRenew: false,
       },
     });
-    showToast('Votre abonnement a été résilié. Vous conservez vos accès jusqu’à la fin du cycle.');
+    showToast(t('app.subCanceled'));
   };
 
   const handleVerifyGooglePlayPurchase = async (sku: string, purchaseToken: string) => {
     if (!currentUser) {
       handleOpenAuthModal('register');
-      throw new Error('Veuillez vous connecter avant de valider un achat Google Play.');
+      throw new Error(t('app.playLoginRequired'));
     }
 
     const res = await fetch('/api/billing/google-play/verify', {
@@ -567,13 +571,13 @@ function EconomatAppContent() {
 
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      throw new Error(data.error || 'Vérification Google Play impossible.');
+      throw new Error(data.error || t('app.playVerifyFailed'));
     }
 
     if (data.user) {
       setCurrentUser(data.user);
     }
-    showToast(data.message || 'Abonnement Google Play vérifié et activé !');
+    showToast(data.message || t('app.playVerifiedOk'));
   };
 
   // Handlers for Pantry
@@ -834,10 +838,13 @@ function EconomatAppContent() {
                 </div>
                 <div>
                   <h3 className="font-bold text-base text-stone-900">
-                    Repas cuisiné !
+                    {t('app.mealCookedTitle')}
                   </h3>
                   <span className="text-xs text-stone-500">
-                    {deductionNotice.recipeTitle} ({deductionNotice.servings} portions)
+                    {t('app.mealCookedServings', {
+                      title: deductionNotice.recipeTitle,
+                      count: deductionNotice.servings,
+                    })}
                   </span>
                 </div>
               </div>
@@ -851,7 +858,7 @@ function EconomatAppContent() {
             </div>
 
             <p className="text-xs text-stone-600">
-              Les ingrédients utilisés ont été automatiquement déduits de votre économat :
+              {t('app.mealCookedDesc')}
             </p>
 
             <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
@@ -876,15 +883,15 @@ function EconomatAppContent() {
                   <div className="text-right">
                     {d.notInPantry ? (
                       <span className="text-[10px] text-stone-400 bg-stone-100 px-2 py-0.5 rounded-full">
-                        Non présent en stock
+                        {t('app.notInStock')}
                       </span>
                     ) : d.wasDepleted ? (
                       <span className="text-[10px] font-bold text-amber-800 bg-amber-100 px-2 py-0.5 rounded-full">
-                        Épuisé (0 restant)
+                        {t('app.depleted')}
                       </span>
                     ) : (
                       <span className="text-[11px] font-semibold text-emerald-800">
-                        Reste : {d.remainingQuantity} {d.unit}
+                        {t('app.remaining', { qty: d.remainingQuantity, unit: d.unit })}
                       </span>
                     )}
                   </div>
