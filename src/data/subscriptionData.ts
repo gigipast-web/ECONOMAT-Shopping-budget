@@ -1,4 +1,4 @@
-import { SubscriptionPlan, UserProfile } from '../types';
+import { SubscriptionPlan } from '../types';
 
 export const SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
   {
@@ -75,56 +75,6 @@ export const SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
     familyProfilesCount: 6,
   },
 ];
-
-export const INITIAL_DEMO_USER: UserProfile = {
-  id: 'usr_geraldine',
-  email: 'gigipast@gmail.com',
-  firstName: 'Géraldine',
-  lastName: 'Pastor',
-  city: '',
-  postalCode: '',
-  householdSize: 4,
-  favoriteStores: ['E.Leclerc', 'Lidl', 'Carrefour'],
-  weeklyBudgetGoal: 65,
-  subscription: {
-    tier: 'club_premium',
-    billingCycle: 'annual',
-    status: 'active',
-    startDate: '2026-01-15',
-    renewalDate: '2027-01-15',
-    pricePaid: 39,
-    autoRenew: true,
-    paymentMethod: {
-      type: 'card',
-      last4: '4242',
-      brand: 'Visa',
-      expiry: '08/28',
-    },
-  },
-  createdAt: '2026-01-15T10:00:00.000Z',
-};
-
-export const DEMO_FREE_USER: UserProfile = {
-  id: 'usr_demo_free',
-  email: 'decouverte@economat.fr',
-  firstName: 'Julien',
-  lastName: 'Dubois',
-  city: 'Lyon 3e',
-  postalCode: '69003',
-  householdSize: 2,
-  favoriteStores: ['Lidl', 'Aldi'],
-  weeklyBudgetGoal: 45,
-  subscription: {
-    tier: 'free',
-    billingCycle: 'monthly',
-    status: 'active',
-    startDate: '2026-09-01',
-    renewalDate: '2026-10-01',
-    pricePaid: 0,
-    autoRenew: false,
-  },
-  createdAt: '2026-09-01T08:30:00.000Z',
-};
 
 export const CLUB_TESTIMONIALS = [
   {

@@ -15,7 +15,23 @@ import {
   INITIAL_RECIPES,
   INITIAL_STORES,
 } from './data/initialData';
-import { INITIAL_DEMO_USER } from './data/subscriptionData';
+import { onAuthStateChanged } from 'firebase/auth';
+import { auth, getCurrentIdToken, signOutFirebase } from './firebase';
+import {
+  cancelUserSubscriptionInCloud,
+  deleteAccountAndAllData,
+  deletePantryItemFromCloud,
+  ensureUserProfileDoc,
+  HydratedUserData,
+  loadUserPantry,
+  loadUserRecipes,
+  savePantryItemToCloud,
+  saveUserEnergySettings,
+  saveUserRecipeToCloud,
+  saveUserSelectedRecipes,
+  updateUserProfileFields,
+} from './services/firestoreSync';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { deductRecipeIngredientsFromPantry, buildCountryFallbackStores } from './utils/calculator';
 import { Header } from './components/Header';
 import { HomeDashboard } from './components/HomeDashboard';
@@ -35,23 +51,17 @@ import { LogoDownloadModal } from './components/LogoDownloadModal';
 import { MapsProvider } from './components/MapsProvider';
 import { NearbyStoresMapView } from './components/NearbyStoresMapView';
 import { LatLngPoint, useNearbyStores } from './hooks/useNearbyStores';
-import { CountryCode, SUPPORTED_COUNTRIES, getCountryConfig } from './data/countries';
+import { CountryCode, getCountryConfig } from './data/countries';
 import { I18nProvider, normalizeAppLanguage, useI18n } from './i18n/I18nContext';
 import { SUPPORTED_LANGUAGES } from './i18n/translations';
 import { Utensils, X, Sparkles } from 'lucide-react';
 
-function getInitialUser(): UserProfile | null {
-  const saved = localStorage.getItem('economat_user');
-  if (!saved) return INITIAL_DEMO_USER;
-  try {
-    const parsed: UserProfile = JSON.parse(saved);
-    if (parsed.id === 'usr_geraldine' && parsed.postalCode === '75015' && !parsed.city) {
-      return { ...parsed, postalCode: '', city: '' };
-    }
-    return parsed;
-  } catch {
-    return INITIAL_DEMO_USER;
-  }
+function clearLocalUserData() {
+  localStorage.removeItem('economat_user');
+  localStorage.removeItem('economat_pantry');
+  localStorage.removeItem('economat_recipes');
+  localStorage.removeItem('economat_selected_recipes');
+  localStorage.removeItem('economat_energy_settings');
 }
 
 const PATH_TO_TAB: Record<string, ActiveTab> = {
@@ -112,15 +122,17 @@ function resolveDeepLinkFromLocation(): { tab: ActiveTab; recipeId: string | nul
 
 function EconomatAppContent() {
   const { countryCode, setCountryCode, setLanguage, t } = useI18n();
-  // Authentication & Subscription State (initialized first so active zone uses registration city)
-  const [currentUser, setCurrentUser] = useState<UserProfile | null>(getInitialUser);
+  // Authentication & Subscription State (managed securely by Firebase Auth)
+  const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
+  const [authReady, setAuthReady] = useState<boolean>(false);
+  const hasHydratedCloudRef = React.useRef<string | null>(null);
   // Navigation & State (supports PWA shortcut URLs & path/query deep links)
   const [activeTab, setActiveTab] = useState<ActiveTab>(() => resolveDeepLinkFromLocation().tab);
   const [postalCode, setPostalCode] = useState<string>(
-    () => getInitialUser()?.postalCode || (countryCode !== 'FR' ? getCountryConfig(countryCode).presets[0]?.code || '' : '')
+    () => (countryCode !== 'FR' ? getCountryConfig(countryCode).presets[0]?.code || '' : '')
   );
   const [detectedCity, setDetectedCity] = useState<string>(
-    () => getInitialUser()?.city || (countryCode !== 'FR' ? getCountryConfig(countryCode).presets[0]?.label || '' : '')
+    () => (countryCode !== 'FR' ? getCountryConfig(countryCode).presets[0]?.label || '' : '')
   );
   const [mapCenter, setMapCenter] = useState<LatLngPoint>(() => {
     const preset = getCountryConfig(countryCode).presets[0];
@@ -200,35 +212,76 @@ function EconomatAppContent() {
   const [isLocationModalOpen, setIsLocationModalOpen] = useState<boolean>(false);
   const [deductionNotice, setDeductionNotice] = useState<PantryDeductionSummary | null>(null);
 
-  // Sync user state with localStorage & global preferences (including registration city/postalCode)
-  useEffect(() => {
-    if (currentUser) {
-      localStorage.setItem('economat_user', JSON.stringify(currentUser));
-      if (currentUser.city !== undefined && currentUser.city !== detectedCity && currentUser.city.trim()) {
-        setDetectedCity(currentUser.city.trim());
-      }
-      if (currentUser.postalCode && currentUser.postalCode !== postalCode) {
-        setPostalCode(currentUser.postalCode);
-      }
-      if (currentUser.weeklyBudgetGoal && currentUser.weeklyBudgetGoal !== weeklyBudget) {
-        setWeeklyBudget(currentUser.weeklyBudgetGoal);
-      }
-    } else {
-      localStorage.removeItem('economat_user');
-    }
-  }, [currentUser]);
+  const mergeCatalogAndCloudRecipes = (cloudRecipes: Recipe[]) => {
+    const cloudMap = new Map(cloudRecipes.map((r) => [r.id, r]));
+    const defaults = INITIAL_RECIPES.filter((r) => !cloudMap.has(r.id));
+    return [...cloudRecipes, ...defaults];
+  };
 
-  // Automatically geocode user's registration postal code (or active non-FR country preset) on initial load
+  const applyHydratedCloudData = async (uid: string, hydrated: HydratedUserData) => {
+    setCurrentUser(hydrated.profile);
+    if (hydrated.profile.city?.trim()) {
+      setDetectedCity(hydrated.profile.city.trim());
+    }
+    if (hydrated.profile.postalCode?.trim()) {
+      setPostalCode(hydrated.profile.postalCode.trim());
+    }
+    if (hydrated.profile.weeklyBudgetGoal) {
+      setWeeklyBudget(hydrated.profile.weeklyBudgetGoal);
+    }
+    if (hydrated.energySettings) {
+      setEnergySettings((prev) => ({ ...prev, ...hydrated.energySettings }));
+    }
+    if (hydrated.selectedRecipeIds) {
+      setSelectedRecipeIds(hydrated.selectedRecipeIds);
+    }
+
+    const [cloudPantry, cloudRecipes] = await Promise.all([
+      loadUserPantry(uid).catch(() => []),
+      loadUserRecipes(uid).catch(() => []),
+    ]);
+
+    if (cloudPantry.length > 0) {
+      setPantryItems(cloudPantry);
+    }
+    if (cloudRecipes.length > 0) {
+      setRecipes(mergeCatalogAndCloudRecipes(cloudRecipes));
+    }
+    hasHydratedCloudRef.current = uid;
+  };
+
+  // Subscribe to Firebase Authentication state
   useEffect(() => {
-    const userPostal = currentUser?.postalCode?.trim();
-    const userCity = currentUser?.city?.trim();
-    const targetPostal = userPostal || (countryCode !== 'FR' ? getCountryConfig(countryCode).presets[0]?.code || '' : '');
+    const unsub = onAuthStateChanged(auth, async (fbUser) => {
+      if (!fbUser) {
+        hasHydratedCloudRef.current = null;
+        setCurrentUser(null);
+        setAuthReady(true);
+        return;
+      }
+      try {
+        const hydrated = await ensureUserProfileDoc(fbUser);
+        await applyHydratedCloudData(fbUser.uid, hydrated);
+      } catch (err) {
+        console.error('Failed to hydrate user data:', err);
+      } finally {
+        setAuthReady(true);
+      }
+    });
+    return () => unsub();
+  }, []);
+
+  // Automatically geocode active non-FR country preset on initial load
+  useEffect(() => {
+    const targetPostal =
+      currentUser?.postalCode?.trim() ||
+      (countryCode !== 'FR' ? getCountryConfig(countryCode).presets[0]?.code || '' : '');
     if (!targetPostal) return;
     let cancelled = false;
     detectByPostalCode(targetPostal, searchRadiusMeters, countryCode).then((res) => {
       if (cancelled || !res) return;
       setPostalCode(res.postalCode);
-      setDetectedCity(userPostal ? userCity || res.city : res.city);
+      setDetectedCity(currentUser?.city?.trim() || res.city);
       setMapCenter(res.center);
       setAllDetectedStores(res.allDetectedStores);
       setStores(res.brandBestStores);
@@ -238,7 +291,7 @@ function EconomatAppContent() {
     };
   }, []);
 
-  // Save recipes & pantry to localStorage
+  // Save local offline caches
   useEffect(() => {
     localStorage.setItem('economat_recipes', JSON.stringify(recipes));
   }, [recipes]);
@@ -254,6 +307,28 @@ function EconomatAppContent() {
   useEffect(() => {
     localStorage.setItem('economat_selected_recipes', JSON.stringify(selectedRecipeIds));
   }, [selectedRecipeIds]);
+
+  // Debounced cloud sync for energy settings (>= 1.2s)
+  useEffect(() => {
+    if (!authReady || !currentUser || hasHydratedCloudRef.current !== currentUser.id) return;
+    const timer = window.setTimeout(() => {
+      void saveUserEnergySettings(currentUser.id, energySettings).catch((err) =>
+        console.error('Energy sync error:', err)
+      );
+    }, 1200);
+    return () => window.clearTimeout(timer);
+  }, [authReady, currentUser?.id, energySettings]);
+
+  // Debounced cloud sync for selected basket recipe IDs (>= 1.2s)
+  useEffect(() => {
+    if (!authReady || !currentUser || hasHydratedCloudRef.current !== currentUser.id) return;
+    const timer = window.setTimeout(() => {
+      void saveUserSelectedRecipes(currentUser.id, selectedRecipeIds).catch((err) =>
+        console.error('Basket sync error:', err)
+      );
+    }, 1200);
+    return () => window.clearTimeout(timer);
+  }, [authReady, currentUser?.id, selectedRecipeIds]);
 
   // Open recipe modal automatically if deep-linked via ?recipe=... or /recettes/<id>
   useEffect(() => {
@@ -431,123 +506,66 @@ function EconomatAppContent() {
     }
   };
 
-  const handleAuthSuccess = (user: UserProfile, message?: string) => {
+  const handleAuthSuccess = (user: UserProfile, message?: string, hydrated?: HydratedUserData) => {
     setCurrentUser(user);
+    if (hydrated) {
+      void applyHydratedCloudData(user.id, hydrated);
+    }
     syncActiveZoneFromUser(user);
     if (message) {
       showToast(message);
     }
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    hasHydratedCloudRef.current = null;
+    await signOutFirebase().catch(() => {});
     setCurrentUser(null);
-    showToast('Vous êtes à présent déconnecté.');
+    showToast(t('profile.loggedOutToast'));
+  };
+
+  const handleDeleteAccount = async () => {
+    if (!currentUser) return;
+    await deleteAccountAndAllData(currentUser.id);
+    hasHydratedCloudRef.current = null;
+    clearLocalUserData();
+    setCurrentUser(null);
+    setPantryItems(INITIAL_PANTRY_ITEMS);
+    setRecipes(INITIAL_RECIPES);
+    setSelectedRecipeIds([]);
+    setEnergySettings(DEFAULT_ENERGY_SETTINGS);
+    showToast(t('profile.deletedToast'));
   };
 
   const handleUpdateProfile = async (updated: Partial<UserProfile>) => {
     if (!currentUser) return;
-    try {
-      const res = await fetch('/api/auth/profile', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId: currentUser.id, ...updated }),
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setCurrentUser(data.user);
-        syncActiveZoneFromUser(data.user);
-        showToast('Profil mis à jour.');
-        return;
-      }
-    } catch {
-      // Offline fallback
-    }
-
+    await updateUserProfileFields(currentUser.id, updated);
     const nextUser = {
       ...currentUser,
       ...updated,
     };
     setCurrentUser(nextUser);
     syncActiveZoneFromUser(nextUser);
-    showToast('Profil mis à jour.');
+    showToast(t('profile.updatedToast'));
   };
 
-  const handleUpdateSubscription = async (tier: SubscriptionTier, billingCycle: 'monthly' | 'annual') => {
+  const handleUpdateSubscription = async (_tier: SubscriptionTier, _billingCycle: 'monthly' | 'annual') => {
     if (!currentUser) {
-      handleOpenAuthModal('register', tier);
+      handleOpenAuthModal('login');
       return;
     }
-
-    try {
-      const res = await fetch('/api/subscription/subscribe', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          userId: currentUser.id,
-          tier,
-          billingCycle,
-        }),
-      });
-
-      if (res.ok) {
-        const data = await res.json();
-        setCurrentUser(data.user);
-        showToast(data.message || t('app.subActivated'));
-        return;
-      }
-    } catch {
-      // Offline fallback
-    }
-
-    const renewal = new Date();
-    renewal.setMonth(renewal.getMonth() + (billingCycle === 'annual' ? 12 : 1));
-    const updatedSub = {
-      tier,
-      status: 'active' as const,
-      billingCycle,
-      startDate: new Date().toISOString().split('T')[0],
-      renewalDate: renewal.toISOString().split('T')[0],
-      pricePaid: tier === 'club_family' ? (billingCycle === 'annual' ? 69 : 6.99) : (billingCycle === 'annual' ? 39 : 4.99),
-      autoRenew: true,
-    };
-
-    setCurrentUser({
-      ...currentUser,
-      subscription: updatedSub,
-    });
-    showToast(
-      t('app.subWelcomeClub', {
-        plan: tier === 'club_family' ? 'Club Family' : 'Club Premium',
-      })
-    );
+    showToast(t('club.playOnlyWebDesc'));
   };
 
   const handleCancelSubscription = async () => {
     if (!currentUser) return;
-
-    try {
-      const res = await fetch('/api/subscription/cancel', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId: currentUser.id }),
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setCurrentUser(data.user);
-        showToast(data.message);
-        return;
-      }
-    } catch {
-      // Offline fallback
-    }
-
+    await cancelUserSubscriptionInCloud(currentUser.id, currentUser.subscription);
     setCurrentUser({
       ...currentUser,
       subscription: {
         ...currentUser.subscription,
-        tier: 'free',
-        status: 'canceled',
         autoRenew: false,
+        status: 'canceled',
       },
     });
     showToast(t('app.subCanceled'));
@@ -555,15 +573,22 @@ function EconomatAppContent() {
 
   const handleVerifyGooglePlayPurchase = async (sku: string, purchaseToken: string) => {
     if (!currentUser) {
-      handleOpenAuthModal('register');
+      handleOpenAuthModal('login');
+      throw new Error(t('app.playLoginRequired'));
+    }
+
+    const idToken = await getCurrentIdToken();
+    if (!idToken) {
       throw new Error(t('app.playLoginRequired'));
     }
 
     const res = await fetch('/api/billing/google-play/verify', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${idToken}`,
+      },
       body: JSON.stringify({
-        userId: currentUser.id,
         sku,
         purchaseToken,
       }),
@@ -574,13 +599,16 @@ function EconomatAppContent() {
       throw new Error(data.error || t('app.playVerifyFailed'));
     }
 
-    if (data.user) {
-      setCurrentUser(data.user);
+    if (data.subscription) {
+      setCurrentUser({
+        ...currentUser,
+        subscription: data.subscription,
+      });
     }
     showToast(data.message || t('app.playVerifiedOk'));
   };
 
-  // Handlers for Pantry
+  // Handlers for Pantry (local state + Firestore sync when signed in)
   const handleAddPantryItem = (item: Omit<PantryItem, 'id' | 'lastUpdated'>) => {
     const newItem: PantryItem = {
       ...item,
@@ -588,19 +616,34 @@ function EconomatAppContent() {
       lastUpdated: new Date().toISOString().split('T')[0],
     };
     setPantryItems((prev) => [newItem, ...prev]);
+    if (currentUser) {
+      void savePantryItemToCloud(currentUser.id, newItem).catch((err) =>
+        console.error('Pantry add sync error:', err)
+      );
+    }
   };
 
   const handleDeletePantryItem = (id: string) => {
     setPantryItems((prev) => prev.filter((p) => p.id !== id));
+    if (currentUser) {
+      void deletePantryItemFromCloud(currentUser.id, id).catch((err) =>
+        console.error('Pantry delete sync error:', err)
+      );
+    }
   };
 
   const handleUpdatePantryQuantity = (id: string, newQty: number) => {
     if (newQty <= 0) {
       handleDeletePantryItem(id);
     } else {
-      setPantryItems((prev) =>
-        prev.map((p) => (p.id === id ? { ...p, quantity: newQty } : p))
-      );
+      const updatedList = pantryItems.map((p) => (p.id === id ? { ...p, quantity: newQty } : p));
+      setPantryItems(updatedList);
+      const updatedItem = updatedList.find((p) => p.id === id);
+      if (currentUser && updatedItem) {
+        void savePantryItemToCloud(currentUser.id, updatedItem).catch((err) =>
+          console.error('Pantry qty sync error:', err)
+        );
+      }
     }
   };
 
@@ -624,6 +667,11 @@ function EconomatAppContent() {
   const handleRecipeImported = (newRecipe: Recipe) => {
     setRecipes((prev) => [newRecipe, ...prev]);
     setActiveRecipeForDetail(newRecipe);
+    if (currentUser) {
+      void saveUserRecipeToCloud(currentUser.id, newRecipe).catch((err) =>
+        console.error('Recipe save sync error:', err)
+      );
+    }
   };
 
   const handleApplyMenuToPlanner = (newSelectedRecipeIds: string[]) => {
@@ -635,6 +683,19 @@ function EconomatAppContent() {
     const { updatedPantry, summary } = deductRecipeIngredientsFromPantry(recipe, servings, pantryItems);
     setPantryItems(updatedPantry);
     setDeductionNotice(summary);
+    if (currentUser) {
+      summary.items.forEach((d) => {
+        if (d.notInPantry || !d.pantryItemId) return;
+        if (d.wasDepleted) {
+          void deletePantryItemFromCloud(currentUser.id, d.pantryItemId).catch(() => {});
+        } else {
+          const updatedItem = updatedPantry.find((p) => p.id === d.pantryItemId);
+          if (updatedItem) {
+            void savePantryItemToCloud(currentUser.id, updatedItem).catch(() => {});
+          }
+        }
+      });
+    }
   };
 
   // Computed spent for header tracker (rough estimation based on selected recipes)
@@ -823,6 +884,7 @@ function EconomatAppContent() {
           user={currentUser}
           onUpdateProfile={handleUpdateProfile}
           onLogout={handleLogout}
+          onDeleteAccount={handleDeleteAccount}
           onNavigateToClub={() => setActiveTab('club')}
         />
       )}
@@ -967,10 +1029,12 @@ export default function App() {
   }, [countryCode]);
 
   return (
-    <MapsProvider>
-      <I18nProvider countryCode={countryCode} setCountryCode={setCountryCode}>
-        <EconomatAppContent />
-      </I18nProvider>
-    </MapsProvider>
+    <ErrorBoundary>
+      <MapsProvider>
+        <I18nProvider countryCode={countryCode} setCountryCode={setCountryCode}>
+          <EconomatAppContent />
+        </I18nProvider>
+      </MapsProvider>
+    </ErrorBoundary>
   );
 }

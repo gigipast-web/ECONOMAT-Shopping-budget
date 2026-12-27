@@ -1,0 +1,288 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account profile, preferences, energy settings, and subscription state.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the account owner."
+        },
+        "firstName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "User first name."
+        },
+        "lastName": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "User last name."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 200,
+          "description": "Verified account email address (PII)."
+        },
+        "city": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Preferred city for store detection."
+        },
+        "postalCode": {
+          "type": "string",
+          "maxLength": 20,
+          "description": "Preferred postal code for store detection."
+        },
+        "householdSize": {
+          "type": "number",
+          "description": "Number of people in the household (1-20)."
+        },
+        "favoriteStores": {
+          "type": "array",
+          "description": "Up to 10 preferred supermarket brand names."
+        },
+        "weeklyBudgetGoal": {
+          "type": "number",
+          "description": "Weekly shopping budget target."
+        },
+        "selectedRecipeIds": {
+          "type": "array",
+          "description": "Up to 100 recipe IDs currently in the shopping basket."
+        },
+        "energySettings": {
+          "type": "object",
+          "description": "Electricity and gas tariffs and preferred cooking appliances."
+        },
+        "subscription": {
+          "type": "object",
+          "description": "Subscription tier and billing metadata."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of account creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last profile update."
+        }
+      },
+      "required": [
+        "uid",
+        "firstName",
+        "lastName",
+        "email",
+        "city",
+        "postalCode",
+        "householdSize",
+        "favoriteStores",
+        "weeklyBudgetGoal",
+        "subscription",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserRecipe": {
+      "title": "UserRecipe",
+      "description": "A personal or imported recipe saved by the user.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "servings": {
+          "type": "number"
+        },
+        "prepTimeMinutes": {
+          "type": "number"
+        },
+        "cookTimeMinutes": {
+          "type": "number"
+        },
+        "cookingMethod": {
+          "type": "string",
+          "enum": [
+            "oven_electric",
+            "oven_gas",
+            "induction",
+            "vitroceramic",
+            "electric_plate",
+            "gas_hob",
+            "air_fryer",
+            "pressure_cooker",
+            "slow_cooker",
+            "no_cook"
+          ]
+        },
+        "cookingTempCelsius": {
+          "type": "number"
+        },
+        "category": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "ingredients": {
+          "type": "array",
+          "description": "Up to 60 recipe ingredients."
+        },
+        "instructions": {
+          "type": "array",
+          "description": "Up to 40 recipe preparation steps."
+        },
+        "imageUrl": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "sourceUrl": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "isFavorite": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "uid",
+        "title",
+        "description",
+        "servings",
+        "prepTimeMinutes",
+        "cookTimeMinutes",
+        "cookingMethod",
+        "category",
+        "ingredients",
+        "instructions",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserPantryItem": {
+      "title": "UserPantryItem",
+      "description": "An inventory item stored in the user's pantry, fridge, freezer, or spices.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "normalizedKey": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "category": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "storageType": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "quantity": {
+          "type": "number"
+        },
+        "unit": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "expirationDate": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "lastUpdated": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "uid",
+        "name",
+        "normalizedKey",
+        "quantity",
+        "unit",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Private user profile document containing PII, household preferences, energy settings, selected recipes, and subscription metadata."
+    },
+    "/users/{userId}/recipes/{recipeId}": {
+      "schema": {
+        "$ref": "#/entities/UserRecipe"
+      },
+      "description": "User-owned saved or imported recipes."
+    },
+    "/users/{userId}/pantry/{itemId}": {
+      "schema": {
+        "$ref": "#/entities/UserPantryItem"
+      },
+      "description": "User-owned pantry inventory items synced across devices."
+    }
+  }
+}

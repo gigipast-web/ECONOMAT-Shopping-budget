@@ -62,7 +62,6 @@ export const SubscriptionClubView: React.FC<SubscriptionClubViewProps> = ({
   const [billingCycle, setBillingCycle] = useState<'monthly' | 'annual'>('annual');
   const [calcWeeklyBudget, setCalcWeeklyBudget] = useState<number>(currentUser?.weeklyBudgetGoal || 80);
   const [selectedPlanForCheckout, setSelectedPlanForCheckout] = useState<SubscriptionPlan | null>(null);
-  const [paymentType, setPaymentType] = useState<'google_play' | 'card' | 'apple_pay' | 'sepa'>('card');
   const [isProcessing, setIsProcessing] = useState<boolean>(false);
   const [showCancelModal, setShowCancelModal] = useState<boolean>(false);
   const [receiptNotice, setReceiptNotice] = useState<string | null>(null);
@@ -102,7 +101,6 @@ export const SubscriptionClubView: React.FC<SubscriptionClubViewProps> = ({
 
         if (service) {
           setIsPlayBillingAvailable(true);
-          setPaymentType('google_play');
           const details = await fetchGooglePlayItemDetails();
           if (mounted) {
             setPlayItemDetails(details);
@@ -144,45 +142,44 @@ export const SubscriptionClubView: React.FC<SubscriptionClubViewProps> = ({
     if (currentUser.subscription.tier === plan.id && currentUser.subscription.status === 'active') {
       return;
     }
-    if (isPlayBillingAvailable && plan.id !== 'free') {
-      setPaymentType('google_play');
-    }
     setSelectedPlanForCheckout(plan);
   };
 
   const handleConfirmSubscription = async () => {
     if (!selectedPlanForCheckout) return;
     setCheckoutError(null);
+    if (selectedPlanForCheckout.id === 'free') {
+      setSelectedPlanForCheckout(null);
+      return;
+    }
+    if (!isPlayBillingAvailable) {
+      setCheckoutError(t('club.playOnlyWebDesc'));
+      return;
+    }
     setIsProcessing(true);
     try {
-      if (paymentType === 'google_play' && selectedPlanForCheckout.id !== 'free') {
-        const sku = getGooglePlaySkuForPlan(selectedPlanForCheckout.id, billingCycle);
-        if (!sku) {
-          throw new Error(t('club.errSkuMissing'));
-        }
-
-        const fallbackPrice =
-          billingCycle === 'annual'
-            ? selectedPlanForCheckout.annualPrice.toFixed(2)
-            : selectedPlanForCheckout.monthlyPrice.toFixed(2);
-
-        const { purchaseToken } = await purchaseSubscriptionViaGooglePlay(
-          sku,
-          `${selectedPlanForCheckout.name} (${billingCycle === 'annual' ? t('club.annual') : t('club.monthly')})`,
-          fallbackPrice,
-          'EUR'
-        );
-
-        if (onVerifyGooglePlayPurchase) {
-          await onVerifyGooglePlayPurchase(sku, purchaseToken);
-        } else {
-          await onUpdateSubscription(selectedPlanForCheckout.id, billingCycle);
-        }
-        setSelectedPlanForCheckout(null);
-        return;
+      const sku = getGooglePlaySkuForPlan(selectedPlanForCheckout.id, billingCycle);
+      if (!sku) {
+        throw new Error(t('club.errSkuMissing'));
       }
 
-      await onUpdateSubscription(selectedPlanForCheckout.id, billingCycle);
+      const fallbackPrice =
+        billingCycle === 'annual'
+          ? selectedPlanForCheckout.annualPrice.toFixed(2)
+          : selectedPlanForCheckout.monthlyPrice.toFixed(2);
+
+      const { purchaseToken } = await purchaseSubscriptionViaGooglePlay(
+        sku,
+        `${selectedPlanForCheckout.name} (${billingCycle === 'annual' ? t('club.annual') : t('club.monthly')})`,
+        fallbackPrice,
+        'EUR'
+      );
+
+      if (onVerifyGooglePlayPurchase) {
+        await onVerifyGooglePlayPurchase(sku, purchaseToken);
+      } else {
+        throw new Error(t('club.playServerPending'));
+      }
       setSelectedPlanForCheckout(null);
     } catch (err: any) {
       setCheckoutError(err?.message || t('club.errPayment'));
@@ -223,8 +220,8 @@ export const SubscriptionClubView: React.FC<SubscriptionClubViewProps> = ({
   };
 
   const handleDownloadReceipt = () => {
-    setReceiptNotice(t('club.receiptNotice'));
-    setTimeout(() => setReceiptNotice(null), 4000);
+    setReceiptNotice(t('club.playReceiptHint'));
+    setTimeout(() => setReceiptNotice(null), 5000);
   };
 
   return (
@@ -363,20 +360,8 @@ export const SubscriptionClubView: React.FC<SubscriptionClubViewProps> = ({
             <div className="p-3.5 rounded-xl bg-stone-50 border border-stone-200">
               <span className="text-stone-500 font-medium block">{t('club.paymentMethod')}</span>
               <span className="text-base font-black text-stone-900 mt-0.5 block flex items-center gap-1.5">
-                {currentUser.subscription.paymentMethod?.type === 'google_play' ? (
-                  <>
-                    <Smartphone className="w-4 h-4 text-emerald-600" />
-                    <span>Google Play</span>
-                  </>
-                ) : (
-                  <>
-                    <CreditCard className="w-4 h-4 text-stone-500" />
-                    <span>
-                      {currentUser.subscription.paymentMethod?.brand || 'Visa'} ••••{' '}
-                      {currentUser.subscription.paymentMethod?.last4 || '4242'}
-                    </span>
-                  </>
-                )}
+                <Smartphone className="w-4 h-4 text-emerald-600" />
+                <span>Google Play</span>
               </span>
             </div>
 
@@ -723,166 +708,50 @@ export const SubscriptionClubView: React.FC<SubscriptionClubViewProps> = ({
                 </div>
               </div>
 
-              {/* Payment Method Selector */}
-              <div>
-                <label className="block text-xs font-bold text-stone-700 mb-2">
-                  {t('club.paySecureTitle')}
-                </label>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setCheckoutError(null);
-                      setPaymentType('google_play');
-                    }}
-                    className={`p-2.5 rounded-xl border text-xs font-bold flex flex-col items-center gap-1.5 transition ${
-                      paymentType === 'google_play'
-                        ? 'border-emerald-600 bg-emerald-50 text-emerald-900'
-                        : 'border-stone-200 hover:bg-stone-50 text-stone-600'
+              {/* Google Play Billing Panel (honest: no fake card/SEPA checkout on web) */}
+              <div className="p-4 rounded-xl bg-emerald-50/70 border border-emerald-200 text-xs space-y-2.5">
+                <div className="flex items-center justify-between font-bold text-emerald-900 gap-2">
+                  <span className="flex items-center gap-1.5">
+                    <Smartphone className="w-4 h-4 text-emerald-700 shrink-0" />
+                    {t('club.playSubHeader', { pkg: playConfig.packageName })}
+                  </span>
+                  <span
+                    className={`px-2 py-0.5 rounded-md text-[10px] font-bold shrink-0 ${
+                      isPlayBillingAvailable
+                        ? 'bg-emerald-600 text-white'
+                        : 'bg-stone-200 text-stone-700'
                     }`}
                   >
-                    <Smartphone className="w-4 h-4" />
-                    <span>Google Play</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setCheckoutError(null);
-                      setPaymentType('card');
-                    }}
-                    className={`p-2.5 rounded-xl border text-xs font-bold flex flex-col items-center gap-1.5 transition ${
-                      paymentType === 'card'
-                        ? 'border-emerald-600 bg-emerald-50 text-emerald-900'
-                        : 'border-stone-200 hover:bg-stone-50 text-stone-600'
-                    }`}
-                  >
-                    <CreditCard className="w-4 h-4" />
-                    <span>{t('club.cardMethod')}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setCheckoutError(null);
-                      setPaymentType('apple_pay');
-                    }}
-                    className={`p-2.5 rounded-xl border text-xs font-bold flex flex-col items-center gap-1.5 transition ${
-                      paymentType === 'apple_pay'
-                        ? 'border-emerald-600 bg-emerald-50 text-emerald-900'
-                        : 'border-stone-200 hover:bg-stone-50 text-stone-600'
-                    }`}
-                  >
-                    <Zap className="w-4 h-4" />
-                    <span>Apple / GPay</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setCheckoutError(null);
-                      setPaymentType('sepa');
-                    }}
-                    className={`p-2.5 rounded-xl border text-xs font-bold flex flex-col items-center gap-1.5 transition ${
-                      paymentType === 'sepa'
-                        ? 'border-emerald-600 bg-emerald-50 text-emerald-900'
-                        : 'border-stone-200 hover:bg-stone-50 text-stone-600'
-                    }`}
-                  >
-                    <ShieldCheck className="w-4 h-4" />
-                    <span>SEPA</span>
-                  </button>
+                    {isPlayBillingAvailable ? t('club.playDetected') : t('club.webBrowser')}
+                  </span>
                 </div>
-              </div>
 
-              {/* Google Play Billing Panel */}
-              {paymentType === 'google_play' && (
-                <div className="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200 text-xs space-y-2">
-                  <div className="flex items-center justify-between font-bold text-emerald-900">
-                    <span className="flex items-center gap-1.5">
-                      <Smartphone className="w-4 h-4 text-emerald-700" />
-                      {t('club.playSubHeader', { pkg: playConfig.packageName })}
-                    </span>
-                    <span
-                      className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${
-                        isPlayBillingAvailable
-                          ? 'bg-emerald-600 text-white'
-                          : 'bg-stone-200 text-stone-700'
-                      }`}
-                    >
-                      {isPlayBillingAvailable ? t('club.playDetected') : t('club.webBrowser')}
-                    </span>
+                {selectedPlaySku && (
+                  <div className="text-[11px] text-stone-700">
+                    {t('club.playSkuLabel')}{' '}
+                    <code className="px-1.5 py-0.5 rounded bg-white border border-emerald-200 font-mono text-emerald-900">
+                      {selectedPlaySku}
+                    </code>
                   </div>
+                )}
 
-                  {selectedPlaySku && (
-                    <div className="text-[11px] text-stone-700">
-                      {t('club.playSkuLabel')}{' '}
-                      <code className="px-1.5 py-0.5 rounded bg-white border border-emerald-200 font-mono text-emerald-900">
-                        {selectedPlaySku}
-                      </code>
-                    </div>
-                  )}
-
-                  {isPlayBillingAvailable ? (
-                    <p className="text-[11px] text-emerald-900 leading-relaxed">
-                      {t('club.playNativeDesc')}
+                {isPlayBillingAvailable ? (
+                  <p className="text-[11px] text-emerald-900 leading-relaxed">
+                    {t('club.playNativeDesc')}
+                  </p>
+                ) : (
+                  <div className="space-y-2 text-[11px] text-stone-700 leading-relaxed">
+                    <p className="font-bold text-stone-900">{t('club.playOnlyTitle')}</p>
+                    <p>{t('club.playOnlyWebDesc')}</p>
+                    <p className="text-[10px] text-stone-500">
+                      {t('club.playServerCheck')}{' '}
+                      {playConfig.serverVerificationConfigured
+                        ? t('club.playServerActive')
+                        : t('club.playServerPending')}
                     </p>
-                  ) : (
-                    <div className="text-[11px] text-stone-600 leading-relaxed space-y-1">
-                      <p>
-                        {t('club.playWebDesc')}
-                      </p>
-                      <p className="text-[10px] text-stone-500">
-                        {t('club.playServerCheck')}{' '}
-                        {playConfig.serverVerificationConfigured
-                          ? t('club.playServerActive')
-                          : t('club.playServerPending')}
-                      </p>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* Simulated Card Inputs */}
-              {paymentType === 'card' && (
-                <div className="space-y-3 p-3.5 rounded-xl bg-stone-50 border border-stone-200 text-xs">
-                  <div>
-                    <label className="block text-[11px] font-bold text-stone-600 mb-1">
-                      {t('club.cardNumber')}
-                    </label>
-                    <input
-                      type="text"
-                      readOnly
-                      value="•••• •••• •••• 4242 (Visa)"
-                      className="w-full px-3 py-2 text-xs rounded-lg border border-stone-300 bg-white font-mono"
-                    />
                   </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    <div>
-                      <label className="block text-[11px] font-bold text-stone-600 mb-1">
-                        {t('club.cardExpiry')}
-                      </label>
-                      <input
-                        type="text"
-                        readOnly
-                        value="12/28"
-                        className="w-full px-3 py-2 text-xs rounded-lg border border-stone-300 bg-white font-mono"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-bold text-stone-600 mb-1">
-                        CVC
-                      </label>
-                      <input
-                        type="text"
-                        readOnly
-                        value="•••"
-                        className="w-full px-3 py-2 text-xs rounded-lg border border-stone-300 bg-white font-mono"
-                      />
-                    </div>
-                  </div>
-                </div>
-              )}
+                )}
+              </div>
 
               {checkoutError && (
                 <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-800 font-medium">
@@ -894,48 +763,39 @@ export const SubscriptionClubView: React.FC<SubscriptionClubViewProps> = ({
               <div className="space-y-2 text-[11px] text-stone-600">
                 <div className="flex items-center gap-2">
                   <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
-                  <span>{t('club.sslNote')}</span>
+                  <span>{t('club.playManageCancel')}</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <Clock className="w-4 h-4 text-emerald-600 shrink-0" />
-                  <span>
-                    {t('club.trialChargeNote')}
-                  </span>
+                  <span>{t('club.playReceiptHint')}</span>
                 </div>
               </div>
 
               <div className="pt-2 space-y-2">
-                {paymentType === 'google_play' && !isPlayBillingAvailable ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setCheckoutError(null);
-                      setPaymentType('card');
-                    }}
-                    className="w-full py-3 rounded-xl bg-stone-900 hover:bg-black text-white font-black text-sm shadow-md transition flex items-center justify-center gap-2"
-                  >
-                    <CreditCard className="w-4 h-4" />
-                    <span>{t('club.payWebBtn')}</span>
-                  </button>
-                ) : (
+                {isPlayBillingAvailable ? (
                   <button
                     type="button"
                     disabled={isProcessing}
                     onClick={handleConfirmSubscription}
-                    className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-sm shadow-md transition flex items-center justify-center gap-2"
+                    className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-sm shadow-md transition flex items-center justify-center gap-2 disabled:opacity-60"
                   >
                     {isProcessing ? (
                       '...'
                     ) : (
                       <>
-                        <span>
-                          {paymentType === 'google_play'
-                            ? 'Google Play'
-                            : t('club.confirmTrialBtn')}
-                        </span>
+                        <Smartphone className="w-4 h-4" />
+                        <span>Google Play</span>
                         <ArrowRight className="w-4 h-4" />
                       </>
                     )}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedPlanForCheckout(null)}
+                    className="w-full py-3 rounded-xl bg-stone-900 hover:bg-black text-white font-black text-sm shadow-md transition flex items-center justify-center gap-2"
+                  >
+                    <span>{t('club.openAndroidBtn')}</span>
                   </button>
                 )}
               </div>

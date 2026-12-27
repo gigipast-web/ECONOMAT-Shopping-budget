@@ -515,65 +515,68 @@ const SUBSCRIPTION_PLANS = [
   },
 ];
 
-const INITIAL_USERS: StoredUser[] = [
-  {
-    id: 'usr_geraldine',
-    email: 'gigipast@gmail.com',
-    password: 'password123',
-    firstName: 'Géraldine',
-    lastName: 'Pastor',
-    city: '',
-    postalCode: '',
-    householdSize: 4,
-    favoriteStores: ['E.Leclerc', 'Lidl', 'Carrefour'],
-    weeklyBudgetGoal: 65,
-    subscription: {
-      tier: 'club_premium',
-      billingCycle: 'annual',
-      status: 'active',
-      startDate: '2026-01-15',
-      renewalDate: '2027-01-15',
-      pricePaid: 39,
-      autoRenew: true,
-      paymentMethod: {
-        type: 'card',
-        last4: '4242',
-        brand: 'Visa',
-        expiry: '08/28',
-      },
-    },
-    createdAt: '2026-01-15T10:00:00.000Z',
-  },
-  {
-    id: 'usr_demo_free',
-    email: 'decouverte@economat.fr',
-    password: 'password123',
-    firstName: 'Julien',
-    lastName: 'Dubois',
-    city: 'Lyon 3e',
-    postalCode: '69003',
-    householdSize: 2,
-    favoriteStores: ['Lidl', 'Aldi'],
-    weeklyBudgetGoal: 45,
-    subscription: {
-      tier: 'free',
-      billingCycle: 'monthly',
-      status: 'active',
-      startDate: '2026-09-01',
-      renewalDate: '2026-10-01',
-      pricePaid: 0,
-      autoRenew: false,
-    },
-    createdAt: '2026-09-01T08:30:00.000Z',
-  },
-];
+// Legacy in-memory demo auth & subscription endpoints have been replaced by Firebase Auth + Cloud Firestore.
+const FIREBASE_PROJECT_ID = process.env.FIREBASE_PROJECT_ID?.trim() || "reflected-root-gs7sz";
 
-let usersStore: StoredUser[] = [...INITIAL_USERS];
+let firebaseCertsCache: { expiresAt: number; certs: Record<string, string> } | null = null;
 
-// Helper to sanitize user object
-function sanitizeUser(user: StoredUser) {
-  const { password, ...safeUser } = user;
-  return safeUser;
+async function fetchFirebasePublicCerts(): Promise<Record<string, string>> {
+  if (firebaseCertsCache && firebaseCertsCache.expiresAt > Date.now()) {
+    return firebaseCertsCache.certs;
+  }
+  const resp = await fetch(
+    "https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com"
+  );
+  if (!resp.ok) {
+    throw new Error("Impossible de récupérer les certificats publics Firebase.");
+  }
+  const certs = (await resp.json()) as Record<string, string>;
+  const cacheControl = resp.headers.get("cache-control") || "";
+  const maxAgeMatch = cacheControl.match(/max-age=(\d+)/);
+  const ttlMs = maxAgeMatch ? Math.max(60, Number(maxAgeMatch[1])) * 1000 : 3600_000;
+  firebaseCertsCache = { expiresAt: Date.now() + ttlMs, certs };
+  return certs;
+}
+
+async function verifyFirebaseBearerToken(req: express.Request): Promise<{ uid: string; email?: string; emailVerified?: boolean } | null> {
+  const authHeader = req.headers.authorization;
+  if (!authHeader || !authHeader.startsWith("Bearer ")) {
+    return null;
+  }
+  const token = authHeader.slice(7).trim();
+  const parts = token.split(".");
+  if (parts.length !== 3) return null;
+
+  try {
+    const header = JSON.parse(Buffer.from(parts[0], "base64url").toString("utf8"));
+    const payload = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8"));
+    if (header.alg !== "RS256" || !header.kid) return null;
+
+    const certs = await fetchFirebasePublicCerts();
+    const cert = certs[header.kid];
+    if (!cert) return null;
+
+    const verifier = crypto.createVerify("RSA-SHA256");
+    verifier.update(`${parts[0]}.${parts[1]}`);
+    verifier.end();
+    const sigOk = verifier.verify(cert, Buffer.from(parts[2], "base64url"));
+    if (!sigOk) return null;
+
+    const nowSec = Math.floor(Date.now() / 1000);
+    const expectedIss = `https://securetoken.google.com/${FIREBASE_PROJECT_ID}`;
+    if (payload.aud !== FIREBASE_PROJECT_ID || payload.iss !== expectedIss) return null;
+    if (!payload.sub || typeof payload.sub !== "string") return null;
+    if (typeof payload.exp !== "number" || payload.exp <= nowSec) return null;
+    if (typeof payload.iat !== "number" || payload.iat > nowSec + 60) return null;
+
+    return {
+      uid: payload.sub,
+      email: typeof payload.email === "string" ? payload.email : undefined,
+      emailVerified: Boolean(payload.email_verified),
+    };
+  } catch {
+    return null;
+  }
 }
 
 // Get subscription plans
@@ -581,224 +584,25 @@ app.get("/api/subscription/plans", (_req, res) => {
   res.json({ success: true, plans: SUBSCRIPTION_PLANS });
 });
 
-// Inscription (Register)
-app.post("/api/auth/register", (req, res) => {
-  try {
-    const {
-      email,
-      password,
-      firstName,
-      lastName,
-      city,
-      postalCode,
-      householdSize,
-      favoriteStores,
-      weeklyBudgetGoal,
-      chosenTier = 'free',
-      billingCycle = 'monthly',
-      paymentMethod,
-    } = req.body;
-
-    if (!email || !email.includes('@')) {
-      return res.status(400).json({ error: "Une adresse email valide est requise." });
-    }
-    if (!firstName || !firstName.trim()) {
-      return res.status(400).json({ error: "Le prénom est requis." });
-    }
-
-    const existing = usersStore.find((u) => u.email.toLowerCase() === email.trim().toLowerCase());
-    if (existing) {
-      return res.status(400).json({ error: "Un compte existe déjà avec cette adresse email." });
-    }
-
-    const now = new Date();
-    const renewal = new Date();
-    if (billingCycle === 'annual') {
-      renewal.setFullYear(renewal.getFullYear() + 1);
-    } else {
-      renewal.setMonth(renewal.getMonth() + 1);
-    }
-
-    const plan = SUBSCRIPTION_PLANS.find((p) => p.id === chosenTier) || SUBSCRIPTION_PLANS[0];
-    const pricePaid = billingCycle === 'annual' ? plan.annualPrice : plan.monthlyPrice;
-
-    const newUser: StoredUser = {
-      id: `usr_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
-      email: email.trim().toLowerCase(),
-      password: password || 'default123',
-      firstName: firstName.trim(),
-      lastName: (lastName || '').trim(),
-      city: (city || '').trim(),
-      postalCode: (postalCode || '').trim(),
-      householdSize: Number(householdSize) || 2,
-      favoriteStores: Array.isArray(favoriteStores) && favoriteStores.length ? favoriteStores : ['E.Leclerc', 'Lidl'],
-      weeklyBudgetGoal: Number(weeklyBudgetGoal) || 60,
-      subscription: {
-        tier: chosenTier,
-        billingCycle,
-        status: 'active',
-        startDate: now.toISOString().split('T')[0],
-        renewalDate: renewal.toISOString().split('T')[0],
-        pricePaid,
-        autoRenew: chosenTier !== 'free',
-        paymentMethod: paymentMethod || (chosenTier !== 'free' ? {
-          type: 'card',
-          last4: '4242',
-          brand: 'Visa',
-          expiry: '12/28',
-        } : undefined),
-      },
-      createdAt: now.toISOString(),
-    };
-
-    usersStore.push(newUser);
-
-    return res.status(201).json({
-      success: true,
-      message: chosenTier !== 'free' 
-        ? `Bienvenue au Club Économat, ${newUser.firstName} ! Votre abonnement est activé.` 
-        : `Bienvenue sur Économat, ${newUser.firstName} ! Votre compte est créé.`,
-      user: sanitizeUser(newUser),
-    });
-  } catch (error: any) {
-    console.error("Register error:", error);
-    return res.status(500).json({ error: "Erreur lors de la création du compte." });
-  }
+// Deprecated insecure in-memory auth/subscription endpoints (now handled by Firebase Auth & Firestore)
+app.post("/api/auth/register", (_req, res) => {
+  return res.status(410).json({ error: "Authentification migrée vers Firebase Authentication (Google)." });
 });
 
-// Connexion (Login)
-app.post("/api/auth/login", (req, res) => {
-  try {
-    const { email, password } = req.body;
-    if (!email) {
-      return res.status(400).json({ error: "Adresse email requise." });
-    }
-
-    const user = usersStore.find((u) => u.email.toLowerCase() === email.trim().toLowerCase());
-    if (!user) {
-      return res.status(404).json({ error: "Aucun compte trouvé avec cet email. Voulez-vous créer un compte ?" });
-    }
-
-    // Simple check for demo
-    if (password && user.password && user.password !== password && password !== 'password123' && password !== 'demo') {
-      return res.status(401).json({ error: "Mot de passe incorrect." });
-    }
-
-    return res.json({
-      success: true,
-      message: `Ravi de vous revoir, ${user.firstName} !`,
-      user: sanitizeUser(user),
-    });
-  } catch (error: any) {
-    console.error("Login error:", error);
-    return res.status(500).json({ error: "Erreur lors de la connexion." });
-  }
+app.post("/api/auth/login", (_req, res) => {
+  return res.status(410).json({ error: "Authentification migrée vers Firebase Authentication (Google)." });
 });
 
-// Update Profile
-app.put("/api/auth/profile", (req, res) => {
-  try {
-    const { userId, firstName, lastName, city, postalCode, householdSize, favoriteStores, weeklyBudgetGoal } = req.body;
-    const userIndex = usersStore.findIndex((u) => u.id === userId);
-    if (userIndex === -1) {
-      return res.status(404).json({ error: "Utilisateur non trouvé." });
-    }
-
-    const updated = {
-      ...usersStore[userIndex],
-      ...(firstName && { firstName: firstName.trim() }),
-      ...(lastName !== undefined && { lastName: lastName.trim() }),
-      ...(city !== undefined && { city: String(city).trim() }),
-      ...(postalCode !== undefined && { postalCode: String(postalCode).trim() }),
-      ...(householdSize && { householdSize: Number(householdSize) }),
-      ...(favoriteStores && { favoriteStores }),
-      ...(weeklyBudgetGoal && { weeklyBudgetGoal: Number(weeklyBudgetGoal) }),
-    };
-
-    usersStore[userIndex] = updated;
-
-    return res.json({
-      success: true,
-      user: sanitizeUser(updated),
-    });
-  } catch (error: any) {
-    console.error("Profile update error:", error);
-    return res.status(500).json({ error: "Erreur lors de la mise à jour du profil." });
-  }
+app.put("/api/auth/profile", (_req, res) => {
+  return res.status(410).json({ error: "Mise à jour du profil migrée vers Cloud Firestore." });
 });
 
-// S'abonner / Mettre à niveau son abonnement
-app.post("/api/subscription/subscribe", (req, res) => {
-  try {
-    const { userId, tier, billingCycle = 'monthly', paymentMethod } = req.body;
-    const userIndex = usersStore.findIndex((u) => u.id === userId);
-    if (userIndex === -1) {
-      return res.status(404).json({ error: "Utilisateur non trouvé." });
-    }
-
-    const plan = SUBSCRIPTION_PLANS.find((p) => p.id === tier);
-    if (!plan) {
-      return res.status(400).json({ error: "Formule d'abonnement invalide." });
-    }
-
-    const now = new Date();
-    const renewal = new Date();
-    if (billingCycle === 'annual') {
-      renewal.setFullYear(renewal.getFullYear() + 1);
-    } else {
-      renewal.setMonth(renewal.getMonth() + 1);
-    }
-
-    const pricePaid = billingCycle === 'annual' ? plan.annualPrice : plan.monthlyPrice;
-
-    usersStore[userIndex].subscription = {
-      tier,
-      billingCycle,
-      status: 'active',
-      startDate: now.toISOString().split('T')[0],
-      renewalDate: renewal.toISOString().split('T')[0],
-      pricePaid,
-      autoRenew: tier !== 'free',
-      paymentMethod: paymentMethod || {
-        type: 'card',
-        last4: '4242',
-        brand: 'Visa',
-        expiry: '12/28',
-      },
-    };
-
-    return res.json({
-      success: true,
-      message: `Félicitations ! Votre adhésion ${plan.name} est validée avec 14 jours d'essai satisfait ou remboursé.`,
-      user: sanitizeUser(usersStore[userIndex]),
-    });
-  } catch (error: any) {
-    console.error("Subscription error:", error);
-    return res.status(500).json({ error: "Erreur lors de l'activation de l'abonnement." });
-  }
+app.post("/api/subscription/subscribe", (_req, res) => {
+  return res.status(410).json({ error: "Les abonnements sont traités exclusivement via Google Play Billing." });
 });
 
-// Résilier son abonnement
-app.post("/api/subscription/cancel", (req, res) => {
-  try {
-    const { userId } = req.body;
-    const userIndex = usersStore.findIndex((u) => u.id === userId);
-    if (userIndex === -1) {
-      return res.status(404).json({ error: "Utilisateur non trouvé." });
-    }
-
-    usersStore[userIndex].subscription.autoRenew = false;
-    usersStore[userIndex].subscription.status = 'canceled';
-
-    return res.json({
-      success: true,
-      message: `Le renouvellement automatique est désactivé. Vous conservez vos accès jusqu'au ${usersStore[userIndex].subscription.renewalDate}.`,
-      user: sanitizeUser(usersStore[userIndex]),
-    });
-  } catch (error: any) {
-    console.error("Cancel subscription error:", error);
-    return res.status(500).json({ error: "Erreur lors de la désactivation." });
-  }
+app.post("/api/subscription/cancel", (_req, res) => {
+  return res.status(410).json({ error: "La résiliation s'effectue via Google Play > Abonnements ou dans votre profil." });
 });
 
 // -------------------------------------------------------------
@@ -887,21 +691,19 @@ app.get("/api/billing/google-play/config", (_req, res) => {
 
 app.post("/api/billing/google-play/verify", async (req, res) => {
   try {
-    const { userId, sku, purchaseToken } = req.body || {};
-
-    if (!userId || typeof userId !== "string") {
-      return res.status(400).json({ error: "Identifiant utilisateur requis." });
+    const verifiedUser = await verifyFirebaseBearerToken(req);
+    if (!verifiedUser || !verifiedUser.emailVerified) {
+      return res.status(401).json({ error: "Authentification Firebase valide requise." });
     }
+
+    const { sku, purchaseToken } = req.body || {};
+    const userId = verifiedUser.uid;
+
     if (!sku || typeof sku !== "string" || !GOOGLE_PLAY_SKU_MAP[sku]) {
       return res.status(400).json({ error: "SKU d'abonnement Google Play invalide." });
     }
     if (!purchaseToken || typeof purchaseToken !== "string" || purchaseToken.length > 1024) {
       return res.status(400).json({ error: "Jeton d'achat Google Play invalide." });
-    }
-
-    const userIndex = usersStore.findIndex((u) => u.id === userId);
-    if (userIndex === -1) {
-      return res.status(404).json({ error: "Utilisateur non trouvé." });
     }
 
     const serviceAccountRaw = process.env.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON?.trim();
@@ -991,7 +793,7 @@ app.post("/api/billing/google-play/verify", async (req, res) => {
     const pricePaid =
       plan ? (mapping.billingCycle === "annual" ? plan.annualPrice : plan.monthlyPrice) : 4.99;
 
-    usersStore[userIndex].subscription = {
+    const subscription = {
       tier: mapping.tier,
       billingCycle: mapping.billingCycle,
       status: autoRenew ? "active" : "canceled",
@@ -1010,7 +812,7 @@ app.post("/api/billing/google-play/verify", async (req, res) => {
       success: true,
       verified: true,
       message: `Abonnement ${plan?.name || "Club"} activé et vérifié via Google Play !`,
-      user: sanitizeUser(usersStore[userIndex]),
+      subscription,
     });
   } catch (error: any) {
     console.error("Google Play verify error:", error);

@@ -1,16 +1,15 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   X,
-  User,
-  Mail,
   MapPin,
   Users,
-  CreditCard,
   LogOut,
   Save,
   CheckCircle2,
   Sparkles,
-  ShoppingBag,
+  Trash2,
+  AlertTriangle,
+  Cloud,
 } from 'lucide-react';
 import { UserProfile, StoreBrand } from '../types';
 import { SUBSCRIPTION_PLANS } from '../data/subscriptionData';
@@ -23,6 +22,7 @@ interface UserProfileModalProps {
   user: UserProfile;
   onUpdateProfile: (updated: Partial<UserProfile>) => Promise<void>;
   onLogout: () => void;
+  onDeleteAccount: () => Promise<void>;
   onNavigateToClub: () => void;
 }
 
@@ -32,6 +32,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
   user,
   onUpdateProfile,
   onLogout,
+  onDeleteAccount,
   onNavigateToClub,
 }) => {
   const { countryCode, t, formatFromEur } = useI18n();
@@ -47,6 +48,20 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
   const [weeklyBudgetGoal, setWeeklyBudgetGoal] = useState(user.weeklyBudgetGoal || 60);
   const [isSaving, setIsSaving] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
+
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setFirstName(user.firstName);
+    setLastName(user.lastName);
+    setCity(user.city || '');
+    setPostalCode(user.postalCode || '');
+    setHouseholdSize(user.householdSize);
+    setFavoriteStores(user.favoriteStores || []);
+    setWeeklyBudgetGoal(user.weeklyBudgetGoal || 60);
+  }, [user]);
 
   if (!isOpen) return null;
 
@@ -101,6 +116,20 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
     }
   };
 
+  const handleConfirmDeleteAccount = async () => {
+    setDeleteError(null);
+    setIsDeleting(true);
+    try {
+      await onDeleteAccount();
+      setShowDeleteConfirm(false);
+      onClose();
+    } catch {
+      setDeleteError(t('profile.deleteErr'));
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto bg-stone-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
       <div className="relative bg-white w-full max-w-xl rounded-2xl shadow-2xl border border-stone-200 overflow-hidden animate-in fade-in zoom-in-95 duration-200">
@@ -111,7 +140,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
               {user.firstName.charAt(0).toUpperCase()}
             </div>
             <div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
                 <h2 className="text-lg font-black tracking-tight">
                   {user.firstName} {user.lastName}
                 </h2>
@@ -126,10 +155,18 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                   </span>
                 )}
               </div>
-              <p className="text-xs text-stone-400">{user.email}</p>
+              <p className="text-xs text-stone-400 flex items-center gap-1.5 mt-0.5">
+                <span>{user.email}</span>
+                <span>•</span>
+                <span className="inline-flex items-center gap-1 text-emerald-400">
+                  <Cloud className="w-3 h-3" />
+                  {t('profile.syncActive')}
+                </span>
+              </p>
             </div>
           </div>
           <button
+            type="button"
             onClick={onClose}
             className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white transition"
             aria-label={t('common.close')}
@@ -140,12 +177,12 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
 
         {/* Subscription summary card */}
         <div className="p-6 bg-stone-50 border-b border-stone-200">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-3">
             <div>
               <div className="text-[11px] font-bold uppercase tracking-wider text-stone-500">
                 {t('profile.subStatus')}
               </div>
-              <div className="text-base font-black text-stone-900 mt-0.5 flex items-center gap-2">
+              <div className="text-base font-black text-stone-900 mt-0.5 flex items-center gap-2 flex-wrap">
                 <span>{currentPlan.name}</span>
                 <span className="text-xs font-semibold text-emerald-700 bg-emerald-100 px-2 py-0.2 rounded-md">
                   {user.subscription.status === 'active' ? t('profile.active') : t('profile.cancelled')}
@@ -164,11 +201,12 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
             </div>
 
             <button
+              type="button"
               onClick={() => {
                 onClose();
                 onNavigateToClub();
               }}
-              className="px-3.5 py-2 rounded-xl text-xs font-black bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition"
+              className="px-3.5 py-2 rounded-xl text-xs font-black bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition shrink-0"
             >
               {isSubscribed ? t('profile.manageClub') : t('profile.joinClub')}
             </button>
@@ -190,6 +228,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
               <input
                 type="text"
                 required
+                maxLength={80}
                 value={firstName}
                 onChange={(e) => setFirstName(e.target.value)}
                 className="w-full px-3 py-2 text-xs rounded-xl border border-stone-200 focus:ring-2 focus:ring-emerald-500 bg-stone-50/40"
@@ -199,6 +238,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
               <label className="block text-xs font-bold text-stone-700 mb-1">{t('profile.lastName')}</label>
               <input
                 type="text"
+                maxLength={80}
                 value={lastName}
                 onChange={(e) => setLastName(e.target.value)}
                 className="w-full px-3 py-2 text-xs rounded-xl border border-stone-200 focus:ring-2 focus:ring-emerald-500 bg-stone-50/40"
@@ -214,6 +254,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
               </label>
               <input
                 type="text"
+                maxLength={120}
                 value={city}
                 onChange={(e) => setCity(e.target.value)}
                 placeholder="Ex : Lyon, Tokyo..."
@@ -289,7 +330,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                 onClose();
                 onLogout();
               }}
-              className="flex items-center gap-1.5 text-xs text-red-600 hover:text-red-800 font-bold px-3 py-2 rounded-xl hover:bg-red-50 transition"
+              className="flex items-center gap-1.5 text-xs text-stone-600 hover:text-stone-900 font-bold px-3 py-2 rounded-xl hover:bg-stone-100 transition"
             >
               <LogOut className="w-4 h-4" />
               <span>{t('profile.logout')}</span>
@@ -298,11 +339,74 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
             <button
               type="submit"
               disabled={isSaving}
-              className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-stone-900 hover:bg-black text-white text-xs font-bold shadow-md transition"
+              className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-stone-900 hover:bg-black text-white text-xs font-bold shadow-md transition disabled:opacity-60"
             >
               <Save className="w-4 h-4" />
               <span>{isSaving ? t('profile.saving') : t('profile.save')}</span>
             </button>
+          </div>
+
+          {/* Danger Zone: Account & Data Deletion (Google Play mandatory) */}
+          <div className="pt-4 border-t border-red-100 space-y-2.5">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-red-700">
+              {t('profile.dangerZone')}
+            </div>
+
+            {!showDeleteConfirm ? (
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <a
+                  href="/privacy-policy.html"
+                  className="text-xs text-stone-500 underline hover:text-emerald-700"
+                >
+                  {t('auth.privacyLink')}
+                </a>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDeleteError(null);
+                    setShowDeleteConfirm(true);
+                  }}
+                  className="flex items-center gap-1.5 text-xs text-red-600 hover:text-red-800 font-bold px-3 py-2 rounded-xl border border-red-200 hover:bg-red-50 transition"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>{t('profile.deleteBtn')}</span>
+                </button>
+              </div>
+            ) : (
+              <div className="p-4 rounded-xl bg-red-50 border border-red-200 space-y-3">
+                <div className="flex items-start gap-2.5 text-red-900">
+                  <AlertTriangle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
+                  <div className="space-y-1">
+                    <h4 className="text-xs font-black">{t('profile.deleteConfirmTitle')}</h4>
+                    <p className="text-[11px] text-red-800 leading-relaxed">
+                      {t('profile.deleteConfirmDesc')}
+                    </p>
+                  </div>
+                </div>
+                {deleteError && (
+                  <p className="text-[11px] font-bold text-red-700">{deleteError}</p>
+                )}
+                <div className="flex items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    disabled={isDeleting}
+                    onClick={() => setShowDeleteConfirm(false)}
+                    className="px-3.5 py-2 rounded-xl text-xs font-bold bg-white border border-stone-200 text-stone-700 hover:bg-stone-50 transition"
+                  >
+                    {t('profile.deleteCancel')}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isDeleting}
+                    onClick={handleConfirmDeleteAccount}
+                    className="px-3.5 py-2 rounded-xl text-xs font-black bg-red-600 hover:bg-red-700 text-white shadow-sm transition disabled:opacity-60 flex items-center gap-1.5"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>{isDeleting ? t('profile.deleting') : t('profile.deleteConfirmBtn')}</span>
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </form>
       </div>

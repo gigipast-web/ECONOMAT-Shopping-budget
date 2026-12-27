@@ -5,6 +5,7 @@ import { EXTRA_UI_SHOPPING, type ExtraShoppingKey } from './uiExtraShopping';
 import { EXTRA_UI_ENERGY_CLUB, type ExtraEnergyClubKey } from './uiExtraEnergyClub';
 import { EXTRA_UI_MAP, type ExtraMapKey } from './uiExtraMap';
 import { EXTRA_UI_LEFTOVERS, type ExtraLeftoverKey } from './uiExtraLeftovers';
+import { EXTRA_UI_ACCOUNT, type ExtraAccountKey } from './uiExtraAccount';
 
 export type ExtraTranslationKey =
   | ExtraSmallKey
@@ -12,7 +13,8 @@ export type ExtraTranslationKey =
   | ExtraShoppingKey
   | ExtraEnergyClubKey
   | ExtraMapKey
-  | ExtraLeftoverKey;
+  | ExtraLeftoverKey
+  | ExtraAccountKey;
 
 export const EXTRA_TRANSLATIONS: Record<string, Record<AppLanguage, string>> = {
   ...EXTRA_UI_SMALL,
@@ -21,4 +23,5 @@ export const EXTRA_TRANSLATIONS: Record<string, Record<AppLanguage, string>> = {
   ...EXTRA_UI_ENERGY_CLUB,
   ...EXTRA_UI_MAP,
   ...EXTRA_UI_LEFTOVERS,
+  ...EXTRA_UI_ACCOUNT,
 };

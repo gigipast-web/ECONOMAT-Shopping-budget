@@ -1,0 +1,403 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------------------------------------------------------
+    // Global hardened helpers
+    // ---------------------------------------------------------
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+
+    function hasParentUser(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId));
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidStringList(val, maxItems) {
+      return val is list
+        && val.size() <= maxItems
+        && (val.size() == 0 || (val[0] is string && val[0].size() <= 128));
+    }
+
+    function isValidCookingMethod(method) {
+      return method in [
+        'oven_electric',
+        'oven_gas',
+        'induction',
+        'vitroceramic',
+        'electric_plate',
+        'gas_hob',
+        'air_fryer',
+        'pressure_cooker',
+        'slow_cooker',
+        'no_cook'
+      ];
+    }
+
+    // ---------------------------------------------------------
+    // Validation Blueprint: UserProfile
+    // ---------------------------------------------------------
+    function isValidSubscriptionMap(sub) {
+      return sub is map
+        && sub.keys().hasAll(['tier', 'billingCycle', 'status', 'startDate', 'renewalDate', 'pricePaid', 'autoRenew'])
+        && sub.keys().hasOnly(['tier', 'billingCycle', 'status', 'startDate', 'renewalDate', 'pricePaid', 'autoRenew', 'paymentMethod'])
+        && sub.tier in ['free', 'club_premium', 'club_family']
+        && sub.billingCycle in ['monthly', 'annual']
+        && sub.status in ['active', 'trial', 'canceled']
+        && isValidString(sub.startDate, 0, 30)
+        && isValidString(sub.renewalDate, 0, 30)
+        && sub.pricePaid is number && sub.pricePaid >= 0 && sub.pricePaid <= 1000
+        && sub.autoRenew is bool
+        && (!('paymentMethod' in sub) || (sub.paymentMethod is map && sub.paymentMethod.keys().size() <= 6));
+    }
+
+    function isValidFreeSubscription(sub) {
+      return isValidSubscriptionMap(sub)
+        && sub.tier == 'free'
+        && sub.pricePaid == 0
+        && sub.autoRenew == false;
+    }
+
+    function isValidEnergySettings(settings) {
+      return settings is map
+        && settings.keys().hasAll(['electricityPricePerKwh', 'gasPricePerKwh', 'preferredEquipments'])
+        && settings.keys().hasOnly(['electricityPricePerKwh', 'gasPricePerKwh', 'gasPricingUnit', 'gasPricePerTherm', 'preferredEquipments', 'customAppliances'])
+        && settings.electricityPricePerKwh is number && settings.electricityPricePerKwh >= 0 && settings.electricityPricePerKwh <= 10
+        && settings.gasPricePerKwh is number && settings.gasPricePerKwh >= 0 && settings.gasPricePerKwh <= 10
+        && (!('gasPricingUnit' in settings) || settings.gasPricingUnit in ['kwh', 'therm'])
+        && (!('gasPricePerTherm' in settings) || (settings.gasPricePerTherm is number && settings.gasPricePerTherm >= 0 && settings.gasPricePerTherm <= 200))
+        && settings.preferredEquipments is map
+        && settings.preferredEquipments.keys().size() <= 10
+        && (!('customAppliances' in settings) || (settings.customAppliances is list && settings.customAppliances.size() <= 30));
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+          'uid',
+          'firstName',
+          'lastName',
+          'email',
+          'city',
+          'postalCode',
+          'householdSize',
+          'favoriteStores',
+          'weeklyBudgetGoal',
+          'subscription',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'firstName',
+          'lastName',
+          'email',
+          'city',
+          'postalCode',
+          'householdSize',
+          'favoriteStores',
+          'weeklyBudgetGoal',
+          'selectedRecipeIds',
+          'energySettings',
+          'subscription',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && isValidString(data.firstName, 1, 80)
+        && isValidString(data.lastName, 0, 80)
+        && isValidString(data.email, 3, 200)
+        && isValidString(data.city, 0, 120)
+        && isValidString(data.postalCode, 0, 20)
+        && data.householdSize is number && data.householdSize >= 1 && data.householdSize <= 20
+        && isValidStringList(data.favoriteStores, 10)
+        && data.weeklyBudgetGoal is number && data.weeklyBudgetGoal >= 0 && data.weeklyBudgetGoal <= 10000
+        && (!('selectedRecipeIds' in data) || isValidStringList(data.selectedRecipeIds, 100))
+        && (!('energySettings' in data) || isValidEnergySettings(data.energySettings))
+        && isValidSubscriptionMap(data.subscription)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // ---------------------------------------------------------
+    // Validation Blueprint: UserRecipe
+    // ---------------------------------------------------------
+    function isValidUserRecipe(data, userId, recipeId) {
+      return data.keys().hasAll([
+          'id',
+          'uid',
+          'title',
+          'description',
+          'servings',
+          'prepTimeMinutes',
+          'cookTimeMinutes',
+          'cookingMethod',
+          'category',
+          'ingredients',
+          'instructions',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'uid',
+          'title',
+          'description',
+          'servings',
+          'prepTimeMinutes',
+          'cookTimeMinutes',
+          'cookingMethod',
+          'cookingTempCelsius',
+          'category',
+          'ingredients',
+          'instructions',
+          'imageUrl',
+          'sourceUrl',
+          'isFavorite',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == recipeId
+        && isValidId(data.uid)
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && isValidString(data.title, 1, 160)
+        && isValidString(data.description, 0, 1000)
+        && data.servings is number && data.servings >= 1 && data.servings <= 100
+        && data.prepTimeMinutes is number && data.prepTimeMinutes >= 0 && data.prepTimeMinutes <= 1440
+        && data.cookTimeMinutes is number && data.cookTimeMinutes >= 0 && data.cookTimeMinutes <= 1440
+        && isValidCookingMethod(data.cookingMethod)
+        && (!('cookingTempCelsius' in data) || (data.cookingTempCelsius is number && data.cookingTempCelsius >= 0 && data.cookingTempCelsius <= 400))
+        && isValidString(data.category, 0, 60)
+        && data.ingredients is list && data.ingredients.size() <= 60
+        && (data.ingredients.size() == 0 || data.ingredients[0] is map)
+        && data.instructions is list && data.instructions.size() <= 40
+        && (data.instructions.size() == 0 || (data.instructions[0] is string && data.instructions[0].size() <= 1000))
+        && (!('imageUrl' in data) || isValidString(data.imageUrl, 0, 500))
+        && (!('sourceUrl' in data) || isValidString(data.sourceUrl, 0, 500))
+        && (!('isFavorite' in data) || data.isFavorite is bool)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // ---------------------------------------------------------
+    // Validation Blueprint: UserPantryItem
+    // ---------------------------------------------------------
+    function isValidUserPantryItem(data, userId, itemId) {
+      return data.keys().hasAll([
+          'id',
+          'uid',
+          'name',
+          'normalizedKey',
+          'quantity',
+          'unit',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'uid',
+          'name',
+          'normalizedKey',
+          'category',
+          'storageType',
+          'quantity',
+          'unit',
+          'expirationDate',
+          'lastUpdated',
+          'notes',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == itemId
+        && isValidId(data.uid)
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && isValidString(data.name, 1, 120)
+        && isValidString(data.normalizedKey, 0, 120)
+        && (!('category' in data) || isValidString(data.category, 0, 60))
+        && (!('storageType' in data) || isValidString(data.storageType, 0, 40))
+        && data.quantity is number && data.quantity >= 0 && data.quantity <= 100000
+        && isValidString(data.unit, 0, 30)
+        && (!('expirationDate' in data) || isValidString(data.expirationDate, 0, 30))
+        && (!('lastUpdated' in data) || isValidString(data.lastUpdated, 0, 30))
+        && (!('notes' in data) || isValidString(data.notes, 0, 300))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // ---------------------------------------------------------
+    // /users/{userId} — Strictly private PII document
+    // ---------------------------------------------------------
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && isValidFreeSubscription(incoming().subscription)
+        && incoming().email == request.auth.token.email
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Update household profile details
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'firstName',
+            'lastName',
+            'city',
+            'postalCode',
+            'householdSize',
+            'favoriteStores',
+            'weeklyBudgetGoal',
+            'updatedAt'
+          ])
+          // Action: Update selected recipes in basket
+          || incoming().diff(existing()).affectedKeys().hasOnly([
+            'selectedRecipeIds',
+            'updatedAt'
+          ])
+          // Action: Update cooking energy settings
+          || incoming().diff(existing()).affectedKeys().hasOnly([
+            'energySettings',
+            'updatedAt'
+          ])
+          // Action: Cancel subscription locally (cannot self-upgrade tier or alter price)
+          || (
+            incoming().diff(existing()).affectedKeys().hasOnly(['subscription', 'updatedAt'])
+            && incoming().subscription.tier == existing().subscription.tier
+            && incoming().subscription.pricePaid == existing().subscription.pricePaid
+            && incoming().subscription.billingCycle == existing().subscription.billingCycle
+            && incoming().subscription.autoRenew == false
+            && incoming().subscription.status == 'canceled'
+          )
+        );
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      // -------------------------------------------------------
+      // /users/{userId}/recipes/{recipeId}
+      // -------------------------------------------------------
+      match /recipes/{recipeId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(recipeId);
+        allow list: if isOwner(userId) && resource.data.uid == request.auth.uid;
+
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(recipeId)
+          && isValidUserRecipe(incoming(), userId, recipeId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && hasParentUser(userId);
+
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(recipeId)
+          && isValidUserRecipe(incoming(), userId, recipeId)
+          && incoming().id == existing().id
+          && incoming().uid == existing().uid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && hasParentUser(userId)
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'title',
+            'description',
+            'servings',
+            'prepTimeMinutes',
+            'cookTimeMinutes',
+            'cookingMethod',
+            'cookingTempCelsius',
+            'category',
+            'ingredients',
+            'instructions',
+            'imageUrl',
+            'sourceUrl',
+            'isFavorite',
+            'updatedAt'
+          ]);
+
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(recipeId);
+      }
+
+      // -------------------------------------------------------
+      // /users/{userId}/pantry/{itemId}
+      // -------------------------------------------------------
+      match /pantry/{itemId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(itemId);
+        allow list: if isOwner(userId) && resource.data.uid == request.auth.uid;
+
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(itemId)
+          && isValidUserPantryItem(incoming(), userId, itemId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && hasParentUser(userId);
+
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(itemId)
+          && isValidUserPantryItem(incoming(), userId, itemId)
+          && incoming().id == existing().id
+          && incoming().uid == existing().uid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && hasParentUser(userId)
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name',
+            'normalizedKey',
+            'category',
+            'storageType',
+            'quantity',
+            'unit',
+            'expirationDate',
+            'lastUpdated',
+            'notes',
+            'updatedAt'
+          ]);
+
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(itemId);
+      }
+    }
+  }
+}

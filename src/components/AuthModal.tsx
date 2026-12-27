@@ -1,202 +1,68 @@
 import React, { useState } from 'react';
 import {
   X,
-  User,
-  Lock,
-  Mail,
-  MapPin,
-  Users,
   ShieldCheck,
   CheckCircle2,
   AlertCircle,
-  ShoppingBag,
-  ArrowRight,
-  Star,
+  Cloud,
+  Trash2,
+  Lock,
 } from 'lucide-react';
-import { UserProfile, StoreBrand, SubscriptionTier } from '../types';
-import { SUBSCRIPTION_PLANS, INITIAL_DEMO_USER, DEMO_FREE_USER } from '../data/subscriptionData';
-import { getCountryConfig } from '../data/countries';
+import { UserProfile, SubscriptionTier } from '../types';
+import { signInWithGoogle } from '../firebase';
+import { ensureUserProfileDoc, HydratedUserData } from '../services/firestoreSync';
 import { useI18n } from '../i18n/I18nContext';
 
 interface AuthModalProps {
   isOpen: boolean;
   onClose: () => void;
   initialMode?: 'register' | 'login';
-  onAuthSuccess: (user: UserProfile, message?: string) => void;
+  onAuthSuccess: (user: UserProfile, message?: string, hydrated?: HydratedUserData) => void;
   initialSelectedTier?: SubscriptionTier;
 }
 
 export const AuthModal: React.FC<AuthModalProps> = ({
   isOpen,
   onClose,
-  initialMode = 'register',
+  initialMode = 'login',
   onAuthSuccess,
-  initialSelectedTier = 'club_premium',
 }) => {
-  const { countryCode, t, formatFromEur } = useI18n();
-  const availableStores: StoreBrand[] = getCountryConfig(countryCode).popularChains.slice(0, 5);
-  const [mode, setMode] = useState<'register' | 'login'>(initialMode);
+  const { t } = useI18n();
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  // Form Fields
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [firstName, setFirstName] = useState('');
-  const [lastName, setLastName] = useState('');
-  const [city, setCity] = useState('');
-  const [postalCode, setPostalCode] = useState('');
-  const [householdSize, setHouseholdSize] = useState<number>(3);
-  const [selectedStores, setSelectedStores] = useState<StoreBrand[]>(() => availableStores.slice(0, 2));
-  const [chosenTier, setChosenTier] = useState<SubscriptionTier>(initialSelectedTier);
-  const [billingCycle, setBillingCycle] = useState<'monthly' | 'annual'>('annual');
-
   if (!isOpen) return null;
 
-  const handlePostalChange = async (value: string) => {
-    setPostalCode(value);
-    const trimmed = value.trim();
-    if (trimmed.length >= 4 && !city.trim()) {
-      try {
-        const res = await fetch(
-          `/api/geo/postal?codePostal=${encodeURIComponent(trimmed)}&country=${encodeURIComponent(countryCode)}`
-        );
-        if (res.ok) {
-          const data = await res.json();
-          if (data?.city) {
-            setCity(data.city);
-          }
-        }
-      } catch {
-        // Non-blocking
-      }
-    }
-  };
-
-  const toggleStore = (store: StoreBrand) => {
-    setSelectedStores((prev) =>
-      prev.includes(store) ? prev.filter((s) => s !== store) : [...prev, store]
-    );
-  };
-
-  const handleRegisterSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleGoogleSignIn = async () => {
     setErrorMessage(null);
-
-    if (!email || !email.includes('@')) {
-      setErrorMessage(t('auth.errEmail'));
-      return;
-    }
-    if (!firstName.trim()) {
-      setErrorMessage(t('auth.errFirstName'));
-      return;
-    }
-
     setIsLoading(true);
-
     try {
-      const res = await fetch('/api/auth/register', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          email,
-          password: password || 'default123',
-          firstName,
-          lastName,
-          city: city.trim(),
-          postalCode: postalCode.trim(),
-          householdSize,
-          favoriteStores: selectedStores,
-          weeklyBudgetGoal: 60,
-          chosenTier,
-          billingCycle,
-        }),
-      });
-
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || t('auth.errRegister'));
-      }
-
-      onAuthSuccess(data.user, data.message);
+      const firebaseUser = await signInWithGoogle();
+      const hydrated = await ensureUserProfileDoc(firebaseUser);
+      onAuthSuccess(
+        hydrated.profile,
+        t('auth.welcomeAccount', { name: hydrated.profile.firstName }),
+        hydrated
+      );
       onClose();
     } catch (err: any) {
-      // Fallback local registration if network fails
-      const fallbackUser: UserProfile = {
-        id: `usr_${Date.now()}`,
-        email,
-        firstName,
-        lastName,
-        city: city.trim(),
-        postalCode: postalCode.trim(),
-        householdSize,
-        favoriteStores: selectedStores,
-        weeklyBudgetGoal: 60,
-        subscription: {
-          tier: chosenTier,
-          billingCycle,
-          status: 'active',
-          startDate: new Date().toISOString().split('T')[0],
-          renewalDate: new Date(Date.now() + 30 * 86400000).toISOString().split('T')[0],
-          pricePaid: chosenTier === 'free' ? 0 : billingCycle === 'annual' ? 39 : 4.99,
-          autoRenew: chosenTier !== 'free',
-        },
-        createdAt: new Date().toISOString(),
-      };
-      onAuthSuccess(fallbackUser, t('auth.welcomeAccount', { name: firstName }));
-      onClose();
+      const code = err?.code || '';
+      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        setErrorMessage(t('auth.errGoogleCancelled'));
+      } else if (code === 'auth/popup-blocked') {
+        setErrorMessage(t('auth.errPopupBlocked'));
+      } else {
+        setErrorMessage(err?.message || t('auth.errLogin'));
+      }
     } finally {
       setIsLoading(false);
     }
-  };
-
-  const handleLoginSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setErrorMessage(null);
-
-    if (!email) {
-      setErrorMessage(t('auth.errEnterEmail'));
-      return;
-    }
-
-    setIsLoading(true);
-
-    try {
-      const res = await fetch('/api/auth/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password }),
-      });
-
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || t('auth.errLogin'));
-      }
-
-      onAuthSuccess(data.user, data.message);
-      onClose();
-    } catch (err: any) {
-      setErrorMessage(err.message || t('auth.errLogin'));
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const handleDemoSignIn = (user: UserProfile) => {
-    onAuthSuccess(
-      user,
-      t('auth.signedInAs', {
-        name: user.firstName,
-        tier: user.subscription.tier === 'free' ? t('auth.freeTitle') : t('auth.memberClubBadge'),
-      })
-    );
-    onClose();
   };
 
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto bg-stone-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
-      <div className="relative bg-white w-full max-w-xl rounded-2xl shadow-2xl border border-stone-200 overflow-hidden animate-in fade-in zoom-in-95 duration-200">
-        {/* Header decoration */}
+      <div className="relative bg-white w-full max-w-md rounded-2xl shadow-2xl border border-stone-200 overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+        {/* Header */}
         <div className="bg-gradient-to-r from-emerald-700 via-emerald-800 to-teal-800 px-6 py-5 text-white flex items-center justify-between">
           <div className="flex items-center gap-3">
             <img
@@ -206,15 +72,16 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               className="w-10 h-10 rounded-xl object-cover shadow-md border border-white/25 shrink-0"
             />
             <div>
-              <h2 className="text-lg font-black tracking-tight flex items-center gap-2">
-                {mode === 'register' ? t('auth.createTitle') : t('auth.loginTitle')}
+              <h2 className="text-lg font-black tracking-tight">
+                {initialMode === 'register' ? t('auth.createTitle') : t('auth.loginTitle')}
               </h2>
               <p className="text-xs text-emerald-100">
-                {mode === 'register' ? t('auth.createSub') : t('auth.loginSub')}
+                {initialMode === 'register' ? t('auth.createSub') : t('auth.loginSub')}
               </p>
             </div>
           </div>
           <button
+            type="button"
             onClick={onClose}
             className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white transition"
             aria-label={t('common.close')}
@@ -223,409 +90,74 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           </button>
         </div>
 
-        {/* Tab Switcher */}
-        <div className="flex border-b border-stone-200 bg-stone-50">
-          <button
-            type="button"
-            onClick={() => {
-              setMode('register');
-              setErrorMessage(null);
-            }}
-            className={`flex-1 py-3 text-xs sm:text-sm font-bold text-center border-b-2 transition ${
-              mode === 'register'
-                ? 'border-emerald-600 text-emerald-800 bg-white'
-                : 'border-transparent text-stone-500 hover:text-stone-800'
-            }`}
-          >
-            {t('auth.tabRegister')}
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setMode('login');
-              setErrorMessage(null);
-            }}
-            className={`flex-1 py-3 text-xs sm:text-sm font-bold text-center border-b-2 transition ${
-              mode === 'login'
-                ? 'border-emerald-600 text-emerald-800 bg-white'
-                : 'border-transparent text-stone-500 hover:text-stone-800'
-            }`}
-          >
-            {t('auth.tabLogin')}
-          </button>
-        </div>
-
-        {/* Quick Demo Access Bar */}
-        <div className="px-6 pt-4 pb-1 flex flex-wrap items-center justify-between gap-2 text-xs bg-amber-50/70 border-b border-amber-200/60 text-amber-950">
-          <span className="font-semibold flex items-center gap-1.5 text-[11px]">
-            <Star className="w-3.5 h-3.5 text-amber-600 fill-amber-500" />
-            {t('auth.demoAccess')}
-          </span>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => handleDemoSignIn(INITIAL_DEMO_USER)}
-              className="px-2.5 py-1 rounded-md bg-white border border-amber-300 hover:bg-amber-100 font-bold text-amber-900 shadow-2xs transition text-[11px]"
-            >
-              Géraldine (Club ⭐)
-            </button>
-            <button
-              type="button"
-              onClick={() => handleDemoSignIn(DEMO_FREE_USER)}
-              className="px-2.5 py-1 rounded-md bg-white border border-stone-300 hover:bg-stone-100 font-medium text-stone-700 shadow-2xs transition text-[11px]"
-            >
-              {t('auth.demoFree')}
-            </button>
-          </div>
-        </div>
-
-        {/* Error Alert */}
-        {errorMessage && (
-          <div className="mx-6 mt-4 p-3 rounded-xl bg-red-50 border border-red-200 flex items-center gap-2 text-xs text-red-800">
-            <AlertCircle className="w-4 h-4 text-red-600 shrink-0" />
-            <span>{errorMessage}</span>
-          </div>
-        )}
-
-        <div className="p-6 max-h-[72vh] overflow-y-auto">
-          {mode === 'register' ? (
-            /* INSCRIPTION FORM */
-            <form onSubmit={handleRegisterSubmit} className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-bold text-stone-700 mb-1">
-                    {t('profile.firstName')} <span className="text-red-500">*</span>
-                  </label>
-                  <div className="relative">
-                    <User className="w-4 h-4 text-stone-400 absolute left-3 top-2.5" />
-                    <input
-                      type="text"
-                      required
-                      value={firstName}
-                      onChange={(e) => setFirstName(e.target.value)}
-                      placeholder="Camille"
-                      className="w-full pl-9 pr-3 py-2 text-sm rounded-xl border border-stone-200 focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-stone-50/50"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-stone-700 mb-1">
-                    {t('profile.lastName')}
-                  </label>
-                  <input
-                    type="text"
-                    value={lastName}
-                    onChange={(e) => setLastName(e.target.value)}
-                    placeholder="Martin"
-                    className="w-full px-3 py-2 text-sm rounded-xl border border-stone-200 focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-stone-50/50"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-stone-700 mb-1">
-                  {t('auth.email')} <span className="text-red-500">*</span>
-                </label>
-                <div className="relative">
-                  <Mail className="w-4 h-4 text-stone-400 absolute left-3 top-2.5" />
-                  <input
-                    type="email"
-                    required
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="camille.martin@email.com"
-                    className="w-full pl-9 pr-3 py-2 text-sm rounded-xl border border-stone-200 focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-stone-50/50"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-stone-700 mb-1">
-                  {t('auth.password')}
-                </label>
-                <div className="relative">
-                  <Lock className="w-4 h-4 text-stone-400 absolute left-3 top-2.5" />
-                  <input
-                    type="password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="••••••••"
-                    className="w-full pl-9 pr-3 py-2 text-sm rounded-xl border border-stone-200 focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-stone-50/50"
-                  />
-                </div>
-              </div>
-
-              {/* Foyer & Zone géographique */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
-                <div>
-                  <label className="block text-xs font-bold text-stone-700 mb-1 flex items-center gap-1">
-                    <MapPin className="w-3.5 h-3.5 text-emerald-600" />
-                    {t('profile.city')} <span className="text-red-500">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={city}
-                    onChange={(e) => setCity(e.target.value)}
-                    placeholder="Lyon, London..."
-                    className="w-full px-3 py-2 text-sm rounded-xl border border-stone-200 focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-stone-50/50"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-stone-700 mb-1 flex items-center gap-1">
-                    <MapPin className="w-3.5 h-3.5 text-emerald-600" />
-                    {t('profile.postalCode')}
-                  </label>
-                  <input
-                    type="text"
-                    maxLength={10}
-                    value={postalCode}
-                    onChange={(e) => handlePostalChange(e.target.value)}
-                    placeholder="75001 / 10001"
-                    className="w-full px-3 py-2 text-sm rounded-xl border border-stone-200 focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-stone-50/50"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-stone-700 mb-1 flex items-center gap-1">
-                    <Users className="w-3.5 h-3.5 text-emerald-600" />
-                    {t('profile.household')}
-                  </label>
-                  <select
-                    value={householdSize}
-                    onChange={(e) => setHouseholdSize(Number(e.target.value))}
-                    className="w-full px-3 py-2 text-sm rounded-xl border border-stone-200 focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-white"
-                  >
-                    <option value={1}>{t('profile.hh1')}</option>
-                    <option value={2}>{t('profile.hh2')}</option>
-                    <option value={3}>{t('profile.hh3')}</option>
-                    <option value={4}>{t('profile.hh4')}</option>
-                    <option value={5}>{t('profile.hh5')}</option>
-                  </select>
-                </div>
-              </div>
-
-              {/* Enseignes favorites */}
-              <div>
-                <label className="block text-xs font-bold text-stone-700 mb-1.5">
-                  {t('auth.regularStores')}
-                </label>
-                <div className="flex flex-wrap gap-2">
-                  {availableStores.map((s) => {
-                    const isSelected = selectedStores.includes(s);
-                    return (
-                      <button
-                        key={s}
-                        type="button"
-                        onClick={() => toggleStore(s)}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 border ${
-                          isSelected
-                            ? 'bg-emerald-50 border-emerald-500 text-emerald-900'
-                            : 'bg-stone-50 border-stone-200 text-stone-600 hover:bg-stone-100'
-                        }`}
-                      >
-                        {isSelected && <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />}
-                        <span>{s}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Choix de la formule dès l'inscription */}
-              <div className="pt-2 border-t border-stone-200">
-                <div className="flex items-center justify-between mb-2">
-                  <label className="text-xs font-black text-stone-900">
-                    {t('auth.planLabel')}
-                  </label>
-                  <span className="text-[11px] text-emerald-700 font-semibold bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200">
-                    {t('auth.trialBadge')}
-                  </span>
-                </div>
-
-                <div className="space-y-2">
-                  {/* Option Club Premium */}
-                  <div
-                    onClick={() => setChosenTier('club_premium')}
-                    className={`cursor-pointer p-3 rounded-xl border transition relative flex items-start justify-between ${
-                      chosenTier === 'club_premium'
-                        ? 'bg-emerald-50/80 border-emerald-500 ring-2 ring-emerald-500/20'
-                        : 'bg-stone-50 border-stone-200 hover:border-stone-300'
-                    }`}
-                  >
-                    <div className="flex items-start gap-2.5">
-                      <div className="mt-0.5">
-                        <div
-                          className={`w-4 h-4 rounded-full border flex items-center justify-center ${
-                            chosenTier === 'club_premium'
-                              ? 'border-emerald-600 bg-emerald-600'
-                              : 'border-stone-400 bg-white'
-                          }`}
-                        >
-                          {chosenTier === 'club_premium' && (
-                            <div className="w-1.5 h-1.5 rounded-full bg-white" />
-                          )}
-                        </div>
-                      </div>
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <span className="font-extrabold text-xs text-stone-900">
-                            Économat Club Premium
-                          </span>
-                          <span className="text-[10px] bg-emerald-600 text-white font-bold px-1.5 py-0.2 rounded">
-                            {t('auth.recommended')}
-                          </span>
-                        </div>
-                        <p className="text-[11px] text-stone-600 mt-0.5">
-                          {t('auth.clubDesc')}
-                        </p>
-                      </div>
-                    </div>
-                    <div className="text-right shrink-0 ml-2">
-                      <div className="text-xs font-black text-emerald-800">
-                        {billingCycle === 'annual' ? formatFromEur(3.25) : formatFromEur(4.99)}/{t('profile.month')}
-                      </div>
-                      <div className="text-[10px] text-stone-500">
-                        {billingCycle === 'annual' ? `${formatFromEur(39)} / ${t('profile.year')}` : t('auth.noCommitment')}
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Option Découverte Gratuite */}
-                  <div
-                    onClick={() => setChosenTier('free')}
-                    className={`cursor-pointer p-3 rounded-xl border transition flex items-start justify-between ${
-                      chosenTier === 'free'
-                        ? 'bg-emerald-50/80 border-emerald-500 ring-2 ring-emerald-500/20'
-                        : 'bg-stone-50 border-stone-200 hover:border-stone-300'
-                    }`}
-                  >
-                    <div className="flex items-start gap-2.5">
-                      <div className="mt-0.5">
-                        <div
-                          className={`w-4 h-4 rounded-full border flex items-center justify-center ${
-                            chosenTier === 'free'
-                              ? 'border-emerald-600 bg-emerald-600'
-                              : 'border-stone-400 bg-white'
-                          }`}
-                        >
-                          {chosenTier === 'free' && (
-                            <div className="w-1.5 h-1.5 rounded-full bg-white" />
-                          )}
-                        </div>
-                      </div>
-                      <div>
-                        <span className="font-bold text-xs text-stone-900">
-                          {t('auth.freeTitle')}
-                        </span>
-                        <p className="text-[11px] text-stone-600 mt-0.5">
-                          {t('auth.freeDesc')}
-                        </p>
-                      </div>
-                    </div>
-                    <div className="text-right shrink-0">
-                      <div className="text-xs font-black text-stone-900">{formatFromEur(0)}</div>
-                      <div className="text-[10px] text-stone-500">{t('auth.lifetime')}</div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <div className="pt-3">
-                <button
-                  type="submit"
-                  disabled={isLoading}
-                  className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-sm shadow-md transition flex items-center justify-center gap-2"
-                >
-                  {isLoading ? (
-                    t('auth.creating')
-                  ) : chosenTier === 'club_premium' ? (
-                    <>
-                      <span>{t('auth.ctaClub')}</span>
-                      <ArrowRight className="w-4 h-4" />
-                    </>
-                  ) : (
-                    <>
-                      <span>{t('auth.ctaFree')}</span>
-                      <ArrowRight className="w-4 h-4" />
-                    </>
-                  )}
-                </button>
-              </div>
-
-              <div className="flex items-center justify-center gap-4 text-[11px] text-stone-500 pt-1 flex-wrap">
-                <span className="flex items-center gap-1">
-                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-                  {t('auth.noCommitment')}
-                </span>
-                <span>•</span>
-                <span>{t('auth.cancelAnytime')}</span>
-                <span>•</span>
-                <span>{t('auth.gdpr')}</span>
-              </div>
-            </form>
-          ) : (
-            /* CONNEXION FORM */
-            <form onSubmit={handleLoginSubmit} className="space-y-4">
-              <div>
-                <label className="block text-xs font-bold text-stone-700 mb-1">
-                  {t('auth.email')}
-                </label>
-                <div className="relative">
-                  <Mail className="w-4 h-4 text-stone-400 absolute left-3 top-2.5" />
-                  <input
-                    type="email"
-                    required
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="name@example.com"
-                    className="w-full pl-9 pr-3 py-2 text-sm rounded-xl border border-stone-200 focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-stone-50/50"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-stone-700 mb-1">
-                  {t('auth.password')}
-                </label>
-                <div className="relative">
-                  <Lock className="w-4 h-4 text-stone-400 absolute left-3 top-2.5" />
-                  <input
-                    type="password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="••••••••"
-                    className="w-full pl-9 pr-3 py-2 text-sm rounded-xl border border-stone-200 focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-stone-50/50"
-                  />
-                </div>
-              </div>
-
-              <div className="pt-2">
-                <button
-                  type="submit"
-                  disabled={isLoading}
-                  className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-sm shadow-md transition flex items-center justify-center gap-2"
-                >
-                  {isLoading ? t('auth.loggingIn') : t('auth.submitLogin')}
-                </button>
-              </div>
-
-              <div className="text-center pt-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMode('register');
-                    setErrorMessage(null);
-                  }}
-                  className="text-xs font-semibold text-emerald-700 hover:text-emerald-800 underline"
-                >
-                  {t('auth.noAccount')}
-                </button>
-              </div>
-            </form>
+        <div className="p-6 space-y-5">
+          {errorMessage && (
+            <div className="p-3 rounded-xl bg-red-50 border border-red-200 flex items-start gap-2 text-xs text-red-800">
+              <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+              <span>{errorMessage}</span>
+            </div>
           )}
+
+          <p className="text-xs sm:text-sm text-stone-600 leading-relaxed">
+            {t('auth.googleDesc')}
+          </p>
+
+          <div className="space-y-2.5 p-4 rounded-xl bg-stone-50 border border-stone-200 text-xs text-stone-700">
+            <div className="flex items-center gap-2.5">
+              <Cloud className="w-4 h-4 text-emerald-600 shrink-0" />
+              <span>{t('auth.syncFeature1')}</span>
+            </div>
+            <div className="flex items-center gap-2.5">
+              <Lock className="w-4 h-4 text-emerald-600 shrink-0" />
+              <span>{t('auth.syncFeature2')}</span>
+            </div>
+            <div className="flex items-center gap-2.5">
+              <Trash2 className="w-4 h-4 text-emerald-600 shrink-0" />
+              <span>{t('auth.syncFeature3')}</span>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            disabled={isLoading}
+            onClick={handleGoogleSignIn}
+            className="w-full py-3.5 px-4 rounded-xl bg-white hover:bg-stone-50 active:scale-[0.99] text-stone-900 border-2 border-stone-200 hover:border-emerald-500 font-bold text-sm shadow-sm transition flex items-center justify-center gap-3 disabled:opacity-60"
+          >
+            <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                fill="#4285F4"
+                d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+              />
+              <path
+                fill="#34A853"
+                d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+              />
+              <path
+                fill="#FBBC05"
+                d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"
+              />
+              <path
+                fill="#EA4335"
+                d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
+              />
+            </svg>
+            <span>{isLoading ? t('auth.googleConnecting') : t('auth.googleBtn')}</span>
+          </button>
+
+          <div className="flex items-center justify-center gap-3 text-[11px] text-stone-500 pt-1 flex-wrap">
+            <span className="flex items-center gap-1">
+              <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+              {t('auth.gdpr')}
+            </span>
+            <span>•</span>
+            <a
+              href="/privacy-policy.html"
+              className="underline hover:text-emerald-700 transition flex items-center gap-1"
+            >
+              <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+              <span>{t('auth.privacyLink')}</span>
+            </a>
+          </div>
         </div>
       </div>
     </div>

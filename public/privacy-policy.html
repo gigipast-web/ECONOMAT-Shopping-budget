@@ -46,6 +46,13 @@
         border-radius: 999px;
         margin-bottom: 0.75rem;
       }
+      .delete-box {
+        background: #fef2f2;
+        border: 1px solid #fecaca;
+        border-radius: 14px;
+        padding: 1rem 1.25rem;
+        margin-top: 0.75rem;
+      }
       a {
         color: #059669;
       }
@@ -55,16 +62,19 @@
     <main>
       <span class="badge">ÉCONOMAT • L&apos;ESCAPADE DE JOS</span>
       <h1>Politique de Confidentialité</h1>
-      <p><strong>Dernière mise à jour :</strong> 7 décembre 2026</p>
+      <p><strong>Dernière mise à jour :</strong> 27 décembre 2026</p>
 
       <p>
         L’application <strong>Économat — Le Waze du panier de courses</strong>, proposée par <strong>L’ESCAPADE DE JOS</strong>, respecte votre vie privée.
-        Cette politique explique quelles données sont utilisées pour comparer les prix, calculer les coûts de cuisson, gérer votre inventaire alimentaire et détecter les supermarchés à proximité.
+        Cette politique explique quelles données sont collectées et utilisées pour comparer les prix, calculer les coûts de cuisson, gérer votre inventaire alimentaire, synchroniser votre compte et détecter les supermarchés à proximité.
       </p>
 
-      <h2>1. Données stockées localement sur votre appareil</h2>
+      <h2>1. Stockage local et synchronisation sécurisée (Firebase)</h2>
       <p>
-        Vos recettes enregistrées, votre inventaire de placard (Économat, Réfrigérateur, Congélateur, Épices), vos réglages d’appareils de cuisson, votre pays/langue et votre session sont sauvegardés localement dans votre appareil afin de garantir le fonctionnement hors-ligne.
+        Sans connexion, vos recettes, votre inventaire de placard (Économat, Réfrigérateur, Congélateur, Épices), vos réglages d’appareils de cuisson et votre pays/langue restent enregistrés localement sur votre appareil.
+      </p>
+      <p>
+        Lorsque vous vous connectez avec votre compte Google via <strong>Firebase Authentication</strong>, un profil privé est créé et vos données (préférences du foyer, recettes importées, inventaire de placard et réglages énergie) sont synchronisées dans <strong>Cloud Firestore</strong> sous votre identifiant unique. Aucun autre utilisateur ne peut accéder à vos données et aucun mot de passe n’est stocké par Économat.
       </p>
 
       <h2>2. Géolocalisation et Code Postal</h2>
@@ -77,21 +87,36 @@
         Si vous utilisez le scanner de produits, l’accès à l’appareil photo ou à une photo importée sert uniquement à lire le code-barres ou reconnaître l’aliment afin de vous proposer automatiquement la bonne zone de rangement (Placard, Réfrigérateur, Congélateur ou Épices). Les photos envoyées pour analyse ne sont pas conservées à des fins publicitaires ni revendues à des tiers.
       </p>
 
-      <h2>4. Compte utilisateur et abonnements Google Play</h2>
+      <h2>4. Abonnements Google Play</h2>
       <p>
-        Les informations renseignées lors de l’inscription (prénom, nom, adresse e-mail, code postal, taille du foyer) servent uniquement à personnaliser votre expérience et gérer votre adhésion au Club Économat. Lorsque vous souscrivez un abonnement dans l’application Android via Google Play Billing, le paiement est géré directement et de façon sécurisée par Google Play ; seul le jeton de confirmation d’abonnement est vérifié côté serveur afin d’activer vos avantages Club.
+        Sur l’application Android, la souscription au Club Économat est traitée exclusivement et de façon sécurisée par <strong>Google Play Billing</strong>. Aucune donnée de carte bancaire n’est saisie ni stockée par Économat. Seul le jeton de confirmation d’abonnement est transmis au serveur pour vérifier le statut auprès de Google Play.
       </p>
 
       <h2>5. Services tiers utilisés</h2>
       <ul>
+        <li><strong>Google Firebase (Authentication &amp; Cloud Firestore)</strong> : authentification Google sécurisée et synchronisation cloud privée des données de votre compte.</li>
         <li><strong>Open Food Facts &amp; Open Prices</strong> : consultation des fiches produits, codes-barres et relevés de prix collaboratifs.</li>
         <li><strong>Google Maps Platform</strong> : affichage de la carte interactive et recherche des enseignes de proximité.</li>
         <li><strong>Google Play Billing</strong> : traitement sécurisé et gestion des abonnements sur Android.</li>
       </ul>
 
-      <h2>6. Vos droits &amp; suppression des données</h2>
+      <h2>6. Suppression de votre compte et de vos données (RGPD &amp; Google Play)</h2>
+      <div class="delete-box">
+        <p style="margin-top: 0;"><strong>Suppression directe dans l’application :</strong></p>
+        <ol style="margin-bottom: 0.75rem;">
+          <li>Ouvrez Économat et connectez-vous à votre compte.</li>
+          <li>Cliquez sur votre avatar / profil en haut de l’écran.</li>
+          <li>Dans la section <em>« Zone de confidentialité &amp; suppression »</em>, cliquez sur <strong>« Supprimer mon compte et mes données »</strong> puis confirmez.</li>
+        </ol>
+        <p style="margin-bottom: 0;">
+          Cette action efface immédiatement et définitivement votre profil Firebase, vos recettes enregistrées, votre placard synchronisé et vos réglages. Les données locales du navigateur sont également purgées.
+          Vous pouvez aussi demander la suppression de vos données par e-mail à : <strong>contact@economat.app</strong> (réponse sous 72 h ouvrées). Pensez à résilier séparément tout abonnement actif dans <em>Google Play &gt; Abonnements</em>.
+        </p>
+      </div>
+
+      <h2>7. Contact</h2>
       <p>
-        Vous pouvez à tout moment modifier ou supprimer vos données locales depuis votre navigateur ou votre profil, ou nous contacter pour toute demande relative à votre compte à l’adresse : <strong>contact@economat.app</strong>.
+        Pour toute question relative à vos données personnelles ou pour exercer vos droits d’accès, de rectification ou de suppression : <strong>contact@economat.app</strong>.
       </p>
 
       <p><a href="/">← Retour à l’application Économat</a></p>
