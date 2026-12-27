@@ -3,6 +3,9 @@
   publish = "dist"
   functions = "netlify/functions"
 
+[build.environment]
+  SECRETS_SCAN_OMIT_PATHS = "firebase-applet-config.json"
+
 [functions]
   node_bundler = "esbuild"
   external_node_modules = ["vite", "esbuild", "lightningcss"]
