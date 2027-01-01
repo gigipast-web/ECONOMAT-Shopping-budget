@@ -20,7 +20,7 @@ import {
   Salad,
   CakeSlice,
 } from 'lucide-react';
-import { PantryItem, Recipe, StoreInfo, UserEnergySettings } from '../types';
+import { PantryItem, Recipe, StoreInfo, UserEnergySettings, UserProfile } from '../types';
 import { aggregateIngredients, getActiveStoreBrandsForCountry } from '../utils/calculator';
 import {
   PrintShoppingListModal,
@@ -38,13 +38,31 @@ interface BudgetMenuGeneratorProps {
   onApplyMenuToPlanner: (recipeIds: string[]) => void;
   energySettings: UserEnergySettings;
   stores?: StoreInfo[];
+  currentUser?: UserProfile | null;
+  weeklyBudget?: number;
+  onSaveProfileDefaults?: (updates: { householdSize: number; weeklyBudgetGoal: number }) => Promise<void>;
 }
+
+const clampServings = (val?: number): number => {
+  const n = Math.round(Number(val));
+  if (!Number.isFinite(n) || n < 1) return 4;
+  return Math.min(6, Math.max(1, n));
+};
+
+const clampBudget = (val?: number): number => {
+  const n = Math.round(Number(val));
+  if (!Number.isFinite(n) || n < 20) return 50;
+  return Math.min(300, Math.max(20, n));
+};
 
 export const BudgetMenuGenerator: React.FC<BudgetMenuGeneratorProps> = ({
   pantryItems,
   allRecipes,
   onApplyMenuToPlanner,
   stores,
+  currentUser,
+  weeklyBudget,
+  onSaveProfileDefaults,
 }) => {
   const {
     language,
@@ -57,8 +75,13 @@ export const BudgetMenuGenerator: React.FC<BudgetMenuGeneratorProps> = ({
     formatLocalAmount,
   } = useI18n();
   const activeStoreBrands = getActiveStoreBrandsForCountry(countryCode, stores);
-  const [budget, setBudget] = useState<number>(50);
-  const [servings, setServings] = useState<number>(4);
+  const [budget, setBudget] = useState<number>(() =>
+    clampBudget(currentUser?.weeklyBudgetGoal ?? weeklyBudget ?? 50)
+  );
+  const [servings, setServings] = useState<number>(() =>
+    clampServings(currentUser?.householdSize ?? 4)
+  );
+  const [isSavingDefaults, setIsSavingDefaults] = useState<boolean>(false);
   const [mealCount, setMealCount] = useState<number>(5);
   const [mealPeriod, setMealPeriod] = useState<'dinner' | 'lunch' | 'both'>('dinner');
   const [includeStarter, setIncludeStarter] = useState<boolean>(false);
@@ -72,6 +95,35 @@ export const BudgetMenuGenerator: React.FC<BudgetMenuGeneratorProps> = ({
   const [generatedPlan, setGeneratedPlan] = useState<any | null>(null);
   const [appliedSuccess, setAppliedSuccess] = useState<boolean>(false);
   const [isPrintModalOpen, setIsPrintModalOpen] = useState<boolean>(false);
+
+  // Sync household size & weekly budget automatically when user signs in or updates their profile
+  useEffect(() => {
+    if (currentUser?.householdSize) {
+      setServings(clampServings(currentUser.householdSize));
+    }
+    if (currentUser?.weeklyBudgetGoal) {
+      setBudget(clampBudget(currentUser.weeklyBudgetGoal));
+    }
+  }, [currentUser?.id, currentUser?.householdSize, currentUser?.weeklyBudgetGoal]);
+
+  const hasProfileChanges = Boolean(
+    currentUser &&
+      (servings !== clampServings(currentUser.householdSize) ||
+        budget !== clampBudget(currentUser.weeklyBudgetGoal))
+  );
+
+  const handleSaveDefaults = async () => {
+    if (!currentUser || !onSaveProfileDefaults) return;
+    setIsSavingDefaults(true);
+    try {
+      await onSaveProfileDefaults({
+        householdSize: servings,
+        weeklyBudgetGoal: budget,
+      });
+    } finally {
+      setIsSavingDefaults(false);
+    }
+  };
 
   useEffect(() => {
     const nextDefault = t('planner.defaultPrefs');
@@ -568,6 +620,40 @@ export const BudgetMenuGenerator: React.FC<BudgetMenuGeneratorProps> = ({
             {t('planner.paramsTitle')}
           </h2>
 
+          {/* Synced user profile banner */}
+          {currentUser && (
+            <div className="p-3 rounded-xl bg-emerald-50/80 border border-emerald-200 text-xs text-emerald-950 space-y-1.5">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <span className="font-bold flex items-center gap-1.5">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                  <span>
+                    {t('planner.profileSyncedBadge', {
+                      count: clampServings(currentUser.householdSize),
+                      budget: formatRawAmount(clampBudget(currentUser.weeklyBudgetGoal)),
+                    })}
+                  </span>
+                </span>
+              </div>
+              {currentUser.favoriteStores && currentUser.favoriteStores.length > 0 && (
+                <div className="text-[11px] text-emerald-800 pl-5">
+                  {t('planner.profileStoresLabel', {
+                    stores: currentUser.favoriteStores.join(', '),
+                  })}
+                </div>
+              )}
+              {hasProfileChanges && onSaveProfileDefaults && (
+                <button
+                  type="button"
+                  disabled={isSavingDefaults}
+                  onClick={handleSaveDefaults}
+                  className="mt-1 ml-5 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold transition disabled:opacity-60"
+                >
+                  {isSavingDefaults ? '...' : t('planner.saveToProfileBtn')}
+                </button>
+              )}
+            </div>
+          )}
+
           {/* Budget */}
           <div>
             <div className="flex justify-between items-center mb-1.5">
@@ -582,7 +668,7 @@ export const BudgetMenuGenerator: React.FC<BudgetMenuGeneratorProps> = ({
             <input
               type="range"
               min={20}
-              max={150}
+              max={Math.max(150, budget)}
               step={5}
               value={budget}
               onChange={(e) => setBudget(Number(e.target.value))}
@@ -591,11 +677,11 @@ export const BudgetMenuGenerator: React.FC<BudgetMenuGeneratorProps> = ({
             <div className="flex justify-between text-[11px] text-stone-400 mt-1">
               <span>{formatRawAmount(20)}</span>
               <span>{formatRawAmount(80)}</span>
-              <span>{formatRawAmount(150)}</span>
+              <span>{formatRawAmount(Math.max(150, budget))}</span>
             </div>
           </div>
 
-          {/* Servings */}
+          {/* Servings (1 to 6 matching profile household options) */}
           <div>
             <div className="flex justify-between items-center mb-1.5">
               <label className="text-xs font-semibold text-stone-700 uppercase tracking-wider flex items-center gap-1.5">
@@ -606,13 +692,13 @@ export const BudgetMenuGenerator: React.FC<BudgetMenuGeneratorProps> = ({
                 {servings}
               </span>
             </div>
-            <div className="grid grid-cols-4 gap-2">
-              {[1, 2, 4, 6].map((num) => (
+            <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
+              {[1, 2, 3, 4, 5, 6].map((num) => (
                 <button
                   key={num}
                   type="button"
                   onClick={() => setServings(num)}
-                  className={`py-2 text-xs font-bold rounded-xl border transition ${
+                  className={`py-2 text-xs font-bold rounded-xl border transition cursor-pointer ${
                     servings === num
                       ? 'border-emerald-600 bg-emerald-50 text-emerald-800 shadow-xs'
                       : 'border-stone-200 text-stone-600 hover:bg-stone-50'

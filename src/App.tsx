@@ -772,6 +772,12 @@ function EconomatAppContent() {
             onApplyMenuToPlanner={handleApplyMenuToPlanner}
             energySettings={energySettings}
             stores={stores}
+            currentUser={currentUser}
+            weeklyBudget={weeklyBudget}
+            onSaveProfileDefaults={async (updates) => {
+              await handleUpdateProfile(updates);
+              setWeeklyBudget(updates.weeklyBudgetGoal);
+            }}
           />
         )}
 
